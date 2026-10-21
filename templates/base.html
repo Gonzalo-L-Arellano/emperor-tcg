@@ -1,0 +1,36 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}Emperor TCG{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/estilos.css' %}">
+</head>
+<body>
+    <header class="encabezado">
+        <a href="{% url 'inicio' %}" class="logo">Emperor TCG</a>
+        <nav>
+            {% if user.is_authenticated %}
+                <span>Hola, {{ user.username }}</span>
+            {% endif %}
+        </nav>
+    </header>
+
+    <main class="contenido">
+        {% if messages %}
+            <ul class="mensajes">
+                {% for message in messages %}
+                    <li class="mensaje {{ message.tags }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        {% block contenido %}{% endblock %}
+    </main>
+
+    <footer class="pie">
+        <p>Emperor TCG · Av. Apoquindo 5681, Las Condes</p>
+    </footer>
+</body>
+</html>

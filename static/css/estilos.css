@@ -1,0 +1,59 @@
+/* Estilos base. La persona a cargo del diseño los reemplaza en su etapa. */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    color: #1f1f1f;
+    background: #f7f7f7;
+}
+
+.encabezado {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 2rem;
+    background: #1f1f1f;
+    color: #ffffff;
+}
+
+.logo {
+    color: #ffffff;
+    font-weight: bold;
+    text-decoration: none;
+}
+
+.contenido {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 2rem;
+}
+
+.mensajes {
+    list-style: none;
+    padding: 0;
+}
+
+.mensaje {
+    padding: 0.75rem 1rem;
+    margin-bottom: 0.5rem;
+    border-radius: 6px;
+    background: #e7f1fb;
+}
+
+.mensaje.error {
+    background: #fbebeb;
+}
+
+.mensaje.success {
+    background: #e5f4e4;
+}
+
+.pie {
+    text-align: center;
+    padding: 1rem;
+    color: #666666;
+}

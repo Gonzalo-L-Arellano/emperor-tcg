@@ -1,0 +1,22 @@
+# Entorno virtual
+venv/
+.venv/
+env/
+
+# Python
+__pycache__/
+*.pyc
+
+# Configuración local (contiene claves)
+.env
+
+# Django
+db.sqlite3
+media/
+staticfiles/
+
+# Editores y sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
