@@ -1,0 +1,13 @@
+# Normaliza los saltos de línea: en el repositorio se guardan como LF
+# y cada computador los convierte al formato de su sistema al descargar.
+* text=auto
+
+# Archivos binarios: nunca convertir
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.xlsx binary
