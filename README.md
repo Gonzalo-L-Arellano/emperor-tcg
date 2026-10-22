@@ -34,5 +34,5 @@ Pruebas: `python manage.py test`
 ## Ramas
 
 - `main`: versiones estables (entregas).
-- `develop`: integración. Todo cambio entra por Pull Request.
+- `develop`: integración.
 - `gonzalo`, `catalina`, `hugo`: trabajo de cada integrante.
