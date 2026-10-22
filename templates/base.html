@@ -14,12 +14,17 @@
             {% if user.is_authenticated %}
                 <span>Hola, {{ user.username }}</span>
                 {% if user.es_administrador or user.es_vendedor %}
+                    <a href="{% url 'ventas:pos' %}">POS</a>
+                    <a href="{% url 'ventas:lista_ventas' %}">Ventas</a>
                     <a href="{% url 'inventario:lista_cartas' %}">Cartas</a>
                     <a href="{% url 'inventario:lista_productos' %}">Productos</a>
                 {% endif %}
                 {% if user.es_administrador %}
                     <a href="{% url 'inventario:lista_movimientos' %}">Movimientos</a>
                     <a href="{% url 'cuentas:vendedores' %}">Vendedores</a>
+                {% endif %}
+                {% if user.es_cliente %}
+                    <a href="{% url 'ventas:mis_compras' %}">Mis compras</a>
                 {% endif %}
                 <a href="{% url 'cuentas:perfil' %}">Mi perfil</a>
                 {# Cerrar sesión es por POST (Django 5 no acepta GET) #}

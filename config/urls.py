@@ -8,6 +8,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("cuentas/", include("cuentas.urls")),
     path("inventario/", include("inventario.urls")),
+    path("ventas/", include("ventas.urls")),
     path("", TemplateView.as_view(template_name="inicio.html"), name="inicio"),
 ]
 

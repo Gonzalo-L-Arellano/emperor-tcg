@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     # Apps del proyecto
     "cuentas",
     "inventario",
+    "ventas",
 ]
 
 MIDDLEWARE = [

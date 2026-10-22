@@ -98,3 +98,30 @@ body {
     max-width: 220px;
     border-radius: 8px;
 }
+
+/* Ventas */
+.pos {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 2rem;
+}
+
+@media (max-width: 800px) {
+    .pos {
+        grid-template-columns: 1fr;
+    }
+}
+
+.cantidad {
+    width: 4rem;
+}
+
+/* Al imprimir el comprobante solo sale el comprobante */
+@media print {
+    .encabezado,
+    .pie,
+    .mensajes,
+    .no-imprimir {
+        display: none;
+    }
+}
