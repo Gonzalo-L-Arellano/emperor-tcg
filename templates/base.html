@@ -13,6 +13,18 @@
         <nav>
             {% if user.is_authenticated %}
                 <span>Hola, {{ user.username }}</span>
+                {% if user.es_administrador %}
+                    <a href="{% url 'cuentas:vendedores' %}">Vendedores</a>
+                {% endif %}
+                <a href="{% url 'cuentas:perfil' %}">Mi perfil</a>
+                {# Cerrar sesión es por POST (Django 5 no acepta GET) #}
+                <form method="post" action="{% url 'cuentas:logout' %}" class="form-salir">
+                    {% csrf_token %}
+                    <button type="submit">Salir</button>
+                </form>
+            {% else %}
+                <a href="{% url 'cuentas:login' %}">Ingresar</a>
+                <a href="{% url 'cuentas:registro' %}">Crear cuenta</a>
             {% endif %}
         </nav>
     </header>

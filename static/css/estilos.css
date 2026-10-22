@@ -26,6 +26,20 @@ body {
     text-decoration: none;
 }
 
+.encabezado nav {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+}
+
+.encabezado nav a {
+    color: #ffffff;
+}
+
+.form-salir {
+    margin: 0;
+}
+
 .contenido {
     max-width: 1100px;
     margin: 0 auto;
