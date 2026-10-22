@@ -1,0 +1,127 @@
+"""
+Ventas de Emperor TCG: un solo modelo para el POS (local) y la tienda web.
+
+IMPORTANTE: las ventas se crean y anulan SOLO con las funciones de
+ventas/servicios.py, que descuentan/reponen el stock y calculan el IVA.
+"""
+
+from django.conf import settings
+from django.db import models
+from django.db.models import F, Q
+
+from inventario.models import Producto, StockCarta
+
+
+class Venta(models.Model):
+    class Canal(models.TextChoices):
+        POS = "POS", "Local (POS)"
+        WEB = "WEB", "Tienda web"
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente de pago"
+        PAGADA = "PAGADA", "Pagada"
+        ANULADA = "ANULADA", "Anulada"
+
+    class MedioPago(models.TextChoices):
+        EFECTIVO = "EFECTIVO", "Efectivo"
+        DEBITO = "DEBITO", "Débito"
+        CREDITO = "CREDITO", "Crédito"
+        TRANSFERENCIA = "TRANSFERENCIA", "Transferencia"
+        WEBPAY = "WEBPAY", "Webpay"
+
+    # null=True para que dos ventas recién creadas no choquen por un folio vacío ("")
+    folio = models.CharField(max_length=20, unique=True, null=True, blank=True, editable=False)
+    canal = models.CharField(max_length=3, choices=Canal.choices)
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE)
+    medio_pago = models.CharField(max_length=15, choices=MedioPago.choices)
+
+    # Montos en pesos, IVA incluido. total = subtotal - descuento; neto + iva = total.
+    subtotal = models.PositiveIntegerField(default=0)
+    descuento = models.PositiveIntegerField(default=0)
+    total = models.PositiveIntegerField(default=0)
+    neto = models.PositiveIntegerField(default=0)
+    iva = models.PositiveIntegerField(default=0)
+
+    cliente = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="compras"
+    )
+    cliente_nombre = models.CharField(max_length=150, blank=True, help_text="Para clientes sin cuenta")
+    vendedor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="ventas_registradas"
+    )
+    entregada = models.BooleanField(default=False, help_text="En la web: el cliente ya retiró en tienda")
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    # Anulación
+    fecha_anulacion = models.DateTimeField(null=True, blank=True)
+    anulada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="ventas_anuladas"
+    )
+    motivo_anulacion = models.CharField(max_length=255, blank=True)
+    requiere_reembolso = models.BooleanField(
+        default=False, help_text="Pago web confirmado sin stock: hay que devolver el dinero"
+    )
+
+    class Meta:
+        verbose_name = "Venta"
+        verbose_name_plural = "Ventas"
+        ordering = ["-fecha", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(total=F("subtotal") - F("descuento")), name="venta_total_cuadra"
+            ),
+            models.CheckConstraint(condition=Q(total=F("neto") + F("iva")), name="venta_iva_cuadra"),
+        ]
+
+    def __str__(self):
+        return f"{self.folio} - ${self.total}"
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        # El folio se arma con el id, que la base de datos nunca repite
+        if not self.folio:
+            self.folio = f"V-{self.pk:06d}"
+            Venta.objects.filter(pk=self.pk).update(folio=self.folio)
+
+    @property
+    def nombre_cliente(self):
+        if self.cliente:
+            return self.cliente.get_full_name() or self.cliente.username
+        return self.cliente_nombre
+
+
+class DetalleVenta(models.Model):
+    """Una línea de la venta: un producto sellado o una carta en un estado."""
+
+    venta = models.ForeignKey(Venta, on_delete=models.CASCADE, related_name="detalles")
+    producto = models.ForeignKey(Producto, on_delete=models.PROTECT, null=True, blank=True)
+    stock_carta = models.ForeignKey(StockCarta, on_delete=models.PROTECT, null=True, blank=True)
+    descripcion = models.CharField(max_length=255, help_text="Texto del ítem al momento de la venta")
+    cantidad = models.PositiveIntegerField()
+    precio_unitario = models.PositiveIntegerField(help_text="Precio al momento de la venta")
+    subtotal = models.PositiveIntegerField()
+
+    class Meta:
+        verbose_name = "Detalle de venta"
+        verbose_name_plural = "Detalles de venta"
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(producto__isnull=False, stock_carta__isnull=True)
+                    | Q(producto__isnull=True, stock_carta__isnull=False)
+                ),
+                name="detalle_producto_o_carta",
+            ),
+            models.CheckConstraint(condition=Q(cantidad__gt=0), name="detalle_cantidad_positiva"),
+            models.CheckConstraint(
+                condition=Q(subtotal=F("cantidad") * F("precio_unitario")), name="detalle_subtotal_cuadra"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.descripcion} x{self.cantidad}"
+
+    @property
+    def item(self):
+        return self.producto or self.stock_carta

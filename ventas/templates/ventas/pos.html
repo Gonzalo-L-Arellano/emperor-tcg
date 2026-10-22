@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}POS · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Punto de venta</h1>
+
+    <div class="pos">
+        <section>
+            <form method="get" class="filtros">
+                <input type="text" name="busqueda" value="{{ busqueda }}" placeholder="Nombre, código o SKU" autofocus>
+                <button type="submit">Buscar</button>
+            </form>
+
+            {% if busqueda %}
+                <table>
+                    <thead><tr><th>Ítem</th><th>Precio</th><th>Stock</th><th></th></tr></thead>
+                    <tbody>
+                        {% for producto in productos %}
+                            <tr>
+                                <td>{{ producto.sku }} {{ producto.nombre }}</td>
+                                <td>{{ producto.precio|pesos }}</td>
+                                <td>{{ producto.stock }}</td>
+                                <td>
+                                    <form method="post" action="{% url 'ventas:pos_agregar' %}" class="en-linea">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="tipo" value="producto">
+                                        <input type="hidden" name="item_id" value="{{ producto.pk }}">
+                                        <input type="number" name="cantidad" value="1" min="1" max="{{ producto.stock }}" class="cantidad">
+                                        <button type="submit">Agregar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        {% for stock in cartas %}
+                            <tr>
+                                <td>{{ stock.carta }} · {{ stock.estado }} · {{ stock.get_idioma_display }}</td>
+                                <td>{{ stock.precio|pesos }}</td>
+                                <td>{{ stock.stock }}</td>
+                                <td>
+                                    <form method="post" action="{% url 'ventas:pos_agregar' %}" class="en-linea">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="tipo" value="carta">
+                                        <input type="hidden" name="item_id" value="{{ stock.pk }}">
+                                        <input type="number" name="cantidad" value="1" min="1" max="{{ stock.stock }}" class="cantidad">
+                                        <button type="submit">Agregar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        {% if not productos and not cartas %}
+                            <tr><td colspan="4">Sin resultados con stock.</td></tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </section>
+
+        <section>
+            <h2>Carrito</h2>
+            <table>
+                <thead><tr><th>Ítem</th><th>Cant.</th><th>Subtotal</th><th></th></tr></thead>
+                <tbody>
+                    {% for linea in lineas %}
+                        <tr>
+                            <td>{{ linea.item }}</td>
+                            <td>{{ linea.cantidad }}</td>
+                            <td>{{ linea.subtotal|pesos }}</td>
+                            <td>
+                                <form method="post" action="{% url 'ventas:pos_quitar' %}" class="en-linea">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="clave" value="{{ linea.clave }}">
+                                    <button type="submit">Quitar</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="4">El carrito está vacío.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            {% if lineas %}
+                <p><strong>Subtotal: {{ subtotal|pesos }}</strong></p>
+                <form method="post" action="{% url 'ventas:pos_confirmar' %}">
+                    {% csrf_token %}
+                    {{ form.as_p }}
+                    <button type="submit">Confirmar venta</button>
+                </form>
+                <form method="post" action="{% url 'ventas:pos_vaciar' %}">
+                    {% csrf_token %}
+                    <button type="submit">Vaciar carrito</button>
+                </form>
+            {% endif %}
+        </section>
+    </div>
+{% endblock %}

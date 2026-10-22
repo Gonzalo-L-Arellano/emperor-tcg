@@ -1,0 +1,21 @@
+from django.urls import path
+
+from . import views
+
+app_name = "ventas"
+
+urlpatterns = [
+    # POS
+    path("pos/", views.pos, name="pos"),
+    path("pos/agregar/", views.pos_agregar, name="pos_agregar"),
+    path("pos/quitar/", views.pos_quitar, name="pos_quitar"),
+    path("pos/vaciar/", views.pos_vaciar, name="pos_vaciar"),
+    path("pos/confirmar/", views.pos_confirmar, name="pos_confirmar"),
+    # Ventas
+    path("", views.lista_ventas, name="lista_ventas"),
+    path("<int:pk>/", views.detalle_venta, name="detalle_venta"),
+    path("<int:pk>/anular/", views.anular, name="anular_venta"),
+    # Cliente
+    path("mis-compras/", views.mis_compras, name="mis_compras"),
+    path("mis-compras/<int:pk>/", views.detalle_compra, name="detalle_compra"),
+]

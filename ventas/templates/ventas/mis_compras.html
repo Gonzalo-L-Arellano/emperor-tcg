@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Mis compras · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Mis compras</h1>
+    <table>
+        <thead><tr><th>Folio</th><th>Fecha</th><th>Total</th><th>Estado</th></tr></thead>
+        <tbody>
+            {% for venta in pagina %}
+                <tr>
+                    <td><a href="{% url 'ventas:detalle_compra' venta.pk %}">{{ venta.folio }}</a></td>
+                    <td>{{ venta.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ venta.total|pesos }}</td>
+                    <td>{{ venta.get_estado_display }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4">Aún no tienes compras.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% include "_paginacion.html" %}
+{% endblock %}
