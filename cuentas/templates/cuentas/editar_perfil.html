@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block titulo %}Editar perfil · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Editar mis datos</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Guardar</button>
+        <a href="{% url 'cuentas:perfil' %}">Cancelar</a>
+    </form>
+{% endblock %}

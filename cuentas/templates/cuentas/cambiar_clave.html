@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block titulo %}Cambiar contraseña · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Cambiar contraseña</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Cambiar</button>
+        <a href="{% url 'cuentas:perfil' %}">Cancelar</a>
+    </form>
+{% endblock %}
