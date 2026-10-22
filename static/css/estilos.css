@@ -71,3 +71,30 @@ body {
     padding: 1rem;
     color: #666666;
 }
+
+/* Inventario */
+.filtros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.en-linea {
+    display: inline;
+}
+
+.stock-bajo {
+    color: #b26a00;
+    font-weight: bold;
+}
+
+.stock-critico {
+    color: #c62828;
+    font-weight: bold;
+}
+
+.imagen-carta {
+    max-width: 220px;
+    border-radius: 8px;
+}
