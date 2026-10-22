@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}{{ carta.codigo }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>{{ carta }}</h1>
+    <p>
+        {{ carta.expansion }} · {{ carta.get_rareza_display }} · {{ carta.get_tipo_display }}
+        {% if carta.color %}· {{ carta.get_color_display }}{% endif %}
+    </p>
+    {% if carta.imagen %}<img src="{{ carta.imagen.url }}" alt="{{ carta.nombre }}" class="imagen-carta">{% endif %}
+    <p>
+        <a href="{% url 'inventario:lista_cartas' %}">« Volver a cartas</a>
+        {% if user.es_administrador %}· <a href="{% url 'inventario:editar_carta' carta.pk %}">Editar datos</a>{% endif %}
+    </p>
+
+    <h2>Stock y precios por estado</h2>
+    <table>
+        <thead>
+            <tr><th>Estado</th><th>Idioma</th><th>Stock</th><th>Precio</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+            {% for stock in stocks %}
+                <tr>
+                    <td>{{ stock.get_estado_display }}</td>
+                    <td>{{ stock.get_idioma_display }}</td>
+                    <td>{{ stock.stock }}</td>
+                    <td>
+                        {% if user.es_administrador %}
+                            <form method="post" action="{% url 'inventario:cambiar_precio_carta' stock.pk %}" class="en-linea">
+                                {% csrf_token %}
+                                <input type="number" name="precio" value="{{ stock.precio }}" min="1" required>
+                                <button type="submit">Guardar</button>
+                            </form>
+                        {% else %}
+                            {{ stock.precio|pesos }}
+                        {% endif %}
+                    </td>
+                    <td><a href="{% url 'inventario:movimiento_carta' stock.pk %}">Movimiento</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">Sin stock registrado. Agrega un estado abajo.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Agregar estado</h2>
+    <form method="post" action="{% url 'inventario:agregar_stock_carta' carta.pk %}">
+        {% csrf_token %}
+        {{ form_stock.as_p }}
+        <button type="submit">Agregar</button>
+    </form>
+{% endblock %}

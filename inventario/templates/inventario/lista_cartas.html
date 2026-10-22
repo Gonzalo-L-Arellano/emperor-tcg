@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block titulo %}Cartas · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Cartas sueltas</h1>
+    <p><a href="{% url 'inventario:crear_carta' %}">+ Nueva carta</a></p>
+
+    <form method="get" class="filtros">
+        <input type="text" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre o código">
+        <select name="expansion">
+            <option value="">Expansión</option>
+            {% for expansion in expansiones %}
+                <option value="{{ expansion.pk }}" {% if request.GET.expansion == expansion.pk|stringformat:"s" %}selected{% endif %}>{{ expansion.codigo }}</option>
+            {% endfor %}
+        </select>
+        <select name="rareza">
+            <option value="">Rareza</option>
+            {% for valor, nombre in rarezas %}
+                <option value="{{ valor }}" {% if request.GET.rareza == valor %}selected{% endif %}>{{ nombre }}</option>
+            {% endfor %}
+        </select>
+        <select name="tipo">
+            <option value="">Tipo</option>
+            {% for valor, nombre in tipos %}
+                <option value="{{ valor }}" {% if request.GET.tipo == valor %}selected{% endif %}>{{ nombre }}</option>
+            {% endfor %}
+        </select>
+        <select name="color">
+            <option value="">Color</option>
+            {% for valor, nombre in colores %}
+                <option value="{{ valor }}" {% if request.GET.color == valor %}selected{% endif %}>{{ nombre }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Filtrar</button>
+        <a href="{% url 'inventario:lista_cartas' %}">Limpiar</a>
+    </form>
+
+    <table>
+        <thead>
+            <tr><th>Código</th><th>Nombre</th><th>Variante</th><th>Rareza</th><th>Tipo</th><th>Color</th><th>Stock total</th></tr>
+        </thead>
+        <tbody>
+            {% for carta in pagina %}
+                <tr>
+                    <td><a href="{% url 'inventario:detalle_carta' carta.pk %}">{{ carta.codigo }}</a></td>
+                    <td><a href="{% url 'inventario:detalle_carta' carta.pk %}">{{ carta.nombre }}</a></td>
+                    <td>{{ carta.get_variante_display }}</td>
+                    <td>{{ carta.rareza }}</td>
+                    <td>{{ carta.get_tipo_display }}</td>
+                    <td>{{ carta.get_color_display|default:"—" }}</td>
+                    <td>{{ carta.stock_total|default:0 }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7">No hay cartas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% include "inventario/_paginacion.html" %}
+{% endblock %}

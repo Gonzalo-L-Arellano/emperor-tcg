@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block titulo %}Movimientos · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Historial de movimientos</h1>
+
+    <form method="get" class="filtros">
+        <select name="tipo">
+            <option value="">Todos los tipos</option>
+            {% for valor, nombre in tipos %}
+                <option value="{{ valor }}" {% if request.GET.tipo == valor %}selected{% endif %}>{{ nombre }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Filtrar</button>
+    </form>
+
+    <table>
+        <thead>
+            <tr><th>Fecha</th><th>Ítem</th><th>Tipo</th><th>Cambio</th><th>Stock</th><th>Motivo</th><th>Referencia</th><th>Usuario</th></tr>
+        </thead>
+        <tbody>
+            {% for movimiento in pagina %}
+                <tr>
+                    <td>{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ movimiento.item }}</td>
+                    <td>{{ movimiento.get_tipo_display }}</td>
+                    <td>{{ movimiento.cantidad|stringformat:"+d" }}</td>
+                    <td>{{ movimiento.stock_anterior }} → {{ movimiento.stock_nuevo }}</td>
+                    <td>{{ movimiento.motivo }}</td>
+                    <td>{{ movimiento.referencia|default:"—" }}</td>
+                    <td>{{ movimiento.usuario.username|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8">Sin movimientos.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% include "inventario/_paginacion.html" %}
+{% endblock %}
