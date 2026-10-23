@@ -45,6 +45,27 @@ def rol_requerido(*roles):
     return decorador
 
 
+def administrador_o_permiso(permiso):
+    """Permite el acceso al administrador o a quien tenga el permiso de Django indicado.
+
+    Sirve para funciones del dueño que puede delegar a una persona de confianza
+    asignándole el permiso desde /admin/. Ej: @administrador_o_permiso("inventario.imprimir_qr")
+    """
+
+    def decorador(vista):
+        @wraps(vista)
+        def envoltura(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                return redirect_to_login(request.get_full_path())
+            if not (request.user.es_administrador or request.user.has_perm(permiso)):
+                raise PermissionDenied
+            return vista(request, *args, **kwargs)
+
+        return envoltura
+
+    return decorador
+
+
 # Atajos para los casos más comunes
 solo_administrador = rol_requerido(Usuario.Rol.ADMINISTRADOR)
 solo_personal = rol_requerido(Usuario.Rol.ADMINISTRADOR, Usuario.Rol.VENDEDOR)

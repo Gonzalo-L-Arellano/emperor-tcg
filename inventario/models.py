@@ -146,6 +146,11 @@ class Carta(models.Model):
             models.UniqueConstraint(fields=["codigo", "variante"], name="carta_codigo_variante_unico"),
         ]
 
+    @property
+    def simbolo_variante(self):
+        """Marca corta para etiquetas: "" (normal), "+", "++" o "P" (promo)."""
+        return {"PLUS": "+", "PLUS_PLUS": "++", "PROMO": "P"}.get(self.variante, "")
+
     def __str__(self):
         if self.variante == self.Variante.NORMAL:
             return f"{self.codigo} {self.nombre}"
@@ -181,6 +186,10 @@ class StockCarta(models.Model):
                 fields=["carta", "estado", "idioma"], name="stockcarta_carta_estado_idioma_unico"
             ),
             models.CheckConstraint(condition=Q(precio__gt=0), name="stockcarta_precio_positivo"),
+        ]
+        permissions = [
+            # Se asigna desde /admin/ a una persona de confianza (el administrador ya puede)
+            ("imprimir_qr", "Puede imprimir códigos QR de precios"),
         ]
 
     def __str__(self):
@@ -258,3 +267,38 @@ class MovimientoStock(models.Model):
     @property
     def item(self):
         return self.producto or self.stock_carta
+
+
+class Apertura(models.Model):
+    """Apertura de producto sellado para sacar cartas sueltas.
+
+    La salida del producto y la entrada de cada carta son MovimientoStock con
+    referencia = folio de la apertura (ej. AP-00001).
+    """
+
+    producto = models.ForeignKey(Producto, on_delete=models.PROTECT, related_name="aperturas")
+    cantidad = models.PositiveIntegerField(help_text="Unidades del producto que se abrieron")
+    observacion = models.CharField(max_length=255, blank=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Apertura de sellado"
+        verbose_name_plural = "Aperturas de sellado"
+        ordering = ["-fecha", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(cantidad__gt=0), name="apertura_cantidad_positiva"),
+        ]
+
+    def __str__(self):
+        return f"{self.folio} - {self.producto.nombre} x{self.cantidad}"
+
+    @property
+    def folio(self):
+        return f"AP-{self.pk:05d}"
+
+    def movimientos_cartas(self):
+        """Entradas de cartas sueltas registradas para esta apertura."""
+        return MovimientoStock.objects.filter(referencia=self.folio, stock_carta__isnull=False).select_related(
+            "stock_carta__carta"
+        )

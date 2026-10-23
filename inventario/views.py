@@ -1,17 +1,31 @@
+from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import F, Q, Sum
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from cuentas.permisos import solo_administrador, solo_personal
+from cuentas.permisos import administrador_o_permiso, solo_administrador, solo_personal
 
-from .forms import CartaForm, MovimientoForm, PrecioForm, ProductoCrearForm, ProductoForm, StockCartaForm
-from .models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
+from . import qr
+from .forms import (
+    AperturaForm, CartaForm, CartasAperturaFormSet, ImportarForm, MovimientoForm, PrecioForm,
+    ProductoCrearForm, ProductoForm, StockCartaForm,
+)
+from .importacion import ErrorImportacion, importar_cartas, importar_productos, plantilla_cartas, plantilla_productos
+from .models import Apertura, Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
 from .stock import StockInsuficiente, ajustar_stock, cambiar_precio, registrar_movimiento
 
 POR_PAGINA = 50
+MAX_ETIQUETAS = 500
+MAX_ERRORES_VISIBLES = 50
+puede_imprimir_qr = administrador_o_permiso("inventario.imprimir_qr")
+
+
+def _puede_qr(usuario):
+    return usuario.es_administrador or usuario.has_perm("inventario.imprimir_qr")
 
 
 # --- Productos sellados ---
@@ -128,6 +142,7 @@ def lista_cartas(request):
         "rarezas": Carta.Rareza.choices,
         "tipos": Carta.Tipo.choices,
         "colores": Carta.Color.choices,
+        "puede_qr": _puede_qr(request.user),
     }
     return render(request, "inventario/lista_cartas.html", contexto)
 
@@ -169,6 +184,7 @@ def detalle_carta(request, pk, form_stock=None):
         "carta": carta,
         "stocks": carta.stocks.all(),
         "form_stock": form_stock or StockCartaForm(carta=carta),
+        "puede_qr": _puede_qr(request.user),
     }
     return render(request, "inventario/detalle_carta.html", contexto)
 
@@ -256,3 +272,188 @@ def lista_movimientos(request):
         "tipos": MovimientoStock.Tipo.choices,
     }
     return render(request, "inventario/lista_movimientos.html", contexto)
+
+
+# --- Apertura de sellado ---
+
+
+@solo_personal
+def lista_aperturas(request):
+    aperturas = Apertura.objects.select_related("producto", "usuario")
+    pagina = Paginator(aperturas, POR_PAGINA).get_page(request.GET.get("pagina"))
+    return render(request, "inventario/lista_aperturas.html", {"pagina": pagina})
+
+
+@solo_personal
+def crear_apertura(request):
+    if request.method == "POST":
+        form = AperturaForm(request.POST)
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    apertura = form.save(commit=False)
+                    apertura.usuario = request.user
+                    apertura.save()
+                    registrar_movimiento(
+                        apertura.producto, MovimientoStock.Tipo.APERTURA, apertura.cantidad, request.user,
+                        motivo=f"Apertura {apertura.folio}", referencia=apertura.folio,
+                    )
+            except StockInsuficiente as error:
+                form.add_error("cantidad", str(error))
+            else:
+                messages.success(request, f"Apertura {apertura.folio} registrada. Ahora ingresa las cartas obtenidas.")
+                return redirect("inventario:detalle_apertura", pk=apertura.pk)
+    else:
+        form = AperturaForm(initial={"producto": request.GET.get("producto")})
+
+    return render(request, "inventario/apertura_form.html", {"form": form})
+
+
+@solo_personal
+def detalle_apertura(request, pk):
+    """Muestra la apertura y permite ingresar las cartas obtenidas, en tandas."""
+    apertura = get_object_or_404(Apertura.objects.select_related("producto", "usuario"), pk=pk)
+
+    if request.method == "POST":
+        formset = CartasAperturaFormSet(request.POST)
+        filas = []
+        if formset.is_valid():
+            filas = [form.cleaned_data for form in formset if form.has_changed()]
+            if not filas:
+                messages.error(request, "No ingresaste ninguna carta.")
+        if filas:
+            with transaction.atomic():
+                for datos in filas:
+                    stock_carta = datos["stock_carta"] or StockCarta.objects.get_or_create(
+                        carta=datos["carta"], estado=datos["estado"], idioma=StockCarta.Idioma.INGLES,
+                        defaults={"precio": datos["precio"]},
+                    )[0]
+                    registrar_movimiento(
+                        stock_carta, MovimientoStock.Tipo.ENTRADA, datos["cantidad"], request.user,
+                        motivo=f"Apertura {apertura.folio}", referencia=apertura.folio,
+                    )
+            total = sum(datos["cantidad"] for datos in filas)
+            messages.success(request, f"Se ingresaron {total} cartas a la apertura {apertura.folio}.")
+            return redirect("inventario:detalle_apertura", pk=apertura.pk)
+    else:
+        formset = CartasAperturaFormSet()
+
+    movimientos = apertura.movimientos_cartas()
+    contexto = {
+        "apertura": apertura,
+        "movimientos": movimientos,
+        "total_cartas": sum(movimiento.cantidad for movimiento in movimientos),
+        "formset": formset,
+    }
+    return render(request, "inventario/detalle_apertura.html", contexto)
+
+
+# --- Códigos QR ---
+
+
+def precio_publico(request, pk):
+    """Página pública a la que lleva el QR pegado en el protector. No requiere iniciar sesión."""
+    stock_carta = get_object_or_404(
+        StockCarta.objects.select_related("carta__expansion"), pk=pk, carta__activo=True
+    )
+    otros = stock_carta.carta.stocks.exclude(pk=stock_carta.pk).filter(stock__gt=0)
+    return render(request, "inventario/precio_publico.html", {"stock_carta": stock_carta, "otros": otros})
+
+
+@puede_imprimir_qr
+def seleccionar_qr(request):
+    stocks = StockCarta.objects.filter(carta__activo=True).select_related("carta", "carta__expansion")
+    if request.GET.get("con_stock", "1") == "1":
+        stocks = stocks.filter(stock__gt=0)
+    busqueda = request.GET.get("busqueda", "").strip()
+    if busqueda:
+        stocks = stocks.filter(Q(carta__nombre__icontains=busqueda) | Q(carta__codigo__icontains=busqueda))
+    if request.GET.get("expansion"):
+        stocks = stocks.filter(carta__expansion_id=request.GET["expansion"])
+
+    contexto = {
+        "pagina": Paginator(stocks, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "expansiones": Expansion.objects.all(),
+    }
+    return render(request, "inventario/seleccionar_qr.html", contexto)
+
+
+@puede_imprimir_qr
+def imprimir_qr(request):
+    """Hoja de etiquetas. Recibe ?s=<id>&c<id>=<copias> por cada carta elegida (solo lectura: GET)."""
+    ids = [valor for valor in request.GET.getlist("s") if valor.isdigit()]
+    stocks = StockCarta.objects.filter(pk__in=ids).select_related("carta")
+
+    etiquetas = []
+    for stock_carta in stocks:
+        copias = request.GET.get(f"c{stock_carta.pk}", "1")
+        copias = min(max(int(copias), 0), 100) if copias.isdigit() else 1
+        if copias:
+            etiqueta = {"stock_carta": stock_carta, "qr": qr.svg(qr.url_publica(request, stock_carta))}
+            etiquetas.extend([etiqueta] * copias)
+
+    if not etiquetas:
+        messages.error(request, "Selecciona al menos una carta.")
+        return redirect("inventario:seleccionar_qr")
+    if len(etiquetas) > MAX_ETIQUETAS:
+        messages.error(request, f"Máximo {MAX_ETIQUETAS} etiquetas por hoja.")
+        return redirect("inventario:seleccionar_qr")
+
+    contexto = {"etiquetas": etiquetas, "sin_sitio_url": not settings.SITIO_URL}
+    return render(request, "inventario/imprimir_qr.html", contexto)
+
+
+# --- Importación Excel ---
+
+
+def _vista_importar(request, importar, titulo, plantilla_url):
+    errores = []
+    if request.method == "POST":
+        form = ImportarForm(request.POST, request.FILES)
+        if form.is_valid():
+            try:
+                resumen = importar(form.cleaned_data["archivo"], request.user)
+            except ErrorImportacion as error:
+                errores = error.errores
+            else:
+                detalle = ", ".join(f"{clave.replace('_', ' ')}: {valor}" for clave, valor in resumen.items())
+                messages.success(request, f"Importación completada ({detalle}).")
+                return redirect(request.path)
+    else:
+        form = ImportarForm()
+
+    contexto = {
+        "form": form,
+        "titulo": titulo,
+        "plantilla_url": plantilla_url,
+        "errores": errores[:MAX_ERRORES_VISIBLES],
+        "errores_ocultos": max(len(errores) - MAX_ERRORES_VISIBLES, 0),
+    }
+    return render(request, "inventario/importar.html", contexto)
+
+
+@solo_administrador
+def importar_productos_excel(request):
+    return _vista_importar(request, importar_productos, "Importar productos", "inventario:plantilla_productos")
+
+
+@solo_administrador
+def importar_cartas_excel(request):
+    return _vista_importar(request, importar_cartas, "Importar cartas", "inventario:plantilla_cartas")
+
+
+def _descargar(libro, nombre):
+    respuesta = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+    libro.save(respuesta)
+    return respuesta
+
+
+@solo_personal
+def descargar_plantilla_productos(request):
+    return _descargar(plantilla_productos(), "plantilla_productos.xlsx")
+
+
+@solo_personal
+def descargar_plantilla_cartas(request):
+    return _descargar(plantilla_cartas(), "plantilla_cartas.xlsx")

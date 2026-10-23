@@ -21,4 +21,17 @@ urlpatterns = [
     path("cartas/stock/<int:pk>/movimiento/", views.movimiento_carta, name="movimiento_carta"),
     # Historial
     path("movimientos/", views.lista_movimientos, name="lista_movimientos"),
+    # Apertura de sellado
+    path("aperturas/", views.lista_aperturas, name="lista_aperturas"),
+    path("aperturas/nueva/", views.crear_apertura, name="crear_apertura"),
+    path("aperturas/<int:pk>/", views.detalle_apertura, name="detalle_apertura"),
+    # Códigos QR (la página "p/" es pública: a ella lleva el QR)
+    path("p/<int:pk>/", views.precio_publico, name="precio_publico"),
+    path("qr/", views.seleccionar_qr, name="seleccionar_qr"),
+    path("qr/imprimir/", views.imprimir_qr, name="imprimir_qr"),
+    # Importación Excel
+    path("importar/productos/", views.importar_productos_excel, name="importar_productos"),
+    path("importar/cartas/", views.importar_cartas_excel, name="importar_cartas"),
+    path("plantillas/productos.xlsx", views.descargar_plantilla_productos, name="plantilla_productos"),
+    path("plantillas/cartas.xlsx", views.descargar_plantilla_cartas, name="plantilla_cartas"),
 ]

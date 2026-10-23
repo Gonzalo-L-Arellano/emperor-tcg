@@ -1,6 +1,7 @@
 from django import forms
+from django.core.validators import FileExtensionValidator
 
-from .models import Carta, Categoria, MovimientoStock, Producto, StockCarta
+from .models import Apertura, Carta, Categoria, MovimientoStock, Producto, StockCarta
 
 
 class ProductoForm(forms.ModelForm):
@@ -70,6 +71,67 @@ class StockCartaForm(forms.Form):
 
 class PrecioForm(forms.Form):
     precio = forms.IntegerField(min_value=1, label="Precio")
+
+
+class AperturaForm(forms.ModelForm):
+    class Meta:
+        model = Apertura
+        fields = ("producto", "cantidad", "observacion")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["producto"].queryset = Producto.objects.filter(activo=True, stock__gt=0)
+        self.fields["cantidad"].widget.attrs["min"] = 1
+
+    def clean_cantidad(self):
+        cantidad = self.cleaned_data["cantidad"]
+        if cantidad < 1:
+            raise forms.ValidationError("La cantidad debe ser mayor a 0.")
+        return cantidad
+
+
+class CartaAperturaForm(forms.Form):
+    """Una fila de cartas obtenidas en una apertura (cartas en inglés)."""
+
+    codigo = forms.CharField(max_length=20, label="Código")
+    variante = forms.ChoiceField(choices=Carta.Variante.choices, initial=Carta.Variante.NORMAL)
+    estado = forms.ChoiceField(choices=StockCarta.Estado.choices, initial=StockCarta.Estado.NM)
+    cantidad = forms.IntegerField(min_value=1)
+    precio = forms.IntegerField(min_value=1, required=False, help_text="Solo si el estado aún no existe")
+
+    def clean(self):
+        datos = super().clean()
+        codigo = datos.get("codigo", "").strip().upper()
+        if not codigo or not datos.get("variante") or not datos.get("estado"):
+            return datos
+
+        carta = Carta.objects.filter(codigo=codigo, variante=datos["variante"], activo=True).first()
+        if carta is None:
+            raise forms.ValidationError(f"La carta {codigo} ({datos['variante']}) no existe. Créela primero.")
+
+        datos["carta"] = carta
+        datos["stock_carta"] = StockCarta.objects.filter(
+            carta=carta, estado=datos["estado"], idioma=StockCarta.Idioma.INGLES
+        ).first()
+        if datos["stock_carta"] is None and not datos.get("precio"):
+            self.add_error("precio", f"{codigo} no tiene el estado {datos['estado']}: indique su precio.")
+        return datos
+
+
+CartasAperturaFormSet = forms.formset_factory(CartaAperturaForm, extra=15)
+
+
+class ImportarForm(forms.Form):
+    archivo = forms.FileField(
+        label="Archivo Excel (.xlsx)",
+        validators=[FileExtensionValidator(["xlsx"], "Solo se aceptan archivos .xlsx.")],
+    )
+
+    def clean_archivo(self):
+        archivo = self.cleaned_data["archivo"]
+        if archivo.size > 5 * 1024 * 1024:
+            raise forms.ValidationError("El archivo no puede superar los 5 MB.")
+        return archivo
 
 
 class MovimientoForm(forms.Form):

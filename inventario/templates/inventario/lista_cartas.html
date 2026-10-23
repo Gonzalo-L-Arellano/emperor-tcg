@@ -4,7 +4,11 @@
 
 {% block contenido %}
     <h1>Cartas sueltas</h1>
-    <p><a href="{% url 'inventario:crear_carta' %}">+ Nueva carta</a></p>
+    <p>
+        <a href="{% url 'inventario:crear_carta' %}">+ Nueva carta</a>
+        {% if user.es_administrador %}· <a href="{% url 'inventario:importar_cartas' %}">Importar Excel</a>{% endif %}
+        {% if puede_qr %}· <a href="{% url 'inventario:seleccionar_qr' %}">Imprimir QR</a>{% endif %}
+    </p>
 
     <form method="get" class="filtros">
         <input type="text" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre o código">
