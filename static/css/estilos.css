@@ -125,3 +125,45 @@ body {
         display: none;
     }
 }
+
+/* Códigos QR */
+.precio-publico {
+    max-width: 480px;
+    margin: 0 auto;
+    text-align: center;
+}
+
+.precio-grande {
+    font-size: 2.5rem;
+    font-weight: bold;
+    margin: 0.5rem 0;
+}
+
+.hoja-etiquetas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2mm;
+}
+
+/* Etiqueta de 25 mm para pegar en el protector de la carta */
+.etiqueta {
+    width: 25mm;
+    padding: 1mm;
+    border: 1px dashed #999999;
+    text-align: center;
+    font-size: 7pt;
+    line-height: 1.2;
+    background: #ffffff;
+    break-inside: avoid;
+}
+
+.etiqueta svg {
+    display: block;
+    width: 21mm;
+    height: 21mm;
+    margin: 0 auto;
+}
+
+.etiqueta span {
+    display: block;
+}

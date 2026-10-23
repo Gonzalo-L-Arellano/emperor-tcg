@@ -24,6 +24,10 @@ DEBUG = os.environ.get("DEBUG", "False") == "True"
 
 ALLOWED_HOSTS = [host for host in os.environ.get("ALLOWED_HOSTS", "").split(",") if host]
 
+# Dirección pública del sitio (ej. https://emperortcg.cl). Se usa en los códigos QR
+# impresos: si queda vacía, se usa la dirección desde la que se abrió la página.
+SITIO_URL = os.environ.get("SITIO_URL", "").rstrip("/")
+
 
 # --- Aplicaciones ---
 
