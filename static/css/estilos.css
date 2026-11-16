@@ -26,6 +26,20 @@ body {
     text-decoration: none;
 }
 
+.encabezado nav {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+}
+
+.encabezado nav a {
+    color: #ffffff;
+}
+
+.form-salir {
+    margin: 0;
+}
+
 .contenido {
     max-width: 1100px;
     margin: 0 auto;
@@ -56,4 +70,100 @@ body {
     text-align: center;
     padding: 1rem;
     color: #666666;
+}
+
+/* Inventario */
+.filtros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.en-linea {
+    display: inline;
+}
+
+.stock-bajo {
+    color: #b26a00;
+    font-weight: bold;
+}
+
+.stock-critico {
+    color: #c62828;
+    font-weight: bold;
+}
+
+.imagen-carta {
+    max-width: 220px;
+    border-radius: 8px;
+}
+
+/* Ventas */
+.pos {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 2rem;
+}
+
+@media (max-width: 800px) {
+    .pos {
+        grid-template-columns: 1fr;
+    }
+}
+
+.cantidad {
+    width: 4rem;
+}
+
+/* Al imprimir el comprobante solo sale el comprobante */
+@media print {
+    .encabezado,
+    .pie,
+    .mensajes,
+    .no-imprimir {
+        display: none;
+    }
+}
+
+/* Códigos QR */
+.precio-publico {
+    max-width: 480px;
+    margin: 0 auto;
+    text-align: center;
+}
+
+.precio-grande {
+    font-size: 2.5rem;
+    font-weight: bold;
+    margin: 0.5rem 0;
+}
+
+.hoja-etiquetas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2mm;
+}
+
+/* Etiqueta de 25 mm para pegar en el protector de la carta */
+.etiqueta {
+    width: 25mm;
+    padding: 1mm;
+    border: 1px dashed #999999;
+    text-align: center;
+    font-size: 7pt;
+    line-height: 1.2;
+    background: #ffffff;
+    break-inside: avoid;
+}
+
+.etiqueta svg {
+    display: block;
+    width: 21mm;
+    height: 21mm;
+    margin: 0 auto;
+}
+
+.etiqueta span {
+    display: block;
 }

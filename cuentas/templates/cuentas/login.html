@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block titulo %}Ingresar · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Ingresar</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit">Ingresar</button>
+    </form>
+    <p>¿No tienes cuenta? <a href="{% url 'cuentas:registro' %}">Regístrate</a></p>
+{% endblock %}

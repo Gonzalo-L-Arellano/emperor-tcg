@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}{{ cierre }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="comprobante">
+        <h1>Cierre de caja {{ cierre.fecha|date:"d/m/Y" }}</h1>
+        <p>Cerró: {{ cierre.usuario.username }} · {{ cierre.fecha_creacion|date:"d/m/Y H:i" }}</p>
+
+        <table>
+            <tbody>
+                <tr><td>Ventas pagadas</td><td>{{ cierre.cantidad_ventas }}</td></tr>
+                <tr><td>Efectivo</td><td>{{ cierre.total_efectivo|pesos }}</td></tr>
+                <tr><td>Débito</td><td>{{ cierre.total_debito|pesos }}</td></tr>
+                <tr><td>Crédito</td><td>{{ cierre.total_credito|pesos }}</td></tr>
+                <tr><td>Transferencia</td><td>{{ cierre.total_transferencia|pesos }}</td></tr>
+                <tr><td><strong>Total ventas</strong></td><td><strong>{{ cierre.total_ventas|pesos }}</strong></td></tr>
+            </tbody>
+        </table>
+
+        <h2>Efectivo</h2>
+        <table>
+            <tbody>
+                <tr><td>Inicial</td><td>{{ cierre.efectivo_inicial|pesos }}</td></tr>
+                <tr><td>Esperado (inicial + ventas)</td><td>{{ cierre.efectivo_esperado|pesos }}</td></tr>
+                <tr><td>Contado</td><td>{{ cierre.efectivo_contado|pesos }}</td></tr>
+                <tr>
+                    <td><strong>Diferencia</strong></td>
+                    <td class="{% if cierre.diferencia < 0 %}stock-critico{% elif cierre.diferencia > 0 %}stock-bajo{% endif %}">
+                        <strong>
+                            {% if cierre.diferencia < 0 %}Faltan {{ cierre.diferencia_absoluta|pesos }}
+                            {% elif cierre.diferencia > 0 %}Sobran {{ cierre.diferencia|pesos }}
+                            {% else %}Cuadra{% endif %}
+                        </strong>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        {% if cierre.observacion %}<p>Observación: {{ cierre.observacion }}</p>{% endif %}
+    </div>
+
+    <p class="no-imprimir">
+        <button type="button" onclick="window.print()">Imprimir</button>
+        <a href="{% url 'ventas:lista_ventas' %}">Ver ventas</a>
+        {% if user.es_administrador %}
+            · <a href="{% url 'ventas:lista_cierres' %}">Historial de cierres</a>
+            {% if cierre.fecha == hoy %}
+                <form method="post" action="{% url 'ventas:reabrir_caja' cierre.pk %}" class="en-linea">
+                    {% csrf_token %}
+                    <button type="submit">Reabrir caja</button>
+                </form>
+            {% endif %}
+        {% endif %}
+    </p>
+{% endblock %}

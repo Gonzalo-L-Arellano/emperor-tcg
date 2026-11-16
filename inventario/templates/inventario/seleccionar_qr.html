@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Imprimir QR · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Imprimir códigos QR</h1>
+    <p>Marca las cartas y la cantidad de etiquetas de cada una (por defecto, una por unidad en stock).
+       La etiqueta no lleva el precio: el QR muestra siempre el precio actual.</p>
+
+    <form method="get" class="filtros">
+        <input type="text" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre o código">
+        <select name="expansion">
+            <option value="">Todas las expansiones</option>
+            {% for expansion in expansiones %}
+                <option value="{{ expansion.pk }}" {% if request.GET.expansion == expansion.pk|stringformat:"s" %}selected{% endif %}>{{ expansion.codigo }}</option>
+            {% endfor %}
+        </select>
+        <select name="con_stock">
+            <option value="1">Solo con stock</option>
+            <option value="0" {% if request.GET.con_stock == "0" %}selected{% endif %}>Incluir sin stock</option>
+        </select>
+        <button type="submit">Filtrar</button>
+    </form>
+
+    <form method="get" action="{% url 'inventario:imprimir_qr' %}">
+        <table>
+            <thead><tr><th></th><th>Carta</th><th>Estado</th><th>Precio</th><th>Stock</th><th>Etiquetas</th></tr></thead>
+            <tbody>
+                {% for stock in pagina %}
+                    <tr>
+                        <td><input type="checkbox" name="s" value="{{ stock.pk }}"></td>
+                        <td>{{ stock.carta }}</td>
+                        <td>{{ stock.estado }} · {{ stock.idioma }}</td>
+                        <td>{{ stock.precio|pesos }}</td>
+                        <td>{{ stock.stock }}</td>
+                        <td><input type="number" name="c{{ stock.pk }}" value="{{ stock.stock|default:1 }}" min="0" max="100" class="cantidad"></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="6">No hay cartas con esos filtros.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <button type="submit">Generar hoja de etiquetas</button>
+    </form>
+
+    {% include "_paginacion.html" %}
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block titulo %}Nueva apertura · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Nueva apertura de sellado</h1>
+    <p>Se descuenta el producto del stock. En el paso siguiente ingresas las cartas que salieron.</p>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Registrar apertura</button>
+        <a href="{% url 'inventario:lista_aperturas' %}">Cancelar</a>
+    </form>
+{% endblock %}

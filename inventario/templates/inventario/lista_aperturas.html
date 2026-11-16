@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block titulo %}Aperturas · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Aperturas de sellado</h1>
+    <p><a href="{% url 'inventario:crear_apertura' %}">+ Nueva apertura</a></p>
+
+    <table>
+        <thead><tr><th>Folio</th><th>Fecha</th><th>Producto</th><th>Cantidad</th><th>Usuario</th></tr></thead>
+        <tbody>
+            {% for apertura in pagina %}
+                <tr>
+                    <td><a href="{% url 'inventario:detalle_apertura' apertura.pk %}">{{ apertura.folio }}</a></td>
+                    <td>{{ apertura.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ apertura.producto }}</td>
+                    <td>{{ apertura.cantidad }}</td>
+                    <td>{{ apertura.usuario.username|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">Aún no hay aperturas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% include "_paginacion.html" %}
+{% endblock %}

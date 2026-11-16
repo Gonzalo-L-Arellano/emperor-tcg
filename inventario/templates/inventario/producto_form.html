@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block titulo %}{{ titulo }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>{{ titulo }}</h1>
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Guardar</button>
+        <a href="{% url 'inventario:lista_productos' %}">Cancelar</a>
+    </form>
+{% endblock %}

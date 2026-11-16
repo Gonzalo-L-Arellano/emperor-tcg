@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block titulo %}Mi perfil · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Mi perfil</h1>
+    <dl>
+        <dt>Usuario</dt><dd>{{ user.username }}</dd>
+        <dt>Nombre</dt><dd>{{ user.get_full_name|default:"—" }}</dd>
+        <dt>Correo</dt><dd>{{ user.email|default:"—" }}</dd>
+        <dt>Teléfono</dt><dd>{{ user.telefono|default:"—" }}</dd>
+        <dt>Rol</dt><dd>{{ user.get_rol_display }}</dd>
+    </dl>
+    <p>
+        <a href="{% url 'cuentas:editar_perfil' %}">Editar datos</a> ·
+        <a href="{% url 'cuentas:cambiar_clave' %}">Cambiar contraseña</a>
+    </p>
+{% endblock %}

@@ -24,6 +24,10 @@ DEBUG = os.environ.get("DEBUG", "False") == "True"
 
 ALLOWED_HOSTS = [host for host in os.environ.get("ALLOWED_HOSTS", "").split(",") if host]
 
+# Dirección pública del sitio (ej. https://emperortcg.cl). Se usa en los códigos QR
+# impresos: si queda vacía, se usa la dirección desde la que se abrió la página.
+SITIO_URL = os.environ.get("SITIO_URL", "").rstrip("/")
+
 
 # --- Aplicaciones ---
 
@@ -36,6 +40,8 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Apps del proyecto
     "cuentas",
+    "inventario",
+    "ventas",
 ]
 
 MIDDLEWARE = [
@@ -87,6 +93,10 @@ DATABASES = {
 # --- Usuarios ---
 
 AUTH_USER_MODEL = "cuentas.Usuario"
+
+LOGIN_URL = "cuentas:login"
+LOGIN_REDIRECT_URL = "inicio"
+LOGOUT_REDIRECT_URL = "inicio"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

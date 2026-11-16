@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block titulo %}Stock · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Movimiento de stock</h1>
+    <p><strong>{{ nombre }}</strong> · Stock actual: <strong>{{ item.stock }}</strong></p>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Registrar</button>
+    </form>
+
+    <h2>Últimos movimientos</h2>
+    <table>
+        <thead>
+            <tr><th>Fecha</th><th>Tipo</th><th>Cambio</th><th>Stock</th><th>Motivo</th><th>Usuario</th></tr>
+        </thead>
+        <tbody>
+            {% for movimiento in movimientos %}
+                <tr>
+                    <td>{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ movimiento.get_tipo_display }}</td>
+                    <td>{{ movimiento.cantidad|stringformat:"+d" }}</td>
+                    <td>{{ movimiento.stock_anterior }} → {{ movimiento.stock_nuevo }}</td>
+                    <td>{{ movimiento.motivo }}</td>
+                    <td>{{ movimiento.usuario.username|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">Sin movimientos.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}
