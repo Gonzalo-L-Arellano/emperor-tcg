@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block titulo %}{{ titulo }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>{{ titulo }}</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for campo in form %}
+            {% if campo.name == "reparto_1" %}
+                <h2>Reparto de premios</h2>
+                <p>Porcentaje del pozo para cada posición (deben sumar 100%). Deja vacías las posiciones sin premio.</p>
+            {% endif %}
+            <p>
+                {{ campo.label_tag }} {{ campo }}
+                {% if campo.help_text %}<small>{{ campo.help_text }}</small>{% endif %}
+                {{ campo.errors }}
+            </p>
+        {% endfor %}
+        <button type="submit">Guardar</button>
+        <a href="{% url 'torneos:lista_torneos' %}">Cancelar</a>
+    </form>
+{% endblock %}

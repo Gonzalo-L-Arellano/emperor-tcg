@@ -1,0 +1,92 @@
+from django import forms
+
+from cuentas.models import Usuario
+from inventario.models import productos_de_tienda
+from ventas.models import Venta
+
+from .models import Torneo
+
+POSICIONES_REPARTO = 8
+
+
+class TorneoForm(forms.ModelForm):
+    """Datos del torneo + valor de inscripción + reparto de premios (porcentaje por posición)."""
+
+    precio = forms.IntegerField(min_value=1, label="Valor de inscripción ($)")
+
+    class Meta:
+        model = Torneo
+        fields = ("nombre", "fecha_hora", "formato", "descripcion", "cupos", "premio_producto", "sobres_por_jugador")
+        widgets = {
+            "fecha_hora": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+            "descripcion": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["cupos"].min_value = 1
+        self.fields["cupos"].widget.attrs["min"] = 1
+        self.fields["premio_producto"].queryset = productos_de_tienda().filter(activo=True)
+        reparto = {}
+        if self.instance.pk:
+            self.fields["precio"].initial = self.instance.precio_inscripcion
+            reparto = dict(self.instance.reparto.values_list("posicion", "porcentaje"))
+        for posicion in range(1, POSICIONES_REPARTO + 1):
+            self.fields[f"reparto_{posicion}"] = forms.IntegerField(
+                min_value=0, max_value=100, required=False, label=f"% para el {posicion}° lugar",
+                initial=reparto.get(posicion),
+            )
+
+    def clean_cupos(self):
+        cupos = self.cleaned_data["cupos"]
+        if cupos < 1:
+            raise forms.ValidationError("Debe haber al menos 1 cupo.")
+        return cupos
+
+    def porcentajes(self):
+        return [self.cleaned_data.get(f"reparto_{posicion}") or 0 for posicion in range(1, POSICIONES_REPARTO + 1)]
+
+    def clean(self):
+        datos = super().clean()
+        porcentajes = [p for p in self.porcentajes() if p]
+        if porcentajes and sum(porcentajes) != 100:
+            raise forms.ValidationError(f"El reparto debe sumar 100% (suma {sum(porcentajes)}%).")
+        if datos.get("sobres_por_jugador") and not datos.get("premio_producto"):
+            self.add_error("premio_producto", "Elija el producto que se entrega como premio.")
+        if datos.get("sobres_por_jugador") and not porcentajes:
+            raise forms.ValidationError("Defina el reparto de premios por posición.")
+        return datos
+
+    def datos_torneo(self):
+        return {campo: self.cleaned_data[campo] for campo in self.Meta.fields}
+
+
+class InscribirForm(forms.Form):
+    usuario = forms.CharField(
+        max_length=150, required=False, label="Usuario del jugador",
+        help_text="Si el jugador tiene cuenta. Si no, escriba su nombre abajo.",
+    )
+    nombre_jugador = forms.CharField(max_length=150, required=False, label="Nombre del jugador (sin cuenta)")
+    id_bandai = forms.CharField(max_length=30, required=False, label="ID de Bandai (opcional)")
+    medio_pago = forms.ChoiceField(
+        choices=[(valor, nombre) for valor, nombre in Venta.MedioPago.choices if valor != Venta.MedioPago.WEBPAY]
+    )
+
+    def clean_usuario(self):
+        nombre = self.cleaned_data["usuario"].strip()
+        if not nombre:
+            return None
+        jugador = Usuario.objects.filter(username__iexact=nombre, is_active=True).first()
+        if jugador is None:
+            raise forms.ValidationError(f"No existe el usuario '{nombre}'.")
+        return jugador
+
+    def clean(self):
+        datos = super().clean()
+        if not datos.get("usuario") and not datos.get("nombre_jugador", "").strip() and not self.has_error("usuario"):
+            raise forms.ValidationError("Indique el usuario del jugador o su nombre.")
+        return datos
+
+
+class SuspenderForm(forms.Form):
+    motivo = forms.CharField(max_length=255, label="Motivo de la suspensión")

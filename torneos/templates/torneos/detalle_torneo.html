@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}{{ torneo.nombre }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>{{ torneo.nombre }}</h1>
+    <p>
+        {{ torneo.fecha_hora|date:"l d/m/Y H:i" }}{% if torneo.formato %} · {{ torneo.formato }}{% endif %}<br>
+        Estado: <strong>{{ torneo.get_estado_display }}</strong>
+        {% if torneo.estado == "SUSPENDIDO" and torneo.motivo_suspension %}({{ torneo.motivo_suspension }}){% endif %}
+    </p>
+    {% if torneo.descripcion %}<p>{{ torneo.descripcion|linebreaksbr }}</p>{% endif %}
+
+    <p>
+        Inscripción: <strong>{{ torneo.precio_inscripcion|pesos }}</strong> ·
+        Cupos disponibles: <strong>{{ torneo.cupos_disponibles }}</strong> de {{ torneo.cupos }}
+    </p>
+    {% if torneo.estado == "ABIERTO" %}
+        <p>Inscríbete en la tienda (Av. Apoquindo 5681, Las Condes). Pronto también en línea.</p>
+    {% endif %}
+
+    {% if torneo.premio_producto and torneo.sobres_por_jugador %}
+        <h2>Premios</h2>
+        <p>{{ torneo.sobres_por_jugador }} × {{ torneo.premio_producto.nombre }} por cada jugador inscrito, repartidos así:</p>
+        <ul>
+            {% for premio in reparto %}<li>{{ premio.posicion }}° lugar: {{ premio.porcentaje }}%</li>{% endfor %}
+        </ul>
+    {% endif %}
+
+    {% if resultados %}
+        <h2>Resultados</h2>
+        <table>
+            <thead><tr><th>Posición</th><th>Jugador</th><th>Premio</th></tr></thead>
+            <tbody>
+                {% for inscripcion in resultados %}
+                    <tr>
+                        <td>{{ inscripcion.posicion }}°</td>
+                        <td>{{ inscripcion.nombre }}</td>
+                        <td>{% if inscripcion.premio_sobres %}{{ inscripcion.premio_sobres }} × {{ torneo.premio_producto.nombre }}{% else %}—{% endif %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    <p>
+        <a href="{% url 'torneos:lista_torneos' %}">« Todos los torneos</a>
+        {% if es_personal %}· <a href="{% url 'torneos:gestionar_torneo' torneo.pk %}">Gestionar</a>{% endif %}
+    </p>
+{% endblock %}
