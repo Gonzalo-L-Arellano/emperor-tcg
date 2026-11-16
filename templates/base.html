@@ -11,6 +11,7 @@
     <header class="encabezado">
         <a href="{% url 'inicio' %}" class="logo">Emperor TCG</a>
         <nav>
+            <a href="{% url 'torneos:lista_torneos' %}">Torneos</a>
             {% if user.is_authenticated %}
                 <span>Hola, {{ user.username }}</span>
                 {% if user.es_administrador or user.es_vendedor %}

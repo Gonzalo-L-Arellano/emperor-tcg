@@ -9,6 +9,7 @@ urlpatterns = [
     path("cuentas/", include("cuentas.urls")),
     path("inventario/", include("inventario.urls")),
     path("ventas/", include("ventas.urls")),
+    path("torneos/", include("torneos.urls")),
     path("", TemplateView.as_view(template_name="inicio.html"), name="inicio"),
 ]
 
