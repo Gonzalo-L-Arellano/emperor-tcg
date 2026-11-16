@@ -21,3 +21,12 @@ class ConfirmarVentaForm(forms.Form):
 
 class AnularVentaForm(forms.Form):
     motivo = forms.CharField(max_length=255, label="Motivo de la anulación")
+
+
+class CierreCajaForm(forms.Form):
+    efectivo_inicial = forms.IntegerField(min_value=0, initial=0, label="Efectivo inicial ($)",
+                                          help_text="Fondo con que abrió la caja")
+    efectivo_contado = forms.IntegerField(min_value=0, label="Efectivo contado ($)",
+                                          help_text="Todo el efectivo que hay en la caja ahora")
+    observacion = forms.CharField(max_length=255, required=False, label="Observación",
+                                  help_text="Obligatoria si hay diferencia")

@@ -1,12 +1,16 @@
+from datetime import timedelta
+
 from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from cuentas.models import Usuario
 from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
 from inventario.stock import StockInsuficiente, registrar_movimiento
 
-from .models import Venta
+from .caja import CajaError, cerrar_caja, resumen_del_dia
+from .models import CierreCaja, Venta
 from .servicios import (
     VentaError, anular_venta, calcular_iva, confirmar_pago, crear_venta, crear_venta_pendiente,
 )
@@ -303,3 +307,123 @@ class PermisosVentasTests(DatosBase):
         self.assertEqual(list(respuesta.context["pagina"]), [propia])
         self.assertEqual(self.client.get(reverse("ventas:detalle_compra", args=[propia.pk])).status_code, 200)
         self.assertEqual(self.client.get(reverse("ventas:detalle_compra", args=[self.venta.pk])).status_code, 404)
+
+
+# --- Etapa 3b: cierre de caja ---
+
+
+class CierreCajaTests(DatosBase):
+    def vender(self, cantidad, medio, item=None):
+        return crear_venta([(item or self.stock_nm, cantidad)], self.vendedor, canal=POS, medio_pago=medio)
+
+    def test_resumen_por_medio_de_pago(self):
+        self.vender(1, EFECTIVO)
+        self.vender(1, Venta.MedioPago.DEBITO)
+        anulada = self.vender(1, Venta.MedioPago.CREDITO, self.producto)
+        anular_venta(anulada, self.admin, "x")
+        web = crear_venta_pendiente([(self.producto, 1)], self.cliente)
+        confirmar_pago(web)
+
+        resumen = resumen_del_dia(timezone.localdate())
+        self.assertEqual(resumen["cantidad_ventas"], 2)
+        self.assertEqual((resumen["total_efectivo"], resumen["total_debito"], resumen["total_credito"]), (15000, 15000, 0))
+        self.assertEqual(resumen["total_ventas"], 30000)
+        self.assertEqual((resumen["anuladas_cantidad"], resumen["anuladas_total"]), (1, 89990))
+        self.assertEqual((resumen["web_cantidad"], resumen["web_total"]), (1, 89990))
+
+    def test_cierre_que_cuadra(self):
+        self.vender(2, EFECTIVO)
+        cierre = cerrar_caja(self.vendedor, efectivo_inicial=20000, efectivo_contado=50000)
+        self.assertEqual((cierre.total_efectivo, cierre.efectivo_esperado, cierre.diferencia), (30000, 50000, 0))
+        self.assertEqual(cierre.fecha, timezone.localdate())
+
+    def test_diferencia_exige_observacion(self):
+        self.vender(1, EFECTIVO)
+        with self.assertRaises(CajaError):
+            cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=14000)
+        cierre = cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=14000, observacion="Vuelto mal dado")
+        self.assertEqual(cierre.diferencia, -1000)
+
+    def test_no_se_cierra_dos_veces(self):
+        cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        with self.assertRaises(CajaError):
+            cerrar_caja(self.admin, efectivo_inicial=0, efectivo_contado=0)
+
+    def test_con_caja_cerrada_no_se_vende_en_pos(self):
+        cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        with self.assertRaises(VentaError):
+            self.vender(1, EFECTIVO)
+        self.recargar()
+        self.assertEqual(self.stock_nm.stock, 3)
+        # La web sigue vendiendo: no pasa por la caja física
+        venta = crear_venta_pendiente([(self.stock_nm, 1)], self.cliente)
+        self.assertTrue(confirmar_pago(venta))
+
+    def test_bd_rechaza_diferencia_mal_calculada(self):
+        with self.assertRaises(IntegrityError):
+            CierreCaja.objects.create(
+                fecha=timezone.localdate(), cantidad_ventas=0, total_efectivo=1000, total_debito=0,
+                total_credito=0, total_transferencia=0, efectivo_inicial=0, efectivo_contado=1000,
+                diferencia=500, usuario=self.vendedor,
+            )
+
+
+class VistasCierreCajaTests(DatosBase):
+    def test_vendedor_cierra_desde_la_vista(self):
+        crear_venta([(self.stock_nm, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO)
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(reverse("ventas:cierre_caja"))
+        self.assertEqual(respuesta.context["resumen"]["total_efectivo"], 15000)
+
+        respuesta = self.client.post(
+            reverse("ventas:cierre_caja"), {"efectivo_inicial": 5000, "efectivo_contado": 20000, "observacion": ""}
+        )
+        cierre = CierreCaja.objects.get()
+        self.assertRedirects(respuesta, reverse("ventas:detalle_cierre", args=[cierre.pk]))
+        self.assertEqual(cierre.usuario, self.vendedor)
+        # Si ya está cerrada, la página lleva al cierre
+        self.assertRedirects(self.client.get(reverse("ventas:cierre_caja")), reverse("ventas:detalle_cierre", args=[cierre.pk]))
+
+    def test_vista_muestra_error_de_diferencia(self):
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.post(reverse("ventas:cierre_caja"), {"efectivo_inicial": 0, "efectivo_contado": 500})
+        self.assertContains(respuesta, "explíquela en la observación")
+        self.assertFalse(CierreCaja.objects.exists())
+
+    def test_pos_rechaza_venta_con_caja_cerrada(self):
+        cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        self.client.force_login(self.vendedor)
+        self.assertTrue(self.client.get(reverse("ventas:pos")).context["caja_cerrada"])
+        self.client.post(reverse("ventas:pos_agregar"), {"tipo": "carta", "item_id": self.stock_nm.pk, "cantidad": 1})
+        self.client.post(reverse("ventas:pos_confirmar"), {"medio_pago": "EFECTIVO", "descuento": 0})
+        self.assertEqual(Venta.objects.count(), 0)
+
+    def test_historial_y_reabrir_solo_admin(self):
+        cierre = cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.get(reverse("ventas:lista_cierres")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("ventas:reabrir_caja", args=[cierre.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("ventas:detalle_cierre", args=[cierre.pk])).status_code, 200)
+
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse("ventas:lista_cierres")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("ventas:reabrir_caja", args=[cierre.pk])).status_code, 405)
+        self.client.post(reverse("ventas:reabrir_caja", args=[cierre.pk]))
+        self.assertFalse(CierreCaja.objects.exists())
+        crear_venta([(self.stock_nm, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO)  # se puede vender otra vez
+
+    def test_vendedor_no_ve_cierres_de_otros_dias(self):
+        antiguo = CierreCaja.objects.create(
+            fecha=timezone.localdate() - timedelta(days=1), cantidad_ventas=0, total_efectivo=0, total_debito=0,
+            total_credito=0, total_transferencia=0, efectivo_inicial=0, efectivo_contado=0, diferencia=0,
+            usuario=self.vendedor,
+        )
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.get(reverse("ventas:detalle_cierre", args=[antiguo.pk])).status_code, 403)
+        # Un cierre de otro día no se reabre
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(reverse("ventas:reabrir_caja", args=[antiguo.pk])).status_code, 404)
+
+    def test_cliente_no_accede(self):
+        self.client.force_login(self.cliente)
+        self.assertEqual(self.client.get(reverse("ventas:cierre_caja")).status_code, 403)

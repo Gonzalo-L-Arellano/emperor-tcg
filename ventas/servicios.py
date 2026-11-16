@@ -24,7 +24,7 @@ from django.utils import timezone
 from inventario.models import MovimientoStock, Producto, StockCarta
 from inventario.stock import StockInsuficiente, registrar_movimiento
 
-from .models import DetalleVenta, Venta
+from .models import CierreCaja, DetalleVenta, Venta
 
 TASA_IVA = Decimal("1.19")
 
@@ -100,6 +100,8 @@ def crear_venta(lineas, vendedor, *, canal, medio_pago, descuento=0, cliente=Non
     `lineas`: lista de (Producto o StockCarta, cantidad).
     """
     lineas = _ordenar_lineas(lineas)
+    if canal == Venta.Canal.POS and CierreCaja.objects.filter(fecha=timezone.localdate()).exists():
+        raise VentaError("La caja de hoy ya está cerrada. Pida al administrador reabrirla.")
     venta = Venta.objects.create(
         canal=canal, estado=Venta.Estado.PAGADA, medio_pago=medio_pago,
         cliente=cliente, cliente_nombre=cliente_nombre, vendedor=vendedor,

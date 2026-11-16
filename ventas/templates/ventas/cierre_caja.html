@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Cierre de caja · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Cierre de caja — {{ fecha|date:"d/m/Y" }}</h1>
+
+    <h2>Ventas del día en el local</h2>
+    <table>
+        <tbody>
+            <tr><td>Ventas pagadas</td><td>{{ resumen.cantidad_ventas }}</td></tr>
+            <tr><td>Efectivo</td><td>{{ resumen.total_efectivo|pesos }}</td></tr>
+            <tr><td>Débito</td><td>{{ resumen.total_debito|pesos }}</td></tr>
+            <tr><td>Crédito</td><td>{{ resumen.total_credito|pesos }}</td></tr>
+            <tr><td>Transferencia</td><td>{{ resumen.total_transferencia|pesos }}</td></tr>
+            <tr><td><strong>Total</strong></td><td><strong>{{ resumen.total_ventas|pesos }}</strong></td></tr>
+        </tbody>
+    </table>
+    <p>
+        Anuladas hoy: {{ resumen.anuladas_cantidad }} ({{ resumen.anuladas_total|pesos }}) ·
+        Ventas web pagadas hoy (no pasan por la caja): {{ resumen.web_cantidad }} ({{ resumen.web_total|pesos }})
+    </p>
+    <p>Débito, crédito y transferencia no se cuentan: compáralos con la máquina de tarjetas y el banco.</p>
+
+    <h2>Cerrar caja</h2>
+    <p>Efectivo esperado = efectivo inicial + {{ resumen.total_efectivo|pesos }} en ventas.
+       Después del cierre no se pueden registrar más ventas hoy.</p>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Cerrar caja</button>
+        <a href="{% url 'ventas:lista_ventas' %}">Cancelar</a>
+    </form>
+{% endblock %}

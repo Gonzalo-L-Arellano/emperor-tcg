@@ -15,6 +15,11 @@ urlpatterns = [
     path("", views.lista_ventas, name="lista_ventas"),
     path("<int:pk>/", views.detalle_venta, name="detalle_venta"),
     path("<int:pk>/anular/", views.anular, name="anular_venta"),
+    # Cierre de caja
+    path("caja/", views.cierre_caja, name="cierre_caja"),
+    path("caja/cierres/", views.lista_cierres, name="lista_cierres"),
+    path("caja/cierres/<int:pk>/", views.detalle_cierre, name="detalle_cierre"),
+    path("caja/cierres/<int:pk>/reabrir/", views.reabrir_caja, name="reabrir_caja"),
     # Cliente
     path("mis-compras/", views.mis_compras, name="mis_compras"),
     path("mis-compras/<int:pk>/", views.detalle_compra, name="detalle_compra"),

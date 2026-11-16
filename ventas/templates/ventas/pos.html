@@ -5,6 +5,12 @@
 
 {% block contenido %}
     <h1>Punto de venta</h1>
+    {% if caja_cerrada %}
+        <p class="mensaje error">
+            La caja de hoy está cerrada: no se pueden registrar más ventas.
+            <a href="{% url 'ventas:cierre_caja' %}">Ver cierre</a>
+        </p>
+    {% endif %}
 
     <div class="pos">
         <section>

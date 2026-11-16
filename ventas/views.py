@@ -1,8 +1,10 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from cuentas.permisos import solo_administrador, solo_personal
@@ -10,8 +12,9 @@ from inventario.models import Producto, StockCarta
 from inventario.stock import StockInsuficiente
 
 from . import carrito_pos
-from .forms import AgregarForm, AnularVentaForm, ConfirmarVentaForm
-from .models import Venta
+from .caja import CajaError, caja_cerrada, cerrar_caja, resumen_del_dia
+from .forms import AgregarForm, AnularVentaForm, CierreCajaForm, ConfirmarVentaForm
+from .models import CierreCaja, Venta
 from .servicios import VentaError, anular_venta, crear_venta
 
 POR_PAGINA = 50
@@ -46,6 +49,7 @@ def pos(request):
         "lineas": lineas,
         "subtotal": sum(linea["subtotal"] for linea in lineas),
         "form": ConfirmarVentaForm(),
+        "caja_cerrada": caja_cerrada(),
     }
     return render(request, "ventas/pos.html", contexto)
 
@@ -189,3 +193,56 @@ def detalle_compra(request, pk):
     # Filtrado por dueño: un cliente solo ve sus propias compras
     venta = get_object_or_404(Venta, pk=pk, cliente=request.user)
     return render(request, "ventas/comprobante.html", {"venta": venta, "detalles": venta.detalles.all()})
+
+
+# --- Cierre de caja ---
+
+
+@solo_personal
+def cierre_caja(request):
+    """Resumen del día y formulario para cerrar la caja de hoy."""
+    hoy = timezone.localdate()
+    cierre = CierreCaja.objects.filter(fecha=hoy).first()
+    if cierre:
+        return redirect("ventas:detalle_cierre", pk=cierre.pk)
+
+    if request.method == "POST":
+        form = CierreCajaForm(request.POST)
+        if form.is_valid():
+            try:
+                cierre = cerrar_caja(request.user, **form.cleaned_data)
+            except CajaError as error:
+                form.add_error(None, str(error))
+            else:
+                messages.success(request, "Caja cerrada.")
+                return redirect("ventas:detalle_cierre", pk=cierre.pk)
+    else:
+        form = CierreCajaForm()
+
+    contexto = {"fecha": hoy, "resumen": resumen_del_dia(hoy), "form": form}
+    return render(request, "ventas/cierre_caja.html", contexto)
+
+
+@solo_personal
+def detalle_cierre(request, pk):
+    cierre = get_object_or_404(CierreCaja.objects.select_related("usuario"), pk=pk)
+    # El vendedor solo ve el cierre de hoy; el historial es del administrador
+    if not request.user.es_administrador and cierre.fecha != timezone.localdate():
+        raise PermissionDenied
+    return render(request, "ventas/detalle_cierre.html", {"cierre": cierre, "hoy": timezone.localdate()})
+
+
+@solo_administrador
+def lista_cierres(request):
+    pagina = Paginator(CierreCaja.objects.select_related("usuario"), POR_PAGINA).get_page(request.GET.get("pagina"))
+    return render(request, "ventas/lista_cierres.html", {"pagina": pagina})
+
+
+@solo_administrador
+@require_POST
+def reabrir_caja(request, pk):
+    """Borra el cierre para que se pueda seguir vendiendo y cerrar de nuevo (solo cierres de hoy)."""
+    cierre = get_object_or_404(CierreCaja, pk=pk, fecha=timezone.localdate())
+    cierre.delete()
+    messages.success(request, "Caja reabierta. Recuerda cerrarla de nuevo al terminar el día.")
+    return redirect("ventas:pos")

@@ -125,3 +125,52 @@ class DetalleVenta(models.Model):
     @property
     def item(self):
         return self.producto or self.stock_carta
+
+
+class CierreCaja(models.Model):
+    """Cierre de la caja física de un día. Se crea solo con ventas/caja.py.
+
+    Los totales son una foto del POS al momento del cierre (solo ventas pagadas).
+    diferencia = efectivo_contado - (efectivo_inicial + total_efectivo)
+    """
+
+    fecha = models.DateField(unique=True)
+    cantidad_ventas = models.PositiveIntegerField()
+    total_efectivo = models.PositiveIntegerField()
+    total_debito = models.PositiveIntegerField()
+    total_credito = models.PositiveIntegerField()
+    total_transferencia = models.PositiveIntegerField()
+    efectivo_inicial = models.PositiveIntegerField(help_text="Fondo con que abrió la caja")
+    efectivo_contado = models.PositiveIntegerField(help_text="Efectivo contado al cerrar")
+    diferencia = models.IntegerField(help_text="Positivo: sobra. Negativo: falta.")
+    observacion = models.CharField(max_length=255, blank=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="cierres_caja")
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Cierre de caja"
+        verbose_name_plural = "Cierres de caja"
+        ordering = ["-fecha"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    diferencia=F("efectivo_contado") - F("efectivo_inicial") - F("total_efectivo")
+                ),
+                name="cierre_diferencia_cuadra",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Cierre {self.fecha:%d/%m/%Y}"
+
+    @property
+    def total_ventas(self):
+        return self.total_efectivo + self.total_debito + self.total_credito + self.total_transferencia
+
+    @property
+    def diferencia_absoluta(self):
+        return abs(self.diferencia)
+
+    @property
+    def efectivo_esperado(self):
+        return self.efectivo_inicial + self.total_efectivo
