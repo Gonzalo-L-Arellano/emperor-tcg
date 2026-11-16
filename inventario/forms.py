@@ -1,7 +1,7 @@
 from django import forms
 from django.core.validators import FileExtensionValidator
 
-from .models import Apertura, Carta, Categoria, MovimientoStock, Producto, StockCarta
+from .models import Apertura, Carta, Categoria, MovimientoStock, Producto, StockCarta, productos_de_tienda
 
 
 class ProductoForm(forms.ModelForm):
@@ -80,7 +80,7 @@ class AperturaForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["producto"].queryset = Producto.objects.filter(activo=True, stock__gt=0)
+        self.fields["producto"].queryset = productos_de_tienda().filter(activo=True, stock__gt=0)
         self.fields["cantidad"].widget.attrs["min"] = 1
 
     def clean_cantidad(self):
