@@ -6,17 +6,21 @@
 {% block contenido %}
     <h1>Mis compras</h1>
     <table>
-        <thead><tr><th>Folio</th><th>Fecha</th><th>Total</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Folio</th><th>Fecha</th><th>Total</th><th>Estado</th><th>Retiro en tienda</th></tr></thead>
         <tbody>
             {% for venta in pagina %}
                 <tr>
                     <td><a href="{% url 'ventas:detalle_compra' venta.pk %}">{{ venta.folio }}</a></td>
                     <td>{{ venta.fecha|date:"d/m/Y H:i" }}</td>
                     <td>{{ venta.total|pesos }}</td>
-                    <td>{{ venta.get_estado_display }}</td>
+                    <td>
+                        {{ venta.get_estado_display }}
+                        {% if venta.reembolsada %}· reembolsada{% elif venta.requiere_reembolso %}· reembolso pendiente{% endif %}
+                    </td>
+                    <td>{% if venta.pk in con_retiro and venta.estado_retiro %}{{ venta.estado_retiro }}{% else %}—{% endif %}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="4">Aún no tienes compras.</td></tr>
+                <tr><td colspan="5">Aún no tienes compras.</td></tr>
             {% endfor %}
         </tbody>
     </table>

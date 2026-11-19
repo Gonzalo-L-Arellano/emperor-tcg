@@ -52,6 +52,13 @@ class Venta(models.Model):
     entregada = models.BooleanField(default=False, help_text="En la web: el cliente ya retiró en tienda")
     fecha = models.DateTimeField(auto_now_add=True)
 
+    # Retiro en tienda (ventas web): pagada → lista para retiro → entregada
+    fecha_lista_retiro = models.DateTimeField(null=True, blank=True)
+    fecha_entrega = models.DateTimeField(null=True, blank=True)
+    entregada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="ventas_entregadas"
+    )
+
     # Anulación
     fecha_anulacion = models.DateTimeField(null=True, blank=True)
     anulada_por = models.ForeignKey(
@@ -59,7 +66,13 @@ class Venta(models.Model):
     )
     motivo_anulacion = models.CharField(max_length=255, blank=True)
     requiere_reembolso = models.BooleanField(
-        default=False, help_text="Pago web confirmado sin stock: hay que devolver el dinero"
+        default=False, help_text="Venta web pagada que se anuló (o sin stock al pagar): hay que devolver el dinero"
+    )
+    reembolsada = models.BooleanField(default=False, help_text="El dinero ya se devolvió al cliente")
+    fecha_reembolso = models.DateTimeField(null=True, blank=True)
+    reembolsada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="reembolsos_registrados",
     )
 
     class Meta:
@@ -71,6 +84,9 @@ class Venta(models.Model):
                 condition=Q(total=F("subtotal") - F("descuento")), name="venta_total_cuadra"
             ),
             models.CheckConstraint(condition=Q(total=F("neto") + F("iva")), name="venta_iva_cuadra"),
+            models.CheckConstraint(
+                condition=Q(reembolsada=False) | Q(requiere_reembolso=True), name="venta_reembolso_requerido"
+            ),
         ]
 
     def __str__(self):
@@ -88,6 +104,25 @@ class Venta(models.Model):
         if self.cliente:
             return self.cliente.get_full_name() or self.cliente.username
         return self.cliente_nombre
+
+    @property
+    def estado_retiro(self):
+        """En qué va el retiro en tienda de una venta web pagada ("" si no aplica)."""
+        if self.canal != self.Canal.WEB or self.estado != self.Estado.PAGADA:
+            return ""
+        if self.entregada:
+            return "Entregada"
+        if self.fecha_lista_retiro:
+            return "Lista para retiro"
+        return "En preparación"
+
+
+def ventas_con_retiro():
+    """Ventas web con productos que el cliente retira en tienda.
+
+    Excluye las inscripciones a torneos (su producto interno tiene un torneos.Torneo): no hay nada que retirar.
+    """
+    return Venta.objects.filter(canal=Venta.Canal.WEB).exclude(detalles__producto__torneo__isnull=False)
 
 
 class DetalleVenta(models.Model):

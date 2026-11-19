@@ -14,8 +14,10 @@ from inventario.stock import StockInsuficiente
 from . import carrito_pos
 from .caja import CajaError, caja_cerrada, cerrar_caja, resumen_del_dia
 from .forms import AgregarForm, AnularVentaForm, CierreCajaForm, ConfirmarVentaForm
-from .models import CierreCaja, Venta
-from .servicios import VentaError, anular_venta, crear_venta
+from .models import CierreCaja, Venta, ventas_con_retiro
+from .servicios import (
+    VentaError, anular_venta, crear_venta, marcar_entregada, marcar_lista_para_retiro, marcar_reembolsada,
+)
 
 POR_PAGINA = 50
 MAX_RESULTADOS = 20
@@ -155,7 +157,15 @@ def lista_ventas(request):
 @solo_personal
 def detalle_venta(request, pk):
     venta = get_object_or_404(Venta.objects.select_related("vendedor", "cliente", "anulada_por"), pk=pk)
-    return render(request, "ventas/comprobante.html", {"venta": venta, "detalles": venta.detalles.all()})
+    return render(request, "ventas/comprobante.html", _contexto_comprobante(venta))
+
+
+def _contexto_comprobante(venta):
+    return {
+        "venta": venta,
+        "detalles": venta.detalles.all(),
+        "con_retiro": ventas_con_retiro().filter(pk=venta.pk).exists(),
+    }
 
 
 @solo_administrador
@@ -178,6 +188,70 @@ def anular(request, pk):
     return render(request, "ventas/anular_venta.html", {"venta": venta, "form": form})
 
 
+# --- Retiro en tienda y reembolsos (ventas web) ---
+
+
+@solo_personal
+def retiros(request):
+    por_entregar = ventas_con_retiro().filter(estado=Venta.Estado.PAGADA, entregada=False)
+    contexto = {
+        "por_entregar": por_entregar.select_related("cliente").order_by("fecha"),
+        "entregadas": ventas_con_retiro().filter(entregada=True)
+        .select_related("cliente", "entregada_por").order_by("-fecha_entrega")[:20],
+    }
+    return render(request, "ventas/retiros.html", contexto)
+
+
+@solo_personal
+@require_POST
+def marcar_lista(request, pk):
+    venta = get_object_or_404(ventas_con_retiro(), pk=pk)
+    try:
+        marcar_lista_para_retiro(venta)
+    except VentaError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Venta {venta.folio} lista para retiro.")
+    return redirect("ventas:retiros")
+
+
+@solo_personal
+@require_POST
+def entregar(request, pk):
+    venta = get_object_or_404(ventas_con_retiro(), pk=pk)
+    try:
+        marcar_entregada(venta, request.user)
+    except VentaError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Venta {venta.folio} entregada.")
+    return redirect("ventas:retiros")
+
+
+@solo_administrador
+def reembolsos(request):
+    con_reembolso = Venta.objects.filter(requiere_reembolso=True).select_related("cliente")
+    contexto = {
+        "pendientes": con_reembolso.filter(reembolsada=False).order_by("fecha_anulacion"),
+        "realizados": con_reembolso.filter(reembolsada=True)
+        .select_related("reembolsada_por").order_by("-fecha_reembolso")[:20],
+    }
+    return render(request, "ventas/reembolsos.html", contexto)
+
+
+@solo_administrador
+@require_POST
+def reembolsar(request, pk):
+    venta = get_object_or_404(Venta, pk=pk)
+    try:
+        marcar_reembolsada(venta, request.user)
+    except VentaError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Reembolso de la venta {venta.folio} registrado.")
+    return redirect("ventas:reembolsos")
+
+
 # --- Cliente ---
 
 
@@ -185,14 +259,16 @@ def anular(request, pk):
 def mis_compras(request):
     compras = Venta.objects.filter(cliente=request.user)
     pagina = Paginator(compras, POR_PAGINA).get_page(request.GET.get("pagina"))
-    return render(request, "ventas/mis_compras.html", {"pagina": pagina})
+    # Compras de la página que se retiran en tienda (para mostrar en qué va el retiro)
+    con_retiro = set(ventas_con_retiro().filter(pk__in=[venta.pk for venta in pagina]).values_list("pk", flat=True))
+    return render(request, "ventas/mis_compras.html", {"pagina": pagina, "con_retiro": con_retiro})
 
 
 @login_required
 def detalle_compra(request, pk):
     # Filtrado por dueño: un cliente solo ve sus propias compras
     venta = get_object_or_404(Venta, pk=pk, cliente=request.user)
-    return render(request, "ventas/comprobante.html", {"venta": venta, "detalles": venta.detalles.all()})
+    return render(request, "ventas/comprobante.html", _contexto_comprobante(venta))
 
 
 # --- Cierre de caja ---
