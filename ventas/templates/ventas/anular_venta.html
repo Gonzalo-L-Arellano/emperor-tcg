@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Anular {{ venta.folio }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Anular venta {{ venta.folio }}</h1>
+    <p>Total {{ venta.total|pesos }} · {{ venta.fecha|date:"d/m/Y H:i" }}.
+       {% if venta.estado == "PAGADA" %}El stock de todos sus ítems se repondrá.{% endif %}</p>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="boton-peligro">Anular</button>
+        <a href="{% url 'ventas:detalle_venta' venta.pk %}">Cancelar</a>
+    </form>
+{% endblock %}

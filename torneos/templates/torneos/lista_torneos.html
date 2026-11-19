@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Torneos · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Torneos</h1>
+    {% if user.es_administrador %}<p><a href="{% url 'torneos:crear_torneo' %}">+ Nuevo torneo</a></p>{% endif %}
+
+    <h2>Próximos</h2>
+    <table>
+        <thead><tr><th>Fecha</th><th>Torneo</th><th>Inscripción</th><th>Cupos disponibles</th><th>Estado</th></tr></thead>
+        <tbody>
+            {% for torneo in proximos %}
+                <tr>
+                    <td>{{ torneo.fecha_hora|date:"D d/m H:i" }}</td>
+                    <td><a href="{% url 'torneos:detalle_torneo' torneo.pk %}">{{ torneo.nombre }}</a></td>
+                    <td>{{ torneo.precio_inscripcion|pesos }}</td>
+                    <td>{{ torneo.cupos_disponibles }} de {{ torneo.cupos }}</td>
+                    <td>{{ torneo.get_estado_display }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">No hay torneos programados.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% if pasados %}
+        <h2>Anteriores</h2>
+        <table>
+            <tbody>
+                {% for torneo in pasados %}
+                    <tr>
+                        <td>{{ torneo.fecha_hora|date:"d/m/Y" }}</td>
+                        <td><a href="{% url 'torneos:detalle_torneo' torneo.pk %}">{{ torneo.nombre }}</a></td>
+                        <td>{{ torneo.get_estado_display }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+{% endblock %}

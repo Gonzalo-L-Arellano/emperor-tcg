@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Cierres de caja · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Historial de cierres de caja</h1>
+    <table>
+        <thead>
+            <tr><th>Fecha</th><th>Ventas</th><th>Total</th><th>Efectivo esperado</th><th>Contado</th><th>Diferencia</th><th>Cerró</th></tr>
+        </thead>
+        <tbody>
+            {% for cierre in pagina %}
+                <tr>
+                    <td><a href="{% url 'ventas:detalle_cierre' cierre.pk %}">{{ cierre.fecha|date:"d/m/Y" }}</a></td>
+                    <td>{{ cierre.cantidad_ventas }}</td>
+                    <td>{{ cierre.total_ventas|pesos }}</td>
+                    <td>{{ cierre.efectivo_esperado|pesos }}</td>
+                    <td>{{ cierre.efectivo_contado|pesos }}</td>
+                    <td class="{% if cierre.diferencia < 0 %}stock-critico{% elif cierre.diferencia > 0 %}stock-bajo{% endif %}">{{ cierre.diferencia }}</td>
+                    <td>{{ cierre.usuario.username }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7">Aún no hay cierres.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% include "_paginacion.html" %}
+{% endblock %}

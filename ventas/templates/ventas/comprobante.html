@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Venta {{ venta.folio }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="comprobante">
+        <h1>Emperor TCG</h1>
+        <p>Av. Apoquindo 5681, Las Condes</p>
+        <p>
+            <strong>Comprobante {{ venta.folio }}</strong><br>
+            {{ venta.fecha|date:"d/m/Y H:i" }} · {{ venta.get_canal_display }} · {{ venta.get_medio_pago_display }}<br>
+            Estado: <strong>{{ venta.get_estado_display }}</strong>
+            {% if venta.nombre_cliente %}<br>Cliente: {{ venta.nombre_cliente }}{% endif %}
+            {% if venta.vendedor and not user.es_cliente %}<br>Atendió: {{ venta.vendedor.username }}{% endif %}
+        </p>
+
+        <table>
+            <thead><tr><th>Ítem</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead>
+            <tbody>
+                {% for detalle in detalles %}
+                    <tr>
+                        <td>{{ detalle.descripcion }}</td>
+                        <td>{{ detalle.cantidad }}</td>
+                        <td>{{ detalle.precio_unitario|pesos }}</td>
+                        <td>{{ detalle.subtotal|pesos }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <p>
+            Subtotal: {{ venta.subtotal|pesos }}<br>
+            {% if venta.descuento %}Descuento: -{{ venta.descuento|pesos }}<br>{% endif %}
+            Neto: {{ venta.neto|pesos }}<br>
+            IVA (19%): {{ venta.iva|pesos }}<br>
+            <strong>Total: {{ venta.total|pesos }}</strong>
+        </p>
+
+        {% if venta.estado == "ANULADA" %}
+            <p class="mensaje error">
+                Anulada el {{ venta.fecha_anulacion|date:"d/m/Y H:i" }}: {{ venta.motivo_anulacion }}
+                {% if venta.requiere_reembolso %}<br><strong>Requiere reembolso al cliente.</strong>{% endif %}
+            </p>
+        {% endif %}
+    </div>
+
+    <p class="no-imprimir">
+        <button type="button" class="boton-secundario" onclick="window.print()">Imprimir</button>
+        {% if user.es_cliente %}
+            <a href="{% url 'ventas:mis_compras' %}">« Mis compras</a>
+        {% else %}
+            <a href="{% url 'ventas:pos' %}">Nueva venta</a> ·
+            <a href="{% url 'ventas:lista_ventas' %}">Ver ventas</a>
+            {% if user.es_administrador and venta.estado != "ANULADA" %}
+                · <a href="{% url 'ventas:anular_venta' venta.pk %}">Anular venta</a>
+            {% endif %}
+        {% endif %}
+    </p>
+{% endblock %}

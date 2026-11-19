@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block titulo %}Acceso denegado · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Acceso denegado</h1>
+    <p>No tienes permiso para ver esta página.</p>
+    <p><a href="{% url 'inicio' %}">Volver al inicio</a></p>
+{% endblock %}

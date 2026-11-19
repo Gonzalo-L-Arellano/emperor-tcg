@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block titulo %}Etiquetas QR · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="no-imprimir">
+        <h1>Etiquetas QR ({{ etiquetas|length }})</h1>
+        {% if sin_sitio_url %}
+            <p class="mensaje error">
+                SITIO_URL no está configurada en el .env: estos QR apuntan a la dirección actual
+                ({{ request.get_host }}). Sirven para probar, pero no los pegues en las cartas.
+            </p>
+        {% endif %}
+        <p>
+            <button type="button" onclick="window.print()">Imprimir</button>
+            <a href="{% url 'inventario:seleccionar_qr' %}">« Volver</a>
+        </p>
+    </div>
+
+    <div class="hoja-etiquetas">
+        {% for etiqueta in etiquetas %}
+            <div class="etiqueta">
+                {{ etiqueta.qr }}
+                <span>{{ etiqueta.stock_carta.carta.codigo }} {{ etiqueta.stock_carta.carta.simbolo_variante }}</span>
+                <span>{{ etiqueta.stock_carta.estado }}</span>
+            </div>
+        {% endfor %}
+    </div>
+{% endblock %}

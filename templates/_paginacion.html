@@ -1,0 +1,7 @@
+{% if pagina.has_other_pages %}
+    <p class="paginacion">
+        {% if pagina.has_previous %}<a href="{% querystring pagina=pagina.previous_page_number %}">« Anterior</a>{% endif %}
+        Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}
+        {% if pagina.has_next %}<a href="{% querystring pagina=pagina.next_page_number %}">Siguiente »</a>{% endif %}
+    </p>
+{% endif %}

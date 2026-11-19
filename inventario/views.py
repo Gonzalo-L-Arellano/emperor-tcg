@@ -1,0 +1,459 @@
+from django.conf import settings
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import F, Q, Sum
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from cuentas.permisos import administrador_o_permiso, solo_administrador, solo_personal
+
+from . import qr
+from .forms import (
+    AperturaForm, CartaForm, CartasAperturaFormSet, ImportarForm, MovimientoForm, PrecioForm,
+    ProductoCrearForm, ProductoForm, StockCartaForm,
+)
+from .importacion import ErrorImportacion, importar_cartas, importar_productos, plantilla_cartas, plantilla_productos
+from .models import Apertura, Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta, productos_de_tienda
+from .stock import StockInsuficiente, ajustar_stock, cambiar_precio, registrar_movimiento
+
+POR_PAGINA = 50
+MAX_ETIQUETAS = 500
+MAX_ERRORES_VISIBLES = 50
+puede_imprimir_qr = administrador_o_permiso("inventario.imprimir_qr")
+
+
+def _puede_qr(usuario):
+    return usuario.es_administrador or usuario.has_perm("inventario.imprimir_qr")
+
+
+# --- Productos sellados ---
+
+
+@solo_personal
+def lista_productos(request):
+    productos = productos_de_tienda().filter(activo=True).select_related("categoria", "expansion")
+
+    busqueda = request.GET.get("busqueda", "").strip()
+    categoria = request.GET.get("categoria")
+    expansion = request.GET.get("expansion")
+    alerta = request.GET.get("alerta")
+
+    if busqueda:
+        productos = productos.filter(Q(nombre__icontains=busqueda) | Q(sku__icontains=busqueda))
+    if categoria:
+        productos = productos.filter(categoria_id=categoria)
+    if expansion:
+        productos = productos.filter(expansion_id=expansion)
+    if alerta == "bajo":
+        productos = productos.filter(stock__lte=F("stock_minimo"))
+    elif alerta == "critico":
+        productos = productos.filter(stock__lte=F("stock_critico"))
+
+    contexto = {
+        "pagina": Paginator(productos, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "categorias": Categoria.objects.filter(activo=True),
+        "expansiones": Expansion.objects.all(),
+        "total_bajo": productos_de_tienda().filter(activo=True, stock__lte=F("stock_minimo")).count(),
+        "total_critico": productos_de_tienda().filter(activo=True, stock__lte=F("stock_critico")).count(),
+    }
+    return render(request, "inventario/lista_productos.html", contexto)
+
+
+@solo_personal
+def crear_producto(request):
+    if request.method == "POST":
+        form = ProductoCrearForm(request.POST, request.FILES)
+        if form.is_valid():
+            with transaction.atomic():
+                producto = form.save()
+                stock_inicial = form.cleaned_data["stock_inicial"]
+                if stock_inicial > 0:
+                    registrar_movimiento(
+                        producto, MovimientoStock.Tipo.ENTRADA, stock_inicial, request.user, "Stock inicial"
+                    )
+            messages.success(request, f"Producto {producto.sku} creado.")
+            return redirect("inventario:lista_productos")
+    else:
+        form = ProductoCrearForm()
+
+    return render(request, "inventario/producto_form.html", {"form": form, "titulo": "Nuevo producto"})
+
+
+@solo_administrador
+def editar_producto(request, pk):
+    producto = get_object_or_404(Producto, pk=pk)
+
+    if request.method == "POST":
+        form = ProductoForm(request.POST, request.FILES, instance=producto)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Producto {producto.sku} actualizado.")
+            return redirect("inventario:lista_productos")
+    else:
+        form = ProductoForm(instance=producto)
+
+    titulo = f"Editar {producto.sku}"
+    return render(request, "inventario/producto_form.html", {"form": form, "titulo": titulo})
+
+
+@solo_administrador
+@require_POST
+def cambiar_estado_producto(request, pk):
+    """Baja lógica (o reactivación). No se borra para conservar ventas y movimientos."""
+    producto = get_object_or_404(Producto, pk=pk)
+    producto.activo = not producto.activo
+    producto.save(update_fields=["activo"])
+    estado = "reactivado" if producto.activo else "dado de baja"
+    messages.success(request, f"Producto {producto.sku} {estado}.")
+    return redirect("inventario:lista_productos")
+
+
+@solo_personal
+def movimiento_producto(request, pk):
+    producto = get_object_or_404(Producto, pk=pk, activo=True)
+    return _vista_movimiento(request, producto, producto.movimientos.all(), str(producto))
+
+
+# --- Cartas sueltas ---
+
+
+@solo_personal
+def lista_cartas(request):
+    cartas = (
+        Carta.objects.filter(activo=True)
+        .select_related("expansion")
+        .annotate(stock_total=Sum("stocks__stock"))
+        .order_by("codigo", "variante")  # con Sum, Django ignora el orden por defecto del modelo
+    )
+
+    busqueda = request.GET.get("busqueda", "").strip()
+    if busqueda:
+        cartas = cartas.filter(Q(nombre__icontains=busqueda) | Q(codigo__icontains=busqueda))
+    for campo in ("expansion", "rareza", "tipo", "color"):
+        valor = request.GET.get(campo)
+        if valor:
+            cartas = cartas.filter(**{campo: valor})
+
+    contexto = {
+        "pagina": Paginator(cartas, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "expansiones": Expansion.objects.all(),
+        "rarezas": Carta.Rareza.choices,
+        "tipos": Carta.Tipo.choices,
+        "colores": Carta.Color.choices,
+        "puede_qr": _puede_qr(request.user),
+    }
+    return render(request, "inventario/lista_cartas.html", contexto)
+
+
+@solo_personal
+def crear_carta(request):
+    if request.method == "POST":
+        form = CartaForm(request.POST, request.FILES)
+        if form.is_valid():
+            carta = form.save()
+            messages.success(request, f"Carta {carta} creada. Agrega sus estados y precios.")
+            return redirect("inventario:detalle_carta", pk=carta.pk)
+    else:
+        form = CartaForm()
+
+    return render(request, "inventario/carta_form.html", {"form": form, "titulo": "Nueva carta"})
+
+
+@solo_administrador
+def editar_carta(request, pk):
+    carta = get_object_or_404(Carta, pk=pk)
+
+    if request.method == "POST":
+        form = CartaForm(request.POST, request.FILES, instance=carta)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Carta actualizada.")
+            return redirect("inventario:detalle_carta", pk=carta.pk)
+    else:
+        form = CartaForm(instance=carta)
+
+    return render(request, "inventario/carta_form.html", {"form": form, "titulo": f"Editar {carta}"})
+
+
+@solo_personal
+def detalle_carta(request, pk, form_stock=None):
+    carta = get_object_or_404(Carta.objects.select_related("expansion"), pk=pk)
+    contexto = {
+        "carta": carta,
+        "stocks": carta.stocks.all(),
+        "form_stock": form_stock or StockCartaForm(carta=carta),
+        "puede_qr": _puede_qr(request.user),
+    }
+    return render(request, "inventario/detalle_carta.html", contexto)
+
+
+@solo_personal
+@require_POST
+def agregar_stock_carta(request, pk):
+    """Agrega un estado/idioma a la carta con su precio y stock inicial."""
+    carta = get_object_or_404(Carta, pk=pk)
+    form = StockCartaForm(request.POST, carta=carta)
+    if not form.is_valid():
+        return detalle_carta(request, pk, form_stock=form)
+
+    datos = form.cleaned_data
+    with transaction.atomic():
+        stock_carta = StockCarta.objects.create(
+            carta=carta, estado=datos["estado"], idioma=datos["idioma"], precio=datos["precio"]
+        )
+        if datos["stock_inicial"] > 0:
+            registrar_movimiento(
+                stock_carta, MovimientoStock.Tipo.ENTRADA, datos["stock_inicial"], request.user, "Stock inicial"
+            )
+    messages.success(request, f"Agregado {stock_carta.get_estado_display()} ({stock_carta.get_idioma_display()}).")
+    return redirect("inventario:detalle_carta", pk=carta.pk)
+
+
+@solo_administrador
+@require_POST
+def cambiar_precio_carta(request, pk):
+    stock_carta = get_object_or_404(StockCarta, pk=pk)
+    form = PrecioForm(request.POST)
+    if form.is_valid():
+        if cambiar_precio(stock_carta, form.cleaned_data["precio"], request.user):
+            messages.success(request, f"Precio de {stock_carta} actualizado a ${stock_carta.precio}.")
+    else:
+        messages.error(request, "El precio debe ser un número mayor a 0.")
+    return redirect("inventario:detalle_carta", pk=stock_carta.carta_id)
+
+
+@solo_personal
+def movimiento_carta(request, pk):
+    stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk)
+    return _vista_movimiento(request, stock_carta, stock_carta.movimientos.all(), str(stock_carta))
+
+
+# --- Movimientos ---
+
+
+def _vista_movimiento(request, item, movimientos, nombre):
+    """Formulario de entrada/salida/ajuste, compartido por productos y cartas."""
+    permitir_ajuste = request.user.es_administrador
+
+    if request.method == "POST":
+        form = MovimientoForm(request.POST, permitir_ajuste=permitir_ajuste)
+        if form.is_valid():
+            tipo = form.cleaned_data["tipo"]
+            cantidad = form.cleaned_data["cantidad"]
+            motivo = form.cleaned_data["motivo"]
+            try:
+                if tipo == MovimientoStock.Tipo.AJUSTE:
+                    ajustar_stock(item, cantidad, request.user, motivo)
+                else:
+                    registrar_movimiento(item, tipo, cantidad, request.user, motivo)
+            except StockInsuficiente as error:
+                form.add_error("cantidad", str(error))
+            else:
+                messages.success(request, f"Stock actualizado. Stock actual: {item.stock}.")
+                return redirect(request.path)
+    else:
+        form = MovimientoForm(permitir_ajuste=permitir_ajuste)
+
+    contexto = {"item": item, "nombre": nombre, "form": form, "movimientos": movimientos[:20]}
+    return render(request, "inventario/movimiento.html", contexto)
+
+
+@solo_administrador
+def lista_movimientos(request):
+    movimientos = MovimientoStock.objects.select_related("producto", "stock_carta__carta", "usuario")
+    tipo = request.GET.get("tipo")
+    if tipo:
+        movimientos = movimientos.filter(tipo=tipo)
+
+    contexto = {
+        "pagina": Paginator(movimientos, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "tipos": MovimientoStock.Tipo.choices,
+    }
+    return render(request, "inventario/lista_movimientos.html", contexto)
+
+
+# --- Apertura de sellado ---
+
+
+@solo_personal
+def lista_aperturas(request):
+    aperturas = Apertura.objects.select_related("producto", "usuario")
+    pagina = Paginator(aperturas, POR_PAGINA).get_page(request.GET.get("pagina"))
+    return render(request, "inventario/lista_aperturas.html", {"pagina": pagina})
+
+
+@solo_personal
+def crear_apertura(request):
+    if request.method == "POST":
+        form = AperturaForm(request.POST)
+        if form.is_valid():
+            try:
+                with transaction.atomic():
+                    apertura = form.save(commit=False)
+                    apertura.usuario = request.user
+                    apertura.save()
+                    registrar_movimiento(
+                        apertura.producto, MovimientoStock.Tipo.APERTURA, apertura.cantidad, request.user,
+                        motivo=f"Apertura {apertura.folio}", referencia=apertura.folio,
+                    )
+            except StockInsuficiente as error:
+                form.add_error("cantidad", str(error))
+            else:
+                messages.success(request, f"Apertura {apertura.folio} registrada. Ahora ingresa las cartas obtenidas.")
+                return redirect("inventario:detalle_apertura", pk=apertura.pk)
+    else:
+        form = AperturaForm(initial={"producto": request.GET.get("producto")})
+
+    return render(request, "inventario/apertura_form.html", {"form": form})
+
+
+@solo_personal
+def detalle_apertura(request, pk):
+    """Muestra la apertura y permite ingresar las cartas obtenidas, en tandas."""
+    apertura = get_object_or_404(Apertura.objects.select_related("producto", "usuario"), pk=pk)
+
+    if request.method == "POST":
+        formset = CartasAperturaFormSet(request.POST)
+        filas = []
+        if formset.is_valid():
+            filas = [form.cleaned_data for form in formset if form.has_changed()]
+            if not filas:
+                messages.error(request, "No ingresaste ninguna carta.")
+        if filas:
+            with transaction.atomic():
+                for datos in filas:
+                    stock_carta = datos["stock_carta"] or StockCarta.objects.get_or_create(
+                        carta=datos["carta"], estado=datos["estado"], idioma=StockCarta.Idioma.INGLES,
+                        defaults={"precio": datos["precio"]},
+                    )[0]
+                    registrar_movimiento(
+                        stock_carta, MovimientoStock.Tipo.ENTRADA, datos["cantidad"], request.user,
+                        motivo=f"Apertura {apertura.folio}", referencia=apertura.folio,
+                    )
+            total = sum(datos["cantidad"] for datos in filas)
+            messages.success(request, f"Se ingresaron {total} cartas a la apertura {apertura.folio}.")
+            return redirect("inventario:detalle_apertura", pk=apertura.pk)
+    else:
+        formset = CartasAperturaFormSet()
+
+    movimientos = apertura.movimientos_cartas()
+    contexto = {
+        "apertura": apertura,
+        "movimientos": movimientos,
+        "total_cartas": sum(movimiento.cantidad for movimiento in movimientos),
+        "formset": formset,
+    }
+    return render(request, "inventario/detalle_apertura.html", contexto)
+
+
+# --- Códigos QR ---
+
+
+def precio_publico(request, pk):
+    """Página pública a la que lleva el QR pegado en el protector. No requiere iniciar sesión."""
+    stock_carta = get_object_or_404(
+        StockCarta.objects.select_related("carta__expansion"), pk=pk, carta__activo=True
+    )
+    otros = stock_carta.carta.stocks.exclude(pk=stock_carta.pk).filter(stock__gt=0)
+    return render(request, "inventario/precio_publico.html", {"stock_carta": stock_carta, "otros": otros})
+
+
+@puede_imprimir_qr
+def seleccionar_qr(request):
+    stocks = StockCarta.objects.filter(carta__activo=True).select_related("carta", "carta__expansion")
+    if request.GET.get("con_stock", "1") == "1":
+        stocks = stocks.filter(stock__gt=0)
+    busqueda = request.GET.get("busqueda", "").strip()
+    if busqueda:
+        stocks = stocks.filter(Q(carta__nombre__icontains=busqueda) | Q(carta__codigo__icontains=busqueda))
+    if request.GET.get("expansion"):
+        stocks = stocks.filter(carta__expansion_id=request.GET["expansion"])
+
+    contexto = {
+        "pagina": Paginator(stocks, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "expansiones": Expansion.objects.all(),
+    }
+    return render(request, "inventario/seleccionar_qr.html", contexto)
+
+
+@puede_imprimir_qr
+def imprimir_qr(request):
+    """Hoja de etiquetas. Recibe ?s=<id>&c<id>=<copias> por cada carta elegida (solo lectura: GET)."""
+    ids = [valor for valor in request.GET.getlist("s") if valor.isdigit()]
+    stocks = StockCarta.objects.filter(pk__in=ids).select_related("carta")
+
+    etiquetas = []
+    for stock_carta in stocks:
+        copias = request.GET.get(f"c{stock_carta.pk}", "1")
+        copias = min(max(int(copias), 0), 100) if copias.isdigit() else 1
+        if copias:
+            etiqueta = {"stock_carta": stock_carta, "qr": qr.svg(qr.url_publica(request, stock_carta))}
+            etiquetas.extend([etiqueta] * copias)
+
+    if not etiquetas:
+        messages.error(request, "Selecciona al menos una carta.")
+        return redirect("inventario:seleccionar_qr")
+    if len(etiquetas) > MAX_ETIQUETAS:
+        messages.error(request, f"Máximo {MAX_ETIQUETAS} etiquetas por hoja.")
+        return redirect("inventario:seleccionar_qr")
+
+    contexto = {"etiquetas": etiquetas, "sin_sitio_url": not settings.SITIO_URL}
+    return render(request, "inventario/imprimir_qr.html", contexto)
+
+
+# --- Importación Excel ---
+
+
+def _vista_importar(request, importar, titulo, plantilla_url):
+    errores = []
+    if request.method == "POST":
+        form = ImportarForm(request.POST, request.FILES)
+        if form.is_valid():
+            try:
+                resumen = importar(form.cleaned_data["archivo"], request.user)
+            except ErrorImportacion as error:
+                errores = error.errores
+            else:
+                detalle = ", ".join(f"{clave.replace('_', ' ')}: {valor}" for clave, valor in resumen.items())
+                messages.success(request, f"Importación completada ({detalle}).")
+                return redirect(request.path)
+    else:
+        form = ImportarForm()
+
+    contexto = {
+        "form": form,
+        "titulo": titulo,
+        "plantilla_url": plantilla_url,
+        "errores": errores[:MAX_ERRORES_VISIBLES],
+        "errores_ocultos": max(len(errores) - MAX_ERRORES_VISIBLES, 0),
+    }
+    return render(request, "inventario/importar.html", contexto)
+
+
+@solo_administrador
+def importar_productos_excel(request):
+    return _vista_importar(request, importar_productos, "Importar productos", "inventario:plantilla_productos")
+
+
+@solo_administrador
+def importar_cartas_excel(request):
+    return _vista_importar(request, importar_cartas, "Importar cartas", "inventario:plantilla_cartas")
+
+
+def _descargar(libro, nombre):
+    respuesta = HttpResponse(content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+    libro.save(respuesta)
+    return respuesta
+
+
+@solo_personal
+def descargar_plantilla_productos(request):
+    return _descargar(plantilla_productos(), "plantilla_productos.xlsx")
+
+
+@solo_personal
+def descargar_plantilla_cartas(request):
+    return _descargar(plantilla_cartas(), "plantilla_cartas.xlsx")

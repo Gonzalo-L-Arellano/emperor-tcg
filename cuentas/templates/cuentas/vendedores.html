@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block titulo %}Vendedores · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Vendedores</h1>
+    <p><a href="{% url 'cuentas:crear_vendedor' %}">+ Nuevo vendedor</a></p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Usuario</th>
+                <th>Nombre</th>
+                <th>Correo</th>
+                <th>Teléfono</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for vendedor in vendedores %}
+                <tr>
+                    <td>{{ vendedor.username }}</td>
+                    <td>{{ vendedor.get_full_name|default:"—" }}</td>
+                    <td>{{ vendedor.email }}</td>
+                    <td>{{ vendedor.telefono|default:"—" }}</td>
+                    <td>{% if vendedor.is_active %}Activo{% else %}Inactivo{% endif %}</td>
+                    <td>
+                        <a href="{% url 'cuentas:editar_vendedor' vendedor.pk %}">Editar</a>
+                        <form method="post" action="{% url 'cuentas:cambiar_estado_vendedor' vendedor.pk %}" class="en-linea">
+                            {% csrf_token %}
+                            <button type="submit"{% if vendedor.is_active %} class="boton-peligro"{% endif %}>{% if vendedor.is_active %}Desactivar{% else %}Activar{% endif %}</button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">Aún no hay vendedores.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}
