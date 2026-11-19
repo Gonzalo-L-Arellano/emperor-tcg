@@ -41,14 +41,14 @@
     </div>
 
     <p class="no-imprimir">
-        <button type="button" onclick="window.print()">Imprimir</button>
+        <button type="button" class="boton-secundario" onclick="window.print()">Imprimir</button>
         <a href="{% url 'ventas:lista_ventas' %}">Ver ventas</a>
         {% if user.es_administrador %}
             · <a href="{% url 'ventas:lista_cierres' %}">Historial de cierres</a>
             {% if cierre.fecha == hoy %}
                 <form method="post" action="{% url 'ventas:reabrir_caja' cierre.pk %}" class="en-linea">
                     {% csrf_token %}
-                    <button type="submit">Reabrir caja</button>
+                    <button type="submit" class="boton-peligro">Reabrir caja</button>
                 </form>
             {% endif %}
         {% endif %}

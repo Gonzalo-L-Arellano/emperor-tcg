@@ -9,7 +9,7 @@
     <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit">Suspender torneo</button>
+        <button type="submit" class="boton-peligro">Suspender torneo</button>
         <a href="{% url 'torneos:gestionar_torneo' torneo.pk %}">Cancelar</a>
     </form>
 {% endblock %}
