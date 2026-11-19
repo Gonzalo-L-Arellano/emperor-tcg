@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block titulo %}Suspender {{ torneo.nombre }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Suspender {{ torneo.nombre }}</h1>
+    <p>Se anularán las {{ inscritos }} inscripciones (las pagadas en línea quedarán marcadas para reembolso;
+       las pagadas en tienda se devuelven en el local){% if torneo.premios_apartados %} y los {{ torneo.premios_apartados }} premios apartados volverán al inventario{% endif %}.</p>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="boton-peligro">Suspender torneo</button>
+        <a href="{% url 'torneos:gestionar_torneo' torneo.pk %}">Cancelar</a>
+    </form>
+{% endblock %}

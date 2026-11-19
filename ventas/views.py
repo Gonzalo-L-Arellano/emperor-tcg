@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from cuentas.permisos import solo_administrador, solo_personal
-from inventario.models import Producto, StockCarta
+from inventario.models import StockCarta, productos_de_tienda
 from inventario.stock import StockInsuficiente
 
 from . import carrito_pos
@@ -29,7 +29,7 @@ def pos(request):
     busqueda = request.GET.get("busqueda", "").strip()
     productos = cartas = []
     if busqueda:
-        productos = Producto.objects.filter(
+        productos = productos_de_tienda().filter(
             Q(nombre__icontains=busqueda) | Q(sku__icontains=busqueda), activo=True, stock__gt=0
         )[:MAX_RESULTADOS]
         cartas = StockCarta.objects.filter(

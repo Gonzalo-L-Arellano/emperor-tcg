@@ -97,6 +97,15 @@ class Producto(models.Model):
         return "OK"
 
 
+def productos_de_tienda():
+    """Productos reales de la tienda.
+
+    Excluye los productos internos de inscripción que crea cada torneo (torneos.Torneo):
+    su "stock" son cupos y no deben aparecer en el inventario, el POS ni el catálogo.
+    """
+    return Producto.objects.filter(torneo__isnull=True)
+
+
 class Carta(models.Model):
     """Carta del juego (datos fijos). El stock y el precio van en StockCarta."""
 

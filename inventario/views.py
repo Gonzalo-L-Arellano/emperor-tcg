@@ -15,7 +15,7 @@ from .forms import (
     ProductoCrearForm, ProductoForm, StockCartaForm,
 )
 from .importacion import ErrorImportacion, importar_cartas, importar_productos, plantilla_cartas, plantilla_productos
-from .models import Apertura, Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
+from .models import Apertura, Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta, productos_de_tienda
 from .stock import StockInsuficiente, ajustar_stock, cambiar_precio, registrar_movimiento
 
 POR_PAGINA = 50
@@ -33,7 +33,7 @@ def _puede_qr(usuario):
 
 @solo_personal
 def lista_productos(request):
-    productos = Producto.objects.filter(activo=True).select_related("categoria", "expansion")
+    productos = productos_de_tienda().filter(activo=True).select_related("categoria", "expansion")
 
     busqueda = request.GET.get("busqueda", "").strip()
     categoria = request.GET.get("categoria")
@@ -55,8 +55,8 @@ def lista_productos(request):
         "pagina": Paginator(productos, POR_PAGINA).get_page(request.GET.get("pagina")),
         "categorias": Categoria.objects.filter(activo=True),
         "expansiones": Expansion.objects.all(),
-        "total_bajo": Producto.objects.filter(activo=True, stock__lte=F("stock_minimo")).count(),
-        "total_critico": Producto.objects.filter(activo=True, stock__lte=F("stock_critico")).count(),
+        "total_bajo": productos_de_tienda().filter(activo=True, stock__lte=F("stock_minimo")).count(),
+        "total_critico": productos_de_tienda().filter(activo=True, stock__lte=F("stock_critico")).count(),
     }
     return render(request, "inventario/lista_productos.html", contexto)
 

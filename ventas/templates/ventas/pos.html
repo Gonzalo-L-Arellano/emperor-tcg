@@ -96,7 +96,7 @@
                 </form>
                 <form method="post" action="{% url 'ventas:pos_vaciar' %}">
                     {% csrf_token %}
-                    <button type="submit">Vaciar carrito</button>
+                    <button type="submit" class="boton-secundario">Vaciar carrito</button>
                 </form>
             {% endif %}
         </section>

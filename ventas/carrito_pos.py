@@ -5,7 +5,7 @@ Formato en la sesión: {"producto-5": 2, "carta-7": 1}
 (clave = tipo-id del ítem, valor = cantidad).
 """
 
-from inventario.models import Producto, StockCarta
+from inventario.models import Producto, StockCarta, productos_de_tienda
 
 CLAVE_SESION = "carrito_pos"
 TIPOS = {"producto": Producto, "carta": StockCarta}
@@ -19,7 +19,7 @@ def clave_de(item):
 def obtener_item(tipo, pk):
     """Devuelve el Producto o StockCarta vendible, o None si no existe o no está activo."""
     if tipo == "producto":
-        return Producto.objects.filter(pk=pk, activo=True).first()
+        return productos_de_tienda().filter(pk=pk, activo=True).first()
     if tipo == "carta":
         return StockCarta.objects.select_related("carta").filter(pk=pk, carta__activo=True).first()
     return None

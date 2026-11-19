@@ -46,7 +46,7 @@
     </div>
 
     <p class="no-imprimir">
-        <button type="button" onclick="window.print()">Imprimir</button>
+        <button type="button" class="boton-secundario" onclick="window.print()">Imprimir</button>
         {% if user.es_cliente %}
             <a href="{% url 'ventas:mis_compras' %}">« Mis compras</a>
         {% else %}

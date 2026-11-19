@@ -51,7 +51,7 @@
                             · <a href="{% url 'inventario:editar_producto' producto.pk %}">Editar</a>
                             <form method="post" action="{% url 'inventario:cambiar_estado_producto' producto.pk %}" class="en-linea">
                                 {% csrf_token %}
-                                <button type="submit">Dar de baja</button>
+                                <button type="submit" class="boton-peligro">Dar de baja</button>
                             </form>
                         {% endif %}
                     </td>

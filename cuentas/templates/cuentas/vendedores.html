@@ -27,9 +27,9 @@
                     <td>{% if vendedor.is_active %}Activo{% else %}Inactivo{% endif %}</td>
                     <td>
                         <a href="{% url 'cuentas:editar_vendedor' vendedor.pk %}">Editar</a>
-                        <form method="post" action="{% url 'cuentas:cambiar_estado_vendedor' vendedor.pk %}" style="display:inline">
+                        <form method="post" action="{% url 'cuentas:cambiar_estado_vendedor' vendedor.pk %}" class="en-linea">
                             {% csrf_token %}
-                            <button type="submit">{% if vendedor.is_active %}Desactivar{% else %}Activar{% endif %}</button>
+                            <button type="submit"{% if vendedor.is_active %} class="boton-peligro"{% endif %}>{% if vendedor.is_active %}Desactivar{% else %}Activar{% endif %}</button>
                         </form>
                     </td>
                 </tr>
