@@ -1,6 +1,121 @@
 {% extends "base.html" %}
+{% load precios %}
+
+{% block clase_main %}{% endblock %}
 
 {% block contenido %}
-    <h1>Emperor TCG</h1>
-    <p>Tienda de Gundam Card Game: cartas sueltas, producto sellado y torneos.</p>
+    <section class="portada">
+        <div class="contenedor">
+            <div class="portada-texto">
+                <span class="antetitulo">Gundam Card Game · Las Condes, Santiago</span>
+                <h1 class="titulo-neon parpadeo">Cartas sueltas,<br>precio al día.</h1>
+                <p>Cartas de Gundam Card Game con el estado revisado una por una, producto sellado y torneos en la tienda.</p>
+                <div class="acciones">
+                    <a class="boton boton-grande" href="#cartas">Ver cartas recién llegadas</a>
+                    <a class="boton boton-secundario boton-grande" href="{% url 'torneos:lista_torneos' %}">Próximos torneos</a>
+                </div>
+            </div>
+            <div class="abanico" aria-hidden="true">
+                <span class="carta-izquierda"></span>
+                <span class="carta-derecha"></span>
+                <span class="carta-centro">
+                    <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2"><path d="M50 8 92 50 50 92 8 50Z"/><path d="M50 26 74 50 50 74 26 50Z"/><path d="M8 50h84M50 8v84"/></svg>
+                </span>
+            </div>
+        </div>
+    </section>
+
+    <section class="beneficios" aria-label="Por qué comprar en Emperor TCG">
+        <div class="contenedor">
+            <div class="beneficio">
+                <span class="beneficio-icono" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5.5c0 4.3 2.9 7.7 7 9.5 4.1-1.8 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>
+                </span>
+                <div><strong>Estado revisado</strong><span>Cada carta se clasifica: NM, LP, MP, HP o dañada.</span></div>
+            </div>
+            <div class="beneficio">
+                <span class="beneficio-icono" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/></svg>
+                </span>
+                <div><strong>Precio por QR</strong><span>Escanea la carta en la tienda y ve su precio actual.</span></div>
+            </div>
+            <div class="beneficio">
+                <span class="beneficio-icono" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>
+                </span>
+                <div><strong>Torneos con premios</strong><span>Sobres por cada jugador inscrito, repartidos por posición.</span></div>
+            </div>
+            <div class="beneficio">
+                <span class="beneficio-icono" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                </span>
+                <div><strong>Tienda en Las Condes</strong><span>Av. Apoquindo 5681, Santiago.</span></div>
+            </div>
+        </div>
+    </section>
+
+    <section id="cartas" class="contenedor seccion">
+        <div class="seccion-cabeza">
+            <h2>Recién llegadas</h2>
+        </div>
+        {% if cartas %}
+            <div class="grilla-cartas">
+                {% for carta in cartas %}
+                    {# Enlaza a la página de precio del estado más barato; con el catálogo de tienda irá a su ficha #}
+                    <a class="tarjeta-carta" href="{% url 'inventario:precio_publico' carta.stock_mas_barato %}">
+                        <span class="tarjeta-carta-imagen{% if not carta.imagen %} color-{{ carta.color|lower }}{% endif %}">
+                            {% if carta.imagen %}
+                                <img src="{{ carta.imagen.url }}" alt="" loading="lazy">
+                            {% else %}
+                                <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M50 8 92 50 50 92 8 50Z"/><path d="M50 26 74 50 50 74 26 50Z"/><path d="M8 50h84M50 8v84"/></svg>
+                            {% endif %}
+                            {% if carta.stock_total == 1 %}<span class="insignia">Última unidad</span>{% endif %}
+                        </span>
+                        <span class="tarjeta-carta-codigo">{{ carta.codigo }}{% if carta.simbolo_variante %} {{ carta.simbolo_variante }}{% endif %} · {{ carta.rareza }}</span>
+                        <span class="tarjeta-carta-nombre">{{ carta.nombre }}</span>
+                        <span class="tarjeta-carta-precio">{% if carta.estados_disponibles > 1 %}<small>desde</small> {% endif %}{{ carta.precio_desde|pesos }}</span>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="texto-vacio">Pronto publicaremos las cartas disponibles en la tienda.</p>
+        {% endif %}
+    </section>
+
+    <section id="torneos" class="contenedor seccion">
+        <div class="seccion-cabeza">
+            <h2>Próximos torneos</h2>
+            <a href="{% url 'torneos:lista_torneos' %}">Ver todos los torneos</a>
+        </div>
+        {% if torneos %}
+            <div class="grilla-torneos">
+                {% for torneo in torneos %}
+                    <article class="tarjeta-torneo">
+                        <div class="torneo-cabeza">
+                            <div class="torneo-fecha">
+                                <span class="titulo-neon torneo-dia">{{ torneo.fecha_hora|date:"d" }}</span>
+                                <span class="torneo-mes">{{ torneo.fecha_hora|date:"M"|upper }}</span>
+                            </div>
+                            <span class="etiqueta-estado">{{ torneo.get_estado_display }}</span>
+                        </div>
+                        <h3>{{ torneo.nombre }}</h3>
+                        <span class="dato">{{ torneo.fecha_hora|date:"l H:i"|capfirst }}{% if torneo.formato %} · {{ torneo.formato }}{% endif %}</span>
+                        <div class="cupos">
+                            <span class="dato">{{ torneo.cupos_disponibles }} de {{ torneo.cupos }} cupos disponibles</span>
+                            <div class="barra" aria-hidden="true"><span style="width: {% widthratio torneo.cupos_ocupados torneo.cupos 100 %}%"></span></div>
+                        </div>
+                        {% if torneo.premio_producto and torneo.sobres_por_jugador %}
+                            <span class="dato">Premio: {{ torneo.sobres_por_jugador }} × {{ torneo.premio_producto.nombre }} por jugador inscrito</span>
+                        {% endif %}
+                        <div class="tarjeta-pie">
+                            <strong class="precio">{{ torneo.precio_inscripcion|pesos }}</strong>
+                            <a class="boton boton-secundario" href="{% url 'torneos:detalle_torneo' torneo.pk %}">Ver torneo<span class="sr-only">: {{ torneo.nombre }}</span></a>
+                        </div>
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="texto-vacio">Aún no hay torneos programados. Síguenos en <a href="https://www.instagram.com/emperortcgcl/" rel="noopener">Instagram</a> para enterarte de los próximos.</p>
+        {% endif %}
+    </section>
 {% endblock %}

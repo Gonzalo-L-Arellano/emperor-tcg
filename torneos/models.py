@@ -65,6 +65,10 @@ class Torneo(models.Model):
     def cupos_disponibles(self):
         return self.producto_inscripcion.stock
 
+    @property
+    def cupos_ocupados(self):
+        return self.cupos - self.cupos_disponibles
+
     def inscripciones_pagadas(self):
         return self.inscripciones.filter(venta__estado=Venta.Estado.PAGADA).select_related("jugador", "venta")
 
