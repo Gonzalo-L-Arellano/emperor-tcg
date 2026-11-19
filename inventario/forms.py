@@ -1,7 +1,25 @@
 from django import forms
+from django.core.files.uploadedfile import UploadedFile
 from django.core.validators import FileExtensionValidator
+from django.db.models import Q
 
-from .models import Apertura, Carta, Categoria, MovimientoStock, Producto, StockCarta, productos_de_tienda
+from .models import (
+    Apertura, Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta, categorias_de_tienda,
+    productos_de_tienda,
+)
+
+MAX_IMAGEN_BYTES = 5 * 1024 * 1024
+FORMATOS_IMAGEN = ["jpg", "jpeg", "png", "webp"]
+AYUDA_IMAGEN = "JPG, PNG o WEBP, máximo 5 MB."
+
+
+def validar_imagen(imagen):
+    """Revisa solo archivos recién subidos (al editar sin cambiar la imagen llega la ya guardada)."""
+    if isinstance(imagen, UploadedFile):
+        FileExtensionValidator(FORMATOS_IMAGEN, "Solo se aceptan imágenes JPG, PNG o WEBP.")(imagen)
+        if imagen.size > MAX_IMAGEN_BYTES:
+            raise forms.ValidationError("La imagen no puede superar los 5 MB.")
+    return imagen
 
 
 class ProductoForm(forms.ModelForm):
@@ -14,10 +32,17 @@ class ProductoForm(forms.ModelForm):
             "precio", "stock_minimo", "stock_critico",
         )
         widgets = {"descripcion": forms.Textarea(attrs={"rows": 3})}
+        help_texts = {"imagen": AYUDA_IMAGEN}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["categoria"].queryset = Categoria.objects.filter(activo=True)
+        # Solo categorías activas, pero se mantiene la actual al editar aunque la hayan desactivado
+        self.fields["categoria"].queryset = categorias_de_tienda().filter(
+            Q(activo=True) | Q(pk=self.instance.categoria_id)
+        )
+
+    def clean_imagen(self):
+        return validar_imagen(self.cleaned_data.get("imagen"))
 
     def clean_precio(self):
         precio = self.cleaned_data["precio"]
@@ -42,9 +67,37 @@ class CartaForm(forms.ModelForm):
     class Meta:
         model = Carta
         fields = ("codigo", "variante", "nombre", "expansion", "rareza", "tipo", "color", "imagen")
+        help_texts = {"imagen": AYUDA_IMAGEN}
 
     def clean_codigo(self):
         return self.cleaned_data["codigo"].strip().upper()
+
+    def clean_imagen(self):
+        return validar_imagen(self.cleaned_data.get("imagen"))
+
+
+class ExpansionForm(forms.ModelForm):
+    class Meta:
+        model = Expansion
+        fields = ("codigo", "nombre", "fecha_lanzamiento")
+        widgets = {"fecha_lanzamiento": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+    def clean_codigo(self):
+        return self.cleaned_data["codigo"].strip().upper()
+
+
+class CategoriaForm(forms.ModelForm):
+    class Meta:
+        model = Categoria
+        fields = ("nombre", "descripcion")
+        widgets = {"descripcion": forms.Textarea(attrs={"rows": 3})}
+
+    def clean_nombre(self):
+        nombre = self.cleaned_data["nombre"].strip()
+        repetida = Categoria.objects.filter(nombre__iexact=nombre).exclude(pk=self.instance.pk).exists()
+        if repetida:
+            raise forms.ValidationError("Ya existe una categoría con ese nombre.")
+        return nombre
 
 
 class StockCartaForm(forms.Form):

@@ -6,9 +6,19 @@
     <h1>Cartas sueltas</h1>
     <p>
         <a href="{% url 'inventario:crear_carta' %}">+ Nueva carta</a>
-        {% if user.es_administrador %}· <a href="{% url 'inventario:importar_cartas' %}">Importar Excel</a>{% endif %}
+        {% if user.es_administrador %}
+            · <a href="{% url 'inventario:importar_cartas' %}">Importar Excel</a>
+            · <a href="{% url 'inventario:lista_expansiones' %}">Expansiones</a>
+        {% endif %}
         {% if puede_qr %}· <a href="{% url 'inventario:seleccionar_qr' %}">Imprimir QR</a>{% endif %}
     </p>
+
+    <div class="resumen">
+        <div class="resumen-tarjeta"><strong>{{ total_cartas }}</strong><span>Cartas activas</span></div>
+        <a class="resumen-tarjeta" href="?stock=con"><strong>{{ total_con_stock }}</strong><span>Con stock</span></a>
+        <a class="resumen-tarjeta resumen-aviso" href="?stock=sin"><strong>{{ total_sin_stock }}</strong><span>Sin stock</span></a>
+        <div class="resumen-tarjeta"><strong>{{ total_unidades }}</strong><span>Unidades en stock</span></div>
+    </div>
 
     <form method="get" class="filtros">
         <input type="text" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre o código">
@@ -36,17 +46,29 @@
                 <option value="{{ valor }}" {% if request.GET.color == valor %}selected{% endif %}>{{ nombre }}</option>
             {% endfor %}
         </select>
+        <select name="stock">
+            <option value="">Stock</option>
+            <option value="con" {% if request.GET.stock == "con" %}selected{% endif %}>Con stock</option>
+            <option value="sin" {% if request.GET.stock == "sin" %}selected{% endif %}>Sin stock</option>
+        </select>
         <button type="submit">Filtrar</button>
         <a href="{% url 'inventario:lista_cartas' %}">Limpiar</a>
     </form>
 
     <table>
         <thead>
-            <tr><th>Código</th><th>Nombre</th><th>Variante</th><th>Rareza</th><th>Tipo</th><th>Color</th><th>Stock total</th></tr>
+            <tr><th><span class="sr-only">Imagen</span></th><th>Código</th><th>Nombre</th><th>Variante</th><th>Rareza</th><th>Tipo</th><th>Color</th><th>Stock total</th></tr>
         </thead>
         <tbody>
             {% for carta in pagina %}
                 <tr>
+                    <td>
+                        {% if carta.imagen %}
+                            <img src="{{ carta.imagen.url }}" alt="" class="miniatura miniatura-carta" loading="lazy">
+                        {% else %}
+                            <span class="miniatura miniatura-carta" aria-hidden="true"></span>
+                        {% endif %}
+                    </td>
                     <td><a href="{% url 'inventario:detalle_carta' carta.pk %}">{{ carta.codigo }}</a></td>
                     <td><a href="{% url 'inventario:detalle_carta' carta.pk %}">{{ carta.nombre }}</a></td>
                     <td>{{ carta.get_variante_display }}</td>
@@ -56,7 +78,7 @@
                     <td>{{ carta.stock_total|default:0 }}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="7">No hay cartas.</td></tr>
+                <tr><td colspan="8">No hay cartas.</td></tr>
             {% endfor %}
         </tbody>
     </table>

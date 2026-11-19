@@ -13,14 +13,12 @@ Inscripción web (para cuando exista Webpay en `tienda`):
 
 from django.db import transaction
 
-from inventario.models import Categoria, MovimientoStock, Producto
+from inventario.models import CATEGORIA_INSCRIPCIONES, Categoria, MovimientoStock, Producto
 from inventario.stock import StockInsuficiente, ajustar_stock, registrar_movimiento
 from ventas.models import Venta
 from ventas.servicios import VentaError, anular_venta, crear_venta, crear_venta_pendiente
 
 from .models import Inscripcion, RepartoPremio, Torneo
-
-CATEGORIA_INSCRIPCIONES = "Inscripciones de torneo"
 
 
 class TorneoError(Exception):

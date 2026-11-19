@@ -1,4 +1,5 @@
 from io import BytesIO
+from unittest import mock
 
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -6,11 +7,16 @@ from django.db import IntegrityError, transaction
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from openpyxl import Workbook, load_workbook
+from PIL import Image
 
 from cuentas.models import Usuario
 
+from .forms import CartaForm, ProductoForm
 from .importacion import ErrorImportacion, importar_cartas, importar_productos
-from .models import Apertura, Carta, Categoria, Expansion, HistorialPrecio, MovimientoStock, Producto, StockCarta
+from .models import (
+    CATEGORIA_INSCRIPCIONES, Apertura, Carta, Categoria, Expansion, HistorialPrecio, MovimientoStock, Producto,
+    StockCarta,
+)
 from .qr import url_publica
 from .stock import StockInsuficiente, ajustar_stock, cambiar_precio, registrar_movimiento
 from .templatetags.precios import pesos
@@ -647,3 +653,149 @@ class VistasImportacionTests(DatosBase):
         respuesta = self.client.post(reverse("inventario:importar_cartas"), {"archivo": archivo})
         self.assertRedirects(respuesta, reverse("inventario:importar_cartas"))
         self.assertTrue(Carta.objects.filter(codigo="GD01-009").exists())
+
+
+# --- Expansiones y categorías ---
+
+
+class ExpansionesCategoriasTests(DatosBase):
+    def test_solo_el_administrador_entra(self):
+        urls = [
+            reverse("inventario:lista_expansiones"),
+            reverse("inventario:crear_expansion"),
+            reverse("inventario:editar_expansion", args=[self.expansion.pk]),
+            reverse("inventario:lista_categorias"),
+            reverse("inventario:crear_categoria"),
+            reverse("inventario:editar_categoria", args=[self.categoria.pk]),
+        ]
+        self.client.force_login(self.vendedor)
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+        self.client.force_login(self.admin)
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_crear_expansion_normaliza_el_codigo(self):
+        self.client.force_login(self.admin)
+        datos = {"codigo": " gd02 ", "nombre": "Dual Impact", "fecha_lanzamiento": "2025-11-07"}
+        respuesta = self.client.post(reverse("inventario:crear_expansion"), datos)
+        self.assertRedirects(respuesta, reverse("inventario:lista_expansiones"))
+        self.assertTrue(Expansion.objects.filter(codigo="GD02", nombre="Dual Impact").exists())
+
+    def test_codigo_de_expansion_no_se_repite(self):
+        self.client.force_login(self.admin)
+        respuesta = self.client.post(reverse("inventario:crear_expansion"), {"codigo": "gd01", "nombre": "Otra"})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn("codigo", respuesta.context["form"].errors)
+        self.assertEqual(Expansion.objects.count(), 1)
+
+    def test_editar_expansion(self):
+        self.client.force_login(self.admin)
+        url = reverse("inventario:editar_expansion", args=[self.expansion.pk])
+        self.client.post(url, {"codigo": "GD01", "nombre": "Newtype Rising (EN)"})
+        self.expansion.refresh_from_db()
+        self.assertEqual(self.expansion.nombre, "Newtype Rising (EN)")
+
+    def test_nombre_de_categoria_no_se_repite_sin_importar_mayusculas(self):
+        self.client.force_login(self.admin)
+        respuesta = self.client.post(reverse("inventario:crear_categoria"), {"nombre": "booster box"})
+        self.assertIn("nombre", respuesta.context["form"].errors)
+        self.assertEqual(Categoria.objects.count(), 1)
+
+    def test_categoria_desactivada_sale_del_formulario_pero_el_producto_se_puede_editar(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("inventario:cambiar_estado_categoria", args=[self.categoria.pk]))
+        self.categoria.refresh_from_db()
+        self.assertFalse(self.categoria.activo)
+        self.assertNotIn(self.categoria, ProductoForm().fields["categoria"].queryset)
+        self.assertIn(self.categoria, ProductoForm(instance=self.producto).fields["categoria"].queryset)
+
+    def test_categoria_interna_de_torneos_no_se_gestiona(self):
+        interna = Categoria.objects.create(nombre=CATEGORIA_INSCRIPCIONES)
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(reverse("inventario:lista_categorias"))
+        self.assertNotIn(interna, respuesta.context["categorias"])
+        self.assertEqual(self.client.get(reverse("inventario:editar_categoria", args=[interna.pk])).status_code, 404)
+        self.assertNotIn(interna, ProductoForm().fields["categoria"].queryset)
+
+    def test_cambiar_estado_de_categoria_es_solo_admin_y_por_post(self):
+        url = reverse("inventario:cambiar_estado_categoria", args=[self.categoria.pk])
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.categoria.refresh_from_db()
+        self.assertTrue(self.categoria.activo)
+
+
+# --- Resumen de los listados ---
+
+
+class ResumenInventarioTests(DatosBase):
+    def test_resumen_de_productos_solo_cuenta_los_activos(self):
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 1, self.admin)  # bajo y crítico
+        sobre = Producto.objects.create(nombre="Sobre GD01", categoria=self.categoria, precio=4990)
+        registrar_movimiento(sobre, Tipo.ENTRADA, 20, self.admin)
+        baja = Producto.objects.create(nombre="Producto antiguo", categoria=self.categoria, precio=1000, activo=False)
+        Producto.objects.filter(pk=baja.pk).update(stock=7)
+
+        self.client.force_login(self.vendedor)
+        contexto = self.client.get(reverse("inventario:lista_productos")).context
+        resumen = [contexto[c] for c in ("total_productos", "total_unidades", "total_bajo", "total_critico")]
+        self.assertEqual(resumen, [2, 21, 1, 1])
+
+    def test_resumen_y_filtro_de_cartas_con_y_sin_stock(self):
+        con_stock = Carta.objects.create(
+            codigo="GD01-012", nombre="Zaku II", expansion=self.expansion,
+            rareza=Carta.Rareza.COMUN, tipo=Carta.Tipo.UNIDAD,
+        )
+        stock = StockCarta.objects.create(carta=con_stock, estado=StockCarta.Estado.NM, precio=500)
+        registrar_movimiento(stock, Tipo.ENTRADA, 3, self.admin)
+
+        self.client.force_login(self.vendedor)
+        url = reverse("inventario:lista_cartas")
+        contexto = self.client.get(url).context
+        resumen = [contexto[c] for c in ("total_cartas", "total_con_stock", "total_sin_stock", "total_unidades")]
+        self.assertEqual(resumen, [2, 1, 1, 3])
+        self.assertEqual(list(self.client.get(url, {"stock": "con"}).context["pagina"]), [con_stock])
+        self.assertEqual(list(self.client.get(url, {"stock": "sin"}).context["pagina"]), [self.carta])
+
+
+# --- Imágenes subidas ---
+
+
+def imagen(nombre, formato):
+    buffer = BytesIO()
+    Image.new("RGB", (10, 14), "purple").save(buffer, formato)
+    return SimpleUploadedFile(nombre, buffer.getvalue())
+
+
+class ImagenesTests(DatosBase):
+    def form_carta(self, archivo):
+        datos = {
+            "codigo": "GD01-050", "variante": Carta.Variante.NORMAL, "nombre": "Zaku", "expansion": self.expansion.pk,
+            "rareza": Carta.Rareza.COMUN, "tipo": Carta.Tipo.UNIDAD, "color": Carta.Color.VERDE,
+        }
+        return CartaForm(datos, {"imagen": archivo})
+
+    def test_acepta_png_jpg_y_webp(self):
+        for nombre, formato in (("a.png", "PNG"), ("a.jpg", "JPEG"), ("a.webp", "WEBP")):
+            self.assertTrue(self.form_carta(imagen(nombre, formato)).is_valid(), nombre)
+
+    def test_rechaza_otros_formatos(self):
+        form = self.form_carta(imagen("a.gif", "GIF"))
+        self.assertFalse(form.is_valid())
+        self.assertIn("imagen", form.errors)
+
+    def test_rechaza_imagenes_grandes(self):
+        with mock.patch("inventario.forms.MAX_IMAGEN_BYTES", 10):
+            form = self.form_carta(imagen("a.png", "PNG"))
+            self.assertFalse(form.is_valid())
+        self.assertIn("5 MB", str(form.errors["imagen"]))
+
+    def test_editar_sin_cambiar_la_imagen_no_la_revisa(self):
+        datos = {
+            "nombre": self.producto.nombre, "categoria": self.categoria.pk, "expansion": self.expansion.pk,
+            "precio": 89990, "stock_minimo": 5, "stock_critico": 2,
+        }
+        self.assertTrue(ProductoForm(datos, instance=self.producto).is_valid())
