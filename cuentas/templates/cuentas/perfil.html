@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load precios %}
 
 {% block titulo %}Mi perfil · Emperor TCG{% endblock %}
 
@@ -15,4 +16,78 @@
         <a href="{% url 'cuentas:editar_perfil' %}">Editar datos</a> ·
         <a href="{% url 'cuentas:cambiar_clave' %}">Cambiar contraseña</a>
     </p>
+
+    {% if actividad %}
+        <h2>Tu actividad</h2>
+        <div class="resumen">
+            <div class="resumen-tarjeta"><strong>{{ actividad.ventas_hoy }}</strong><span>Ventas hoy</span></div>
+            <div class="resumen-tarjeta"><strong>{{ actividad.monto_hoy|pesos }}</strong><span>Vendido hoy</span></div>
+            <div class="resumen-tarjeta"><strong>{{ actividad.ventas_mes }}</strong><span>Ventas del mes</span></div>
+            <div class="resumen-tarjeta"><strong>{{ actividad.monto_mes|pesos }}</strong><span>Vendido en el mes</span></div>
+        </div>
+
+        <h2>Tus últimas ventas</h2>
+        <table>
+            <thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Estado</th></tr></thead>
+            <tbody>
+                {% for venta in actividad.ultimas_ventas %}
+                    <tr>
+                        <td><a href="{% url 'ventas:detalle_venta' venta.pk %}">{{ venta.folio }}</a></td>
+                        <td>{{ venta.fecha|date:"d/m/Y H:i" }}</td>
+                        <td>{{ venta.nombre_cliente|default:"—" }}</td>
+                        <td>{{ venta.total|pesos }}</td>
+                        <td>{{ venta.get_estado_display }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5">Aún no registras ventas.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <h2>Tus últimos movimientos de stock</h2>
+        <table>
+            <thead><tr><th>Fecha</th><th>Tipo</th><th>Ítem</th><th>Cantidad</th><th>Motivo</th></tr></thead>
+            <tbody>
+                {% for movimiento in actividad.ultimos_movimientos %}
+                    <tr>
+                        <td>{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
+                        <td>{{ movimiento.get_tipo_display }}</td>
+                        <td>{{ movimiento.item }}</td>
+                        <td>{{ movimiento.cantidad|stringformat:"+d" }}</td>
+                        <td>{{ movimiento.motivo|default:movimiento.referencia|default:"—" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="5">Aún no registras movimientos.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% elif resumen %}
+        <h2>Tus compras</h2>
+        {% if resumen.listas_para_retiro %}
+            <p class="mensaje success">
+                Tienes {{ resumen.listas_para_retiro }} compra{{ resumen.listas_para_retiro|pluralize }}
+                lista{{ resumen.listas_para_retiro|pluralize }} para retiro en Av. Apoquindo 5681, Las Condes.
+            </p>
+        {% endif %}
+        <div class="resumen">
+            <div class="resumen-tarjeta"><strong>{{ resumen.compras }}</strong><span>Compras</span></div>
+            <div class="resumen-tarjeta"><strong>{{ resumen.monto_compras|pesos }}</strong><span>Total comprado</span></div>
+        </div>
+        <table>
+            <thead><tr><th>Folio</th><th>Fecha</th><th>Total</th><th>Estado</th></tr></thead>
+            <tbody>
+                {% for venta in resumen.ultimas_compras %}
+                    <tr>
+                        <td><a href="{% url 'ventas:detalle_compra' venta.pk %}">{{ venta.folio }}</a></td>
+                        <td>{{ venta.fecha|date:"d/m/Y H:i" }}</td>
+                        <td>{{ venta.total|pesos }}</td>
+                        <td>{{ venta.get_estado_display }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="4">Aún no tienes compras.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p><a href="{% url 'ventas:mis_compras' %}">Ver todas mis compras</a></p>
+    {% endif %}
 {% endblock %}
