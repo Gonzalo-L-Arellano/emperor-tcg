@@ -10,9 +10,10 @@ from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Prod
 from inventario.stock import StockInsuficiente, registrar_movimiento
 
 from .caja import CajaError, cerrar_caja, resumen_del_dia
-from .models import CierreCaja, Venta
+from .models import CierreCaja, Venta, ventas_con_retiro
 from .servicios import (
-    VentaError, anular_venta, calcular_iva, confirmar_pago, crear_venta, crear_venta_pendiente,
+    VentaError, anular_venta, calcular_iva, confirmar_pago, crear_venta, crear_venta_pendiente, marcar_entregada,
+    marcar_lista_para_retiro, marcar_reembolsada,
 )
 
 Tipo = MovimientoStock.Tipo
@@ -427,3 +428,116 @@ class VistasCierreCajaTests(DatosBase):
     def test_cliente_no_accede(self):
         self.client.force_login(self.cliente)
         self.assertEqual(self.client.get(reverse("ventas:cierre_caja")).status_code, 403)
+
+
+# --- Retiro en tienda y reembolsos (ventas web) ---
+
+
+class DatosWeb(DatosBase):
+    def compra_web(self, cantidad=1):
+        venta = crear_venta_pendiente([(self.stock_nm, cantidad)], self.cliente)
+        confirmar_pago(venta)
+        venta.refresh_from_db()
+        return venta
+
+
+class RetiroReembolsoTests(DatosWeb):
+    def test_flujo_lista_y_entregada(self):
+        venta = self.compra_web()
+        self.assertEqual(venta.estado_retiro, "En preparación")
+        venta = marcar_lista_para_retiro(venta)
+        self.assertEqual(venta.estado_retiro, "Lista para retiro")
+        venta = marcar_entregada(venta, self.vendedor)
+        self.assertEqual((venta.estado_retiro, venta.entregada_por), ("Entregada", self.vendedor))
+        self.assertIsNotNone(venta.fecha_entrega)
+
+    def test_no_se_entrega_dos_veces_ni_se_marca_lista_dos_veces(self):
+        venta = self.compra_web()
+        marcar_lista_para_retiro(venta)
+        with self.assertRaises(VentaError):
+            marcar_lista_para_retiro(venta)
+        marcar_entregada(venta, self.vendedor)
+        with self.assertRaises(VentaError):
+            marcar_entregada(venta, self.vendedor)
+
+    def test_solo_ventas_web_pagadas(self):
+        en_local = crear_venta([(self.stock_nm, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO)
+        pendiente = crear_venta_pendiente([(self.stock_nm, 1)], self.cliente)
+        for venta in (en_local, pendiente):
+            with self.assertRaises(VentaError):
+                marcar_entregada(venta, self.vendedor)
+
+    def test_anular_venta_web_pagada_queda_para_reembolso(self):
+        venta = anular_venta(self.compra_web(), self.admin, "Cliente se arrepintió")
+        self.assertTrue(venta.requiere_reembolso)
+        en_local = anular_venta(
+            crear_venta([(self.producto, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO), self.admin, "x"
+        )
+        self.assertFalse(en_local.requiere_reembolso)
+
+    def test_marcar_reembolsada(self):
+        venta = anular_venta(self.compra_web(), self.admin, "Sin stock")
+        venta = marcar_reembolsada(venta, self.admin)
+        self.assertTrue(venta.reembolsada)
+        self.assertEqual(venta.reembolsada_por, self.admin)
+        with self.assertRaises(VentaError):
+            marcar_reembolsada(venta, self.admin)
+
+    def test_no_se_reembolsa_lo_que_no_lo_requiere(self):
+        venta = crear_venta([(self.stock_nm, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO)
+        with self.assertRaises(VentaError):
+            marcar_reembolsada(venta, self.admin)
+        with self.assertRaises(IntegrityError):
+            Venta.objects.filter(pk=venta.pk).update(reembolsada=True)
+
+    def test_inscripcion_web_a_torneo_no_se_retira(self):
+        from torneos.servicios import crear_torneo, inscribir_web
+
+        torneo = crear_torneo(
+            {"nombre": "Torneo semanal", "fecha_hora": timezone.now() + timedelta(days=3), "cupos": 4},
+            precio=5000, usuario=self.admin,
+        )
+        inscripcion = inscribir_web(torneo, self.cliente)
+        confirmar_pago(inscripcion.venta)
+        compra = self.compra_web()
+        self.assertEqual(list(ventas_con_retiro()), [compra])
+
+
+class VistasRetiroReembolsoTests(DatosWeb):
+    def test_personal_ve_retiros_y_entrega(self):
+        venta = self.compra_web()
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(reverse("ventas:retiros"))
+        self.assertEqual(list(respuesta.context["por_entregar"]), [venta])
+
+        self.client.post(reverse("ventas:marcar_lista", args=[venta.pk]))
+        self.client.post(reverse("ventas:entregar", args=[venta.pk]))
+        venta.refresh_from_db()
+        self.assertTrue(venta.entregada)
+        self.assertIsNotNone(venta.fecha_lista_retiro)
+        self.assertEqual(list(self.client.get(reverse("ventas:retiros")).context["por_entregar"]), [])
+
+    def test_permisos_de_retiros_y_reembolsos(self):
+        venta = self.compra_web()
+        self.client.force_login(self.cliente)
+        self.assertEqual(self.client.get(reverse("ventas:retiros")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("ventas:entregar", args=[venta.pk])).status_code, 403)
+
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.get(reverse("ventas:reembolsos")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("ventas:reembolsar", args=[venta.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("ventas:entregar", args=[venta.pk])).status_code, 405)
+
+    def test_admin_registra_reembolso(self):
+        venta = anular_venta(self.compra_web(), self.admin, "Sin stock")
+        self.client.force_login(self.admin)
+        self.assertEqual(list(self.client.get(reverse("ventas:reembolsos")).context["pendientes"]), [venta])
+        self.client.post(reverse("ventas:reembolsar", args=[venta.pk]))
+        venta.refresh_from_db()
+        self.assertTrue(venta.reembolsada)
+
+    def test_cliente_ve_su_pedido_listo_para_retiro(self):
+        venta = marcar_lista_para_retiro(self.compra_web())
+        self.client.force_login(self.cliente)
+        self.assertContains(self.client.get(reverse("ventas:mis_compras")), "Lista para retiro")
+        self.assertContains(self.client.get(reverse("ventas:detalle_compra", args=[venta.pk])), "Lista para retiro")

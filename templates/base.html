@@ -65,10 +65,12 @@
                     <span class="menu-etiqueta">&gt;&gt; gestión</span>
                     <a href="{% url 'ventas:pos' %}" {% if pagina_actual == "pos" %}aria-current="page"{% endif %}>POS</a>
                     <a href="{% url 'ventas:lista_ventas' %}" {% if pagina_actual == "lista_ventas" %}aria-current="page"{% endif %}>Ventas</a>
+                    <a href="{% url 'ventas:retiros' %}" {% if pagina_actual == "retiros" %}aria-current="page"{% endif %}>Retiros</a>
                     <a href="{% url 'inventario:lista_cartas' %}" {% if pagina_actual == "lista_cartas" %}aria-current="page"{% endif %}>Cartas</a>
                     <a href="{% url 'inventario:lista_productos' %}" {% if pagina_actual == "lista_productos" %}aria-current="page"{% endif %}>Productos</a>
                     {% if user.es_administrador %}
                         <a href="{% url 'inventario:lista_movimientos' %}" {% if pagina_actual == "lista_movimientos" %}aria-current="page"{% endif %}>Movimientos</a>
+                        <a href="{% url 'ventas:reembolsos' %}" {% if pagina_actual == "reembolsos" %}aria-current="page"{% endif %}>Reembolsos</a>
                         <a href="{% url 'cuentas:vendedores' %}" {% if pagina_actual == "vendedores" %}aria-current="page"{% endif %}>Vendedores</a>
                     {% endif %}
                 </div>

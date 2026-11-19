@@ -15,6 +15,12 @@ urlpatterns = [
     path("", views.lista_ventas, name="lista_ventas"),
     path("<int:pk>/", views.detalle_venta, name="detalle_venta"),
     path("<int:pk>/anular/", views.anular, name="anular_venta"),
+    # Retiro en tienda y reembolsos (ventas web)
+    path("retiros/", views.retiros, name="retiros"),
+    path("<int:pk>/lista-para-retiro/", views.marcar_lista, name="marcar_lista"),
+    path("<int:pk>/entregar/", views.entregar, name="entregar"),
+    path("reembolsos/", views.reembolsos, name="reembolsos"),
+    path("<int:pk>/reembolsar/", views.reembolsar, name="reembolsar"),
     # Cierre de caja
     path("caja/", views.cierre_caja, name="cierre_caja"),
     path("caja/cierres/", views.lista_cierres, name="lista_cierres"),

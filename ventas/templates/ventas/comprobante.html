@@ -37,10 +37,25 @@
             <strong>Total: {{ venta.total|pesos }}</strong>
         </p>
 
+        {% if con_retiro and venta.estado_retiro %}
+            <p class="mensaje">
+                Retiro en tienda: <strong>{{ venta.estado_retiro }}</strong>
+                {% if venta.entregada %}
+                    el {{ venta.fecha_entrega|date:"d/m/Y H:i" }}{% if venta.entregada_por and not user.es_cliente %} (entregó {{ venta.entregada_por.username }}){% endif %}
+                {% elif venta.fecha_lista_retiro %}
+                    desde el {{ venta.fecha_lista_retiro|date:"d/m/Y H:i" }}. Puedes retirarla en Av. Apoquindo 5681, Las Condes.
+                {% endif %}
+            </p>
+        {% endif %}
+
         {% if venta.estado == "ANULADA" %}
             <p class="mensaje error">
                 Anulada el {{ venta.fecha_anulacion|date:"d/m/Y H:i" }}: {{ venta.motivo_anulacion }}
-                {% if venta.requiere_reembolso %}<br><strong>Requiere reembolso al cliente.</strong>{% endif %}
+                {% if venta.reembolsada %}
+                    <br><strong>Reembolsada el {{ venta.fecha_reembolso|date:"d/m/Y H:i" }}.</strong>
+                {% elif venta.requiere_reembolso %}
+                    <br><strong>Reembolso al cliente pendiente.</strong>
+                {% endif %}
             </p>
         {% endif %}
     </div>

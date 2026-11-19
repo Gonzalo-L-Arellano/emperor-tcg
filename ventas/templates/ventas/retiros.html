@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Retiros · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Retiros en tienda</h1>
+    <p>Compras web pagadas. Marca «Lista» cuando el pedido esté preparado y «Entregar» cuando el cliente lo retire.</p>
+
+    <h2>Por entregar ({{ por_entregar|length }})</h2>
+    <table>
+        <thead><tr><th>Folio</th><th>Fecha de compra</th><th>Cliente</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>
+            {% for venta in por_entregar %}
+                <tr>
+                    <td><a href="{% url 'ventas:detalle_venta' venta.pk %}">{{ venta.folio }}</a></td>
+                    <td>{{ venta.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ venta.nombre_cliente|default:"—" }}</td>
+                    <td>{{ venta.total|pesos }}</td>
+                    <td>{{ venta.estado_retiro }}{% if venta.fecha_lista_retiro %} desde {{ venta.fecha_lista_retiro|date:"d/m H:i" }}{% endif %}</td>
+                    <td>
+                        {% if not venta.fecha_lista_retiro %}
+                            <form method="post" action="{% url 'ventas:marcar_lista' venta.pk %}" class="en-linea">
+                                {% csrf_token %}
+                                <button type="submit">Lista</button>
+                            </form>
+                        {% endif %}
+                        <form method="post" action="{% url 'ventas:entregar' venta.pk %}" class="en-linea">
+                            {% csrf_token %}
+                            <button type="submit">Entregar</button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">No hay pedidos por entregar.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Entregadas recientemente</h2>
+    <table>
+        <thead><tr><th>Folio</th><th>Cliente</th><th>Entregada</th><th>Entregó</th></tr></thead>
+        <tbody>
+            {% for venta in entregadas %}
+                <tr>
+                    <td><a href="{% url 'ventas:detalle_venta' venta.pk %}">{{ venta.folio }}</a></td>
+                    <td>{{ venta.nombre_cliente|default:"—" }}</td>
+                    <td>{{ venta.fecha_entrega|date:"d/m/Y H:i" }}</td>
+                    <td>{{ venta.entregada_por.username|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4">Aún no hay entregas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

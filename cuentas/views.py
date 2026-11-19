@@ -4,6 +4,8 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from ventas.actividad import actividad_del_personal, resumen_del_cliente
+
 from .forms import PerfilForm, RegistroClienteForm, VendedorCreacionForm
 from .models import Usuario
 from .permisos import solo_administrador
@@ -31,7 +33,12 @@ def registro(request):
 
 @login_required
 def perfil(request):
-    return render(request, "cuentas/perfil.html")
+    usuario = request.user
+    if usuario.es_administrador or usuario.es_vendedor:
+        contexto = {"actividad": actividad_del_personal(usuario)}
+    else:
+        contexto = {"resumen": resumen_del_cliente(usuario)}
+    return render(request, "cuentas/perfil.html", contexto)
 
 
 @login_required

@@ -171,10 +171,62 @@ def anular_venta(venta, usuario, motivo):
                 detalle.item, MovimientoStock.Tipo.ANULACION, detalle.cantidad, usuario,
                 motivo=f"Anulación de venta {venta.folio}", referencia=venta.folio,
             )
+        # Lo pagado en línea se devuelve por transferencia: queda en la lista de reembolsos pendientes
+        if venta.canal == Venta.Canal.WEB:
+            venta.requiere_reembolso = True
 
     venta.estado = Venta.Estado.ANULADA
     venta.fecha_anulacion = timezone.now()
     venta.anulada_por = usuario
     venta.motivo_anulacion = motivo
-    venta.save(update_fields=["estado", "fecha_anulacion", "anulada_por", "motivo_anulacion"])
+    venta.save(update_fields=["estado", "fecha_anulacion", "anulada_por", "motivo_anulacion", "requiere_reembolso"])
+    return venta
+
+
+# --- Retiro en tienda y reembolsos (ventas web) ---
+
+
+def _venta_web_por_entregar(venta):
+    venta = Venta.objects.select_for_update().get(pk=venta.pk)
+    if venta.canal != Venta.Canal.WEB or venta.estado != Venta.Estado.PAGADA:
+        raise VentaError(f"La venta {venta.folio} no es una compra web pagada.")
+    if venta.entregada:
+        raise VentaError(f"La venta {venta.folio} ya fue entregada.")
+    return venta
+
+
+@transaction.atomic
+def marcar_lista_para_retiro(venta):
+    """El pedido web está preparado en la tienda y el cliente ya puede pasar a buscarlo."""
+    venta = _venta_web_por_entregar(venta)
+    if venta.fecha_lista_retiro:
+        raise VentaError(f"La venta {venta.folio} ya está lista para retiro.")
+    venta.fecha_lista_retiro = timezone.now()
+    venta.save(update_fields=["fecha_lista_retiro"])
+    return venta
+
+
+@transaction.atomic
+def marcar_entregada(venta, usuario):
+    """El cliente retiró su pedido web en la tienda."""
+    venta = _venta_web_por_entregar(venta)
+    venta.entregada = True
+    venta.fecha_entrega = timezone.now()
+    venta.entregada_por = usuario
+    venta.save(update_fields=["entregada", "fecha_entrega", "entregada_por"])
+    return venta
+
+
+@transaction.atomic
+def marcar_reembolsada(venta, usuario):
+    """Registra que el dinero de una venta web anulada ya se devolvió al cliente."""
+    venta = Venta.objects.select_for_update().get(pk=venta.pk)
+    if not venta.requiere_reembolso:
+        raise VentaError(f"La venta {venta.folio} no requiere reembolso.")
+    if venta.reembolsada:
+        raise VentaError(f"La venta {venta.folio} ya fue reembolsada.")
+    venta.reembolsada = True
+    venta.fecha_reembolso = timezone.now()
+    venta.reembolsada_por = usuario
+    venta.save(update_fields=["reembolsada", "fecha_reembolso", "reembolsada_por"])
     return venta

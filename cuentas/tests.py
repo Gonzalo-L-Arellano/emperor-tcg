@@ -1,6 +1,11 @@
 from django.test import TestCase
 from django.urls import reverse
 
+from inventario.models import Categoria, MovimientoStock, Producto
+from inventario.stock import registrar_movimiento
+from ventas.models import Venta
+from ventas.servicios import crear_venta
+
 from .models import Usuario
 
 
@@ -191,3 +196,43 @@ class GestionVendedoresTests(TestCase):
         self.client.post(url)
         self.vendedor.refresh_from_db()
         self.assertTrue(self.vendedor.is_active)
+
+
+class PerfilActividadTests(TestCase):
+    """El perfil muestra la actividad propia: el personal sus ventas y movimientos, el cliente sus compras."""
+
+    def setUp(self):
+        self.admin = crear_usuario("admin1", Usuario.Rol.ADMINISTRADOR)
+        self.vendedor = crear_usuario("vendedor1", Usuario.Rol.VENDEDOR)
+        self.cliente = crear_usuario("cliente1")
+        categoria = Categoria.objects.create(nombre="Booster Pack")
+        self.sobre = Producto.objects.create(nombre="Sobre GD01", categoria=categoria, precio=5000)
+        registrar_movimiento(self.sobre, MovimientoStock.Tipo.ENTRADA, 10, self.admin, "Compra a distribuidor")
+
+    def vender(self, vendedor, cantidad, cliente=None):
+        return crear_venta(
+            [(self.sobre, cantidad)], vendedor, canal=Venta.Canal.POS, medio_pago=Venta.MedioPago.EFECTIVO,
+            cliente=cliente,
+        )
+
+    def test_vendedor_ve_solo_sus_ventas(self):
+        self.vender(self.vendedor, 2)
+        self.vender(self.admin, 1)
+        self.client.force_login(self.vendedor)
+        actividad = self.client.get(reverse("cuentas:perfil")).context["actividad"]
+        self.assertEqual((actividad["ventas_hoy"], actividad["monto_hoy"]), (1, 10000))
+        self.assertEqual((actividad["ventas_mes"], actividad["monto_mes"]), (1, 10000))
+        self.assertEqual(len(actividad["ultimas_ventas"]), 1)
+
+    def test_administrador_ve_sus_movimientos(self):
+        self.client.force_login(self.admin)
+        actividad = self.client.get(reverse("cuentas:perfil")).context["actividad"]
+        self.assertEqual([m.motivo for m in actividad["ultimos_movimientos"]], ["Compra a distribuidor"])
+
+    def test_cliente_ve_sus_compras(self):
+        self.vender(self.vendedor, 3, cliente=self.cliente)
+        self.client.force_login(self.cliente)
+        respuesta = self.client.get(reverse("cuentas:perfil"))
+        self.assertNotIn("actividad", respuesta.context)
+        resumen = respuesta.context["resumen"]
+        self.assertEqual((resumen["compras"], resumen["monto_compras"], resumen["listas_para_retiro"]), (1, 15000, 0))

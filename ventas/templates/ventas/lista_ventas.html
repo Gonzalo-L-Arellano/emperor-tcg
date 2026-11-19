@@ -7,8 +7,12 @@
     <h1>Ventas</h1>
     <p>
         <a href="{% url 'ventas:pos' %}">+ Nueva venta (POS)</a> ·
-        <a href="{% url 'ventas:cierre_caja' %}">Cerrar caja</a>
-        {% if user.es_administrador %}· <a href="{% url 'ventas:lista_cierres' %}">Historial de cierres</a>{% endif %}
+        <a href="{% url 'ventas:cierre_caja' %}">Cerrar caja</a> ·
+        <a href="{% url 'ventas:retiros' %}">Retiros web</a>
+        {% if user.es_administrador %}
+            · <a href="{% url 'ventas:reembolsos' %}">Reembolsos</a>
+            · <a href="{% url 'ventas:lista_cierres' %}">Historial de cierres</a>
+        {% endif %}
     </p>
 
     <form method="get" class="filtros">
