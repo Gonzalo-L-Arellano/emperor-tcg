@@ -1088,6 +1088,71 @@ dd {
 
 /* ---------- Inventario ---------- */
 
+/* Tarjetas de resumen sobre los listados (pueden ser enlaces a un filtro) */
+.resumen {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 0 0 1.5rem;
+}
+
+.resumen-tarjeta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--linea);
+    border-radius: var(--radio);
+    background: var(--panel);
+    color: var(--tinta);
+    text-decoration: none;
+}
+
+a.resumen-tarjeta:hover {
+    border-color: var(--neon);
+    box-shadow: 0 0 18px rgba(226, 75, 255, 0.25);
+    color: var(--tinta);
+}
+
+.resumen-tarjeta strong {
+    font-family: var(--fuente-titulo);
+    font-size: 2rem;
+    line-height: 1.1;
+    color: #ffffff;
+}
+
+.resumen-tarjeta span {
+    font-family: var(--fuente-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--tinta-suave);
+}
+
+.resumen-aviso strong {
+    color: var(--aviso);
+}
+
+.resumen-peligro strong {
+    color: var(--peligro-suave);
+}
+
+/* Miniatura en los listados (cuadrada para productos, proporción de carta para cartas) */
+.miniatura {
+    display: block;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--linea);
+    border-radius: 8px;
+    background: var(--panel-2);
+    object-fit: cover;
+}
+
+.miniatura-carta {
+    width: 40px;
+    height: 56px;
+}
+
 .stock-bajo {
     color: var(--aviso);
     font-weight: 700;
@@ -1193,7 +1258,8 @@ dd {
     }
 
     .beneficios .contenedor,
-    .grilla-cartas {
+    .grilla-cartas,
+    .resumen {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 

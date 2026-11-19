@@ -19,6 +19,14 @@ urlpatterns = [
     path("cartas/<int:pk>/agregar-estado/", views.agregar_stock_carta, name="agregar_stock_carta"),
     path("cartas/stock/<int:pk>/precio/", views.cambiar_precio_carta, name="cambiar_precio_carta"),
     path("cartas/stock/<int:pk>/movimiento/", views.movimiento_carta, name="movimiento_carta"),
+    # Expansiones y categorías (solo administrador)
+    path("expansiones/", views.lista_expansiones, name="lista_expansiones"),
+    path("expansiones/nueva/", views.crear_expansion, name="crear_expansion"),
+    path("expansiones/<int:pk>/editar/", views.editar_expansion, name="editar_expansion"),
+    path("categorias/", views.lista_categorias, name="lista_categorias"),
+    path("categorias/nueva/", views.crear_categoria, name="crear_categoria"),
+    path("categorias/<int:pk>/editar/", views.editar_categoria, name="editar_categoria"),
+    path("categorias/<int:pk>/estado/", views.cambiar_estado_categoria, name="cambiar_estado_categoria"),
     # Historial
     path("movimientos/", views.lista_movimientos, name="lista_movimientos"),
     # Apertura de sellado

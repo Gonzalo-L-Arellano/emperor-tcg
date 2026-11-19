@@ -7,11 +7,20 @@
     <h1>Producto sellado</h1>
     <p>
         <a href="{% url 'inventario:crear_producto' %}">+ Nuevo producto</a> ·
-        <a href="{% url 'inventario:lista_aperturas' %}">Aperturas</a> ·
-        {% if user.es_administrador %}<a href="{% url 'inventario:importar_productos' %}">Importar Excel</a> ·{% endif %}
-        <a href="?alerta=bajo">Stock bajo ({{ total_bajo }})</a> ·
-        <a href="?alerta=critico">Stock crítico ({{ total_critico }})</a>
+        <a href="{% url 'inventario:lista_aperturas' %}">Aperturas</a>
+        {% if user.es_administrador %}
+            · <a href="{% url 'inventario:importar_productos' %}">Importar Excel</a>
+            · <a href="{% url 'inventario:lista_categorias' %}">Categorías</a>
+            · <a href="{% url 'inventario:lista_expansiones' %}">Expansiones</a>
+        {% endif %}
     </p>
+
+    <div class="resumen">
+        <div class="resumen-tarjeta"><strong>{{ total_productos }}</strong><span>Productos activos</span></div>
+        <div class="resumen-tarjeta"><strong>{{ total_unidades }}</strong><span>Unidades en stock</span></div>
+        <a class="resumen-tarjeta resumen-aviso" href="?alerta=bajo"><strong>{{ total_bajo }}</strong><span>Stock bajo</span></a>
+        <a class="resumen-tarjeta resumen-peligro" href="?alerta=critico"><strong>{{ total_critico }}</strong><span>Stock crítico</span></a>
+    </div>
 
     <form method="get" class="filtros">
         <input type="text" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre o SKU">
@@ -33,11 +42,18 @@
 
     <table>
         <thead>
-            <tr><th>SKU</th><th>Nombre</th><th>Categoría</th><th>Expansión</th><th>Precio</th><th>Stock</th><th>Acciones</th></tr>
+            <tr><th><span class="sr-only">Imagen</span></th><th>SKU</th><th>Nombre</th><th>Categoría</th><th>Expansión</th><th>Precio</th><th>Stock</th><th>Acciones</th></tr>
         </thead>
         <tbody>
             {% for producto in pagina %}
                 <tr>
+                    <td>
+                        {% if producto.imagen %}
+                            <img src="{{ producto.imagen.url }}" alt="" class="miniatura" loading="lazy">
+                        {% else %}
+                            <span class="miniatura" aria-hidden="true"></span>
+                        {% endif %}
+                    </td>
                     <td>{{ producto.sku }}</td>
                     <td>{{ producto.nombre }}</td>
                     <td>{{ producto.categoria }}</td>
@@ -57,7 +73,7 @@
                     </td>
                 </tr>
             {% empty %}
-                <tr><td colspan="7">No hay productos.</td></tr>
+                <tr><td colspan="8">No hay productos.</td></tr>
             {% endfor %}
         </tbody>
     </table>

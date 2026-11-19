@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block titulo %}Expansiones · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Expansiones</h1>
+    <p>
+        <a href="{% url 'inventario:crear_expansion' %}">+ Nueva expansión</a> ·
+        <a href="{% url 'inventario:lista_cartas' %}">Cartas</a> ·
+        <a href="{% url 'inventario:lista_productos' %}">Productos</a>
+    </p>
+
+    <table>
+        <thead>
+            <tr><th>Código</th><th>Nombre</th><th>Lanzamiento</th><th>Cartas</th><th>Productos</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+            {% for expansion in expansiones %}
+                <tr>
+                    <td>{{ expansion.codigo }}</td>
+                    <td>{{ expansion.nombre }}</td>
+                    <td>{{ expansion.fecha_lanzamiento|date:"d/m/Y"|default:"—" }}</td>
+                    <td>{{ expansion.total_cartas }}</td>
+                    <td>{{ expansion.total_productos }}</td>
+                    <td><a href="{% url 'inventario:editar_expansion' expansion.pk %}">Editar</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">Aún no hay expansiones.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

@@ -97,6 +97,15 @@ class Producto(models.Model):
         return "OK"
 
 
+# Categoría interna que crea torneos para los productos de inscripción
+CATEGORIA_INSCRIPCIONES = "Inscripciones de torneo"
+
+
+def categorias_de_tienda():
+    """Categorías que gestiona el dueño: excluye la categoría interna de inscripciones de torneos."""
+    return Categoria.objects.exclude(nombre=CATEGORIA_INSCRIPCIONES)
+
+
 def productos_de_tienda():
     """Productos reales de la tienda.
 

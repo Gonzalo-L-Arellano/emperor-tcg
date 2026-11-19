@@ -2,7 +2,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import F, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -11,11 +11,13 @@ from cuentas.permisos import administrador_o_permiso, solo_administrador, solo_p
 
 from . import qr
 from .forms import (
-    AperturaForm, CartaForm, CartasAperturaFormSet, ImportarForm, MovimientoForm, PrecioForm,
-    ProductoCrearForm, ProductoForm, StockCartaForm,
+    AperturaForm, CartaForm, CartasAperturaFormSet, CategoriaForm, ExpansionForm, ImportarForm, MovimientoForm,
+    PrecioForm, ProductoCrearForm, ProductoForm, StockCartaForm,
 )
 from .importacion import ErrorImportacion, importar_cartas, importar_productos, plantilla_cartas, plantilla_productos
-from .models import Apertura, Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta, productos_de_tienda
+from .models import (
+    Apertura, Carta, Expansion, MovimientoStock, Producto, StockCarta, categorias_de_tienda, productos_de_tienda,
+)
 from .stock import StockInsuficiente, ajustar_stock, cambiar_precio, registrar_movimiento
 
 POR_PAGINA = 50
@@ -51,12 +53,17 @@ def lista_productos(request):
     elif alerta == "critico":
         productos = productos.filter(stock__lte=F("stock_critico"))
 
+    activos = productos_de_tienda().filter(activo=True)
+    resumen = activos.aggregate(productos=Count("pk"), unidades=Sum("stock"))
     contexto = {
         "pagina": Paginator(productos, POR_PAGINA).get_page(request.GET.get("pagina")),
-        "categorias": Categoria.objects.filter(activo=True),
+        "categorias": categorias_de_tienda().filter(activo=True),
         "expansiones": Expansion.objects.all(),
-        "total_bajo": productos_de_tienda().filter(activo=True, stock__lte=F("stock_minimo")).count(),
-        "total_critico": productos_de_tienda().filter(activo=True, stock__lte=F("stock_critico")).count(),
+        # Resumen de todo el producto activo (no depende de los filtros)
+        "total_productos": resumen["productos"],
+        "total_unidades": resumen["unidades"] or 0,
+        "total_bajo": activos.filter(stock__lte=F("stock_minimo")).count(),
+        "total_critico": activos.filter(stock__lte=F("stock_critico")).count(),
     }
     return render(request, "inventario/lista_productos.html", contexto)
 
@@ -135,9 +142,23 @@ def lista_cartas(request):
         valor = request.GET.get(campo)
         if valor:
             cartas = cartas.filter(**{campo: valor})
+    stock = request.GET.get("stock")
+    if stock == "con":
+        cartas = cartas.filter(stock_total__gt=0)
+    elif stock == "sin":
+        cartas = cartas.filter(Q(stock_total=0) | Q(stock_total__isnull=True))
+
+    # Resumen de todas las cartas activas (no depende de los filtros)
+    total_cartas = Carta.objects.filter(activo=True).count()
+    con_stock = Carta.objects.filter(activo=True, stocks__stock__gt=0).distinct().count()
+    unidades = StockCarta.objects.filter(carta__activo=True).aggregate(total=Sum("stock"))["total"]
 
     contexto = {
         "pagina": Paginator(cartas, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "total_cartas": total_cartas,
+        "total_con_stock": con_stock,
+        "total_sin_stock": total_cartas - con_stock,
+        "total_unidades": unidades or 0,
         "expansiones": Expansion.objects.all(),
         "rarezas": Carta.Rareza.choices,
         "tipos": Carta.Tipo.choices,
@@ -228,6 +249,81 @@ def cambiar_precio_carta(request, pk):
 def movimiento_carta(request, pk):
     stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk)
     return _vista_movimiento(request, stock_carta, stock_carta.movimientos.all(), str(stock_carta))
+
+
+# --- Expansiones y categorías (solo administrador; no se borran porque tienen cartas o productos) ---
+
+
+@solo_administrador
+def lista_expansiones(request):
+    expansiones = Expansion.objects.annotate(
+        total_cartas=Count("cartas", distinct=True), total_productos=Count("productos", distinct=True)
+    ).order_by("-fecha_lanzamiento", "codigo")
+    return render(request, "inventario/lista_expansiones.html", {"expansiones": expansiones})
+
+
+@solo_administrador
+def crear_expansion(request):
+    return _guardar_formulario(
+        request, ExpansionForm, None, "Nueva expansión", "inventario:lista_expansiones", "Expansión {} creada."
+    )
+
+
+@solo_administrador
+def editar_expansion(request, pk):
+    expansion = get_object_or_404(Expansion, pk=pk)
+    return _guardar_formulario(
+        request, ExpansionForm, expansion, f"Editar {expansion.codigo}", "inventario:lista_expansiones",
+        "Expansión {} actualizada.",
+    )
+
+
+@solo_administrador
+def lista_categorias(request):
+    categorias = categorias_de_tienda().annotate(total_productos=Count("productos")).order_by("-activo", "nombre")
+    return render(request, "inventario/lista_categorias.html", {"categorias": categorias})
+
+
+@solo_administrador
+def crear_categoria(request):
+    return _guardar_formulario(
+        request, CategoriaForm, None, "Nueva categoría", "inventario:lista_categorias", "Categoría {} creada."
+    )
+
+
+@solo_administrador
+def editar_categoria(request, pk):
+    categoria = get_object_or_404(categorias_de_tienda(), pk=pk)
+    return _guardar_formulario(
+        request, CategoriaForm, categoria, f"Editar {categoria.nombre}", "inventario:lista_categorias",
+        "Categoría {} actualizada.",
+    )
+
+
+@solo_administrador
+@require_POST
+def cambiar_estado_categoria(request, pk):
+    """Una categoría desactivada deja de aparecer al crear productos; sus productos no cambian."""
+    categoria = get_object_or_404(categorias_de_tienda(), pk=pk)
+    categoria.activo = not categoria.activo
+    categoria.save(update_fields=["activo"])
+    estado = "activada" if categoria.activo else "desactivada"
+    messages.success(request, f"Categoría {categoria.nombre} {estado}.")
+    return redirect("inventario:lista_categorias")
+
+
+def _guardar_formulario(request, clase_form, instancia, titulo, url_volver, mensaje):
+    """Crear o editar con un ModelForm simple y volver al listado."""
+    if request.method == "POST":
+        form = clase_form(request.POST, instance=instancia)
+        if form.is_valid():
+            objeto = form.save()
+            messages.success(request, mensaje.format(objeto))
+            return redirect(url_volver)
+    else:
+        form = clase_form(instance=instancia)
+    contexto = {"form": form, "titulo": titulo, "url_volver": url_volver}
+    return render(request, "inventario/formulario.html", contexto)
 
 
 # --- Movimientos ---

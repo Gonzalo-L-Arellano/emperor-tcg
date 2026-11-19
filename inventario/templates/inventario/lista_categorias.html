@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block titulo %}Categorías · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Categorías de producto</h1>
+    <p>
+        <a href="{% url 'inventario:crear_categoria' %}">+ Nueva categoría</a> ·
+        <a href="{% url 'inventario:lista_productos' %}">Productos</a>
+    </p>
+    <p>Una categoría desactivada deja de aparecer al crear productos; los productos que ya la tienen no cambian.</p>
+
+    <table>
+        <thead>
+            <tr><th>Nombre</th><th>Descripción</th><th>Productos</th><th>Estado</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+            {% for categoria in categorias %}
+                <tr>
+                    <td>{{ categoria.nombre }}</td>
+                    <td>{{ categoria.descripcion|default:"—"|truncatechars:60 }}</td>
+                    <td>{{ categoria.total_productos }}</td>
+                    <td>{% if categoria.activo %}Activa{% else %}Inactiva{% endif %}</td>
+                    <td>
+                        <a href="{% url 'inventario:editar_categoria' categoria.pk %}">Editar</a>
+                        <form method="post" action="{% url 'inventario:cambiar_estado_categoria' categoria.pk %}" class="en-linea">
+                            {% csrf_token %}
+                            <button type="submit"{% if categoria.activo %} class="boton-peligro"{% endif %}>{% if categoria.activo %}Desactivar{% else %}Activar{% endif %}</button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">Aún no hay categorías.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}
