@@ -2,16 +2,22 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.urls import reverse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_http_methods, require_POST
 
 from inventario.models import Carta, Expansion, categorias_de_tienda, productos_de_tienda
-from ventas.servicios import describir
+from inventario.stock import StockInsuficiente
+from torneos.models import Inscripcion, Torneo
+from torneos.servicios import TorneoError, inscribir_web
+from ventas.servicios import crear_venta_pendiente, describir
 
-from . import carrito
+from . import carrito, webpay
 from .consultas import cartas_disponibles, estados_con_stock, productos_disponibles
 from .forms import AgregarForm, CambiarCantidadForm
-from .models import ItemCarrito
+from .models import ItemCarrito, PagoWebpay
 
 POR_PAGINA = 24
 
@@ -165,3 +171,79 @@ def quitar_del_carrito(request, pk):
 def vaciar_carrito(request):
     carrito.vaciar(request.user)
     return redirect("tienda:carrito")
+
+
+# --- Pago con Webpay (T3) ---
+
+
+def _ir_a_webpay(request, venta, origen, url_volver):
+    """Crea la transacción y muestra el formulario que lleva al cliente a Webpay."""
+    url_retorno = request.build_absolute_uri(reverse("tienda:retorno_webpay"))
+    try:
+        url, token = webpay.iniciar_pago(venta, origen, url_retorno)
+    except webpay.WebpayError as error:
+        messages.error(request, str(error))
+        return redirect(url_volver)
+    return render(request, "tienda/ir_a_webpay.html", {"url": url, "token": token, "venta": venta})
+
+
+@login_required
+@require_POST
+def pagar(request):
+    webpay.anular_abandonados(request.user)
+    datos = carrito.resumen(request.user)
+    if not datos["lineas"]:
+        messages.error(request, "Tu carrito está vacío.")
+        return redirect("tienda:carrito")
+    if datos["falta_stock"]:
+        messages.error(request, "Ajusta las cantidades sin stock antes de pagar.")
+        return redirect("tienda:carrito")
+    try:
+        venta = crear_venta_pendiente(carrito.lineas_para_venta(request.user), request.user)
+    except StockInsuficiente as error:
+        messages.error(request, str(error))
+        return redirect("tienda:carrito")
+    return _ir_a_webpay(request, venta, PagoWebpay.Origen.CARRITO, reverse("tienda:carrito"))
+
+
+@login_required
+@require_POST
+def inscribirse_torneo(request, pk):
+    torneo = get_object_or_404(Torneo, pk=pk)
+    url_torneo = reverse("torneos:detalle_torneo", args=[torneo.pk])
+    webpay.anular_abandonados(request.user)
+    try:
+        inscripcion = inscribir_web(torneo, request.user)
+    except TorneoError as error:
+        messages.error(request, str(error))
+        return redirect(url_torneo)
+    return _ir_a_webpay(request, inscripcion.venta, PagoWebpay.Origen.INSCRIPCION, url_torneo)
+
+
+# Transbank devuelve al cliente con un formulario desde su propio sitio, que no trae nuestro token CSRF.
+# Es seguro porque el resultado no se toma de lo que llega aquí: se le pregunta a Transbank (commit).
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+def retorno_webpay(request):
+    datos = request.POST if request.method == "POST" else request.GET
+    token = datos.get("token_ws")
+    token_cancelado = datos.get("TBK_TOKEN")
+    orden_compra = datos.get("TBK_ORDEN_COMPRA")
+
+    if token and not token_cancelado:
+        pago = webpay.confirmar(token)
+    elif token_cancelado or orden_compra:
+        pago = webpay.anular(token=token_cancelado, orden_compra=orden_compra)
+    else:
+        pago = None
+    if pago is None:
+        raise Http404("Pago no encontrado.")
+    return redirect("tienda:resultado_pago", pago.pk)
+
+
+@login_required
+def resultado_pago(request, pk):
+    # Filtrado por dueño: cada cliente solo ve sus propios pagos
+    pago = get_object_or_404(PagoWebpay.objects.select_related("venta"), pk=pk, venta__cliente=request.user)
+    inscripcion = Inscripcion.objects.select_related("torneo").filter(venta=pago.venta).first()
+    return render(request, "tienda/resultado_pago.html", {"pago": pago, "venta": pago.venta, "inscripcion": inscripcion})

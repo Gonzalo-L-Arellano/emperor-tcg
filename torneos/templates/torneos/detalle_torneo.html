@@ -17,7 +17,19 @@
         Cupos disponibles: <strong>{{ torneo.cupos_disponibles }}</strong> de {{ torneo.cupos }}
     </p>
     {% if torneo.estado == "ABIERTO" %}
-        <p>Inscríbete en la tienda (Av. Apoquindo 5681, Las Condes). Pronto también en línea.</p>
+        {% if torneo.cupos_disponibles %}
+            {% if user.is_authenticated %}
+                <form method="post" action="{% url 'tienda:inscribirse_torneo' torneo.pk %}">
+                    {% csrf_token %}
+                    <button type="submit">Inscribirme y pagar {{ torneo.precio_inscripcion|pesos }}</button>
+                </form>
+            {% else %}
+                <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.path|urlencode }}">Inicia sesión para inscribirte</a></p>
+            {% endif %}
+            <p class="dato">Pago en línea con Webpay. También puedes inscribirte en la tienda (Av. Apoquindo 5681, Las Condes).</p>
+        {% else %}
+            <p class="mensaje">No quedan cupos para este torneo.</p>
+        {% endif %}
     {% endif %}
 
     {% if torneo.premio_producto and torneo.sobres_por_jugador %}

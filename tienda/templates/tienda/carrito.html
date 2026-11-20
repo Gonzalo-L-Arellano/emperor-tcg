@@ -66,8 +66,10 @@
                 <p><span>IVA (19%)</span><span>{{ iva|pesos }}</span></p>
                 <p class="total"><span>Total</span><span>{{ total|pesos }}</span></p>
                 <p class="dato">Retiro en Av. Apoquindo 5681, Las Condes. Te avisamos cuando tu pedido esté listo.</p>
-                {# El pago con Webpay llega en la etapa T3 #}
-                <button type="button" disabled>Pagar con Webpay (próximamente)</button>
+                <form method="post" action="{% url 'tienda:pagar' %}">
+                    {% csrf_token %}
+                    <button type="submit"{% if falta_stock %} disabled{% endif %}>Pagar con Webpay</button>
+                </form>
             </div>
         </div>
     {% else %}

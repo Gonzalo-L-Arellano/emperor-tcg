@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Ir a Webpay · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Ir a pagar</h1>
+    <p>Te estamos llevando a Webpay para pagar {{ venta.total|pesos }} (orden {{ venta.folio }}).</p>
+
+    {# Webpay recibe el token por POST en su propia dirección #}
+    <form id="formulario-webpay" method="post" action="{{ url }}">
+        <input type="hidden" name="token_ws" value="{{ token }}">
+        <button type="submit">Continuar a Webpay</button>
+    </form>
+    <p class="dato">Si no pasa nada en unos segundos, presiona «Continuar a Webpay».</p>
+
+    <script>document.getElementById("formulario-webpay").submit();</script>
+{% endblock %}

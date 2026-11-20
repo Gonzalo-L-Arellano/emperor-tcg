@@ -3,6 +3,7 @@ from django.db import models
 from django.db.models import Q
 
 from inventario.models import Producto, StockCarta
+from ventas.models import Venta
 from ventas.servicios import describir
 
 
@@ -63,3 +64,43 @@ class ItemCarrito(models.Model):
     @property
     def falta_stock(self):
         return self.cantidad > self.stock_disponible
+
+
+class PagoWebpay(models.Model):
+    """Pago de una venta web con Webpay Plus (ambiente de integración de Transbank: sin dinero real).
+
+    Lo crean y actualizan solo las funciones de tienda/webpay.py.
+    """
+
+    class Origen(models.TextChoices):
+        CARRITO = "CARRITO", "Compra del carrito"
+        INSCRIPCION = "INSCRIPCION", "Inscripción a torneo"
+
+    class Estado(models.TextChoices):
+        INICIADO = "INICIADO", "Iniciado"  # el cliente fue enviado a Webpay y aún no vuelve
+        APROBADO = "APROBADO", "Aprobado"
+        RECHAZADO = "RECHAZADO", "Rechazado"
+        ANULADO = "ANULADO", "Anulado"  # el cliente canceló, se agotó el tiempo o abandonó el pago
+
+    venta = models.OneToOneField(Venta, on_delete=models.PROTECT, related_name="pago_webpay")
+    origen = models.CharField(max_length=12, choices=Origen.choices)
+    orden_compra = models.CharField(max_length=26, unique=True, help_text="Folio de la venta enviado a Transbank")
+    token = models.CharField(max_length=64, unique=True)
+    monto = models.PositiveIntegerField()
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.INICIADO)
+    # Datos que entrega Transbank al confirmar
+    codigo_respuesta = models.IntegerField(null=True, blank=True, help_text="0 = aprobado")
+    codigo_autorizacion = models.CharField(max_length=10, blank=True)
+    tipo_pago = models.CharField(max_length=2, blank=True, help_text="VD débito, VN crédito, VC/SI/S2/NC cuotas, VP prepago")
+    cuotas = models.PositiveSmallIntegerField(default=0)
+    ultimos_digitos = models.CharField(max_length=4, blank=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+    fecha_respuesta = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Pago Webpay"
+        verbose_name_plural = "Pagos Webpay"
+        ordering = ["-fecha"]
+
+    def __str__(self):
+        return f"{self.orden_compra} - {self.get_estado_display()}"

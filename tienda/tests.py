@@ -1,8 +1,10 @@
 from datetime import timedelta
+from unittest import mock
 
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from transbank.error.transbank_error import TransbankError
 
 from cuentas.models import Usuario
 from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
@@ -11,8 +13,8 @@ from torneos.servicios import crear_torneo
 from ventas.models import Venta
 from ventas.servicios import crear_venta
 
-from . import carrito
-from .models import ItemCarrito
+from . import carrito, webpay
+from .models import ItemCarrito, PagoWebpay
 
 ENTRADA = MovimientoStock.Tipo.ENTRADA
 
@@ -213,3 +215,181 @@ class CarritoTests(DatosCatalogo):
         respuesta = self.client.get(ficha)
         self.assertContains(respuesta, "Inicia sesión para comprar")
         self.assertNotContains(respuesta, reverse("tienda:agregar_carta", args=[self.nm.pk]))
+
+
+# --- T3: pago con Webpay (Transbank se simula; las pruebas nunca se conectan) ---
+
+
+def respuesta_commit(monto, aprobado=True):
+    """Lo que devuelve Transbank al confirmar (solo los campos que usamos)."""
+    return {
+        "status": "AUTHORIZED" if aprobado else "FAILED",
+        "response_code": 0 if aprobado else -1,
+        "amount": monto,
+        "authorization_code": "1213" if aprobado else "000000",
+        "payment_type_code": "VD",
+        "installments_number": 0,
+        "card_detail": {"card_number": "6623"},
+    }
+
+
+class ConTransbankSimulado(DatosCatalogo):
+    def setUp(self):
+        super().setUp()
+        self.cliente = Usuario.objects.create_user("cliente1", password="clave-segura-123")
+        self.gundam = self.crear_carta("GD01-001", "Gundam", [("NM", 15000, 2)])
+        self.nm = self.gundam.stocks.get(estado="NM")
+        self.sobre = self.crear_producto("Sobre GD01", 5000, 10)
+        self.client.force_login(self.cliente)
+
+        # Transbank simulado
+        parche = mock.patch("tienda.webpay._transaccion")
+        self.transbank = parche.start().return_value
+        self.addCleanup(parche.stop)
+        self.transbank.create.return_value = {"token": "t" * 64, "url": "https://webpay3gint.transbank.cl/webpayserver/initTransaction"}
+
+    def pagar_carrito(self):
+        carrito.agregar(self.cliente, self.nm, 1)
+        carrito.agregar(self.cliente, self.sobre, 2)
+        respuesta = self.client.post(reverse("tienda:pagar"))
+        return respuesta, PagoWebpay.objects.get()
+
+    def volver(self, **datos):
+        return self.client.post(reverse("tienda:retorno_webpay"), datos)
+
+
+class WebpayTests(ConTransbankSimulado):
+    def test_pagar_crea_venta_pendiente_y_envia_a_webpay(self):
+        respuesta, pago = self.pagar_carrito()
+        self.assertEqual((pago.venta.estado, pago.monto, pago.estado), (Venta.Estado.PENDIENTE, 25000, "INICIADO"))
+        self.transbank.create.assert_called_once()
+        self.assertContains(respuesta, 'name="token_ws" value="' + "t" * 64)
+        self.assertContains(respuesta, "webpay3gint.transbank.cl")
+
+    def test_pago_aprobado_descuenta_stock_y_vacia_el_carrito(self):
+        _, pago = self.pagar_carrito()
+        self.transbank.commit.return_value = respuesta_commit(25000)
+        respuesta = self.volver(token_ws=pago.token)
+        pago.refresh_from_db()
+        self.nm.refresh_from_db()
+        self.assertRedirects(respuesta, reverse("tienda:resultado_pago", args=[pago.pk]))
+        self.assertEqual((pago.estado, pago.codigo_autorizacion, pago.ultimos_digitos), ("APROBADO", "1213", "6623"))
+        self.assertEqual(pago.venta.estado, Venta.Estado.PAGADA)
+        self.assertEqual(self.nm.stock, 1)
+        self.assertFalse(ItemCarrito.objects.exists())
+        self.assertContains(self.client.get(respuesta.url), "Pago aprobado")
+
+    def test_pago_rechazado_anula_la_venta_y_conserva_el_carrito(self):
+        _, pago = self.pagar_carrito()
+        self.transbank.commit.return_value = respuesta_commit(25000, aprobado=False)
+        self.volver(token_ws=pago.token)
+        pago.refresh_from_db()
+        self.nm.refresh_from_db()
+        self.assertEqual((pago.estado, pago.venta.estado), ("RECHAZADO", Venta.Estado.ANULADA))
+        self.assertFalse(pago.venta.requiere_reembolso)
+        self.assertEqual(self.nm.stock, 2)
+        self.assertEqual(ItemCarrito.objects.count(), 2)
+
+    def test_cancelado_por_el_cliente_o_tiempo_agotado(self):
+        _, pago = self.pagar_carrito()
+        self.volver(TBK_TOKEN=pago.token, TBK_ORDEN_COMPRA=pago.orden_compra, TBK_ID_SESION="x")
+        pago.refresh_from_db()
+        self.assertEqual((pago.estado, pago.venta.estado), ("ANULADO", Venta.Estado.ANULADA))
+        self.transbank.commit.assert_not_called()
+
+        self.transbank.create.return_value = {"token": "u" * 64, "url": "https://webpay"}
+        self.client.post(reverse("tienda:pagar"))
+        segundo = PagoWebpay.objects.get(token="u" * 64)
+        self.volver(TBK_ORDEN_COMPRA=segundo.orden_compra, TBK_ID_SESION="x")  # tiempo agotado
+        segundo.refresh_from_db()
+        self.assertEqual(segundo.estado, "ANULADO")
+
+    def test_volver_dos_veces_no_confirma_dos_veces(self):
+        _, pago = self.pagar_carrito()
+        self.transbank.commit.return_value = respuesta_commit(25000)
+        self.volver(token_ws=pago.token)
+        self.volver(token_ws=pago.token)
+        self.transbank.commit.assert_called_once()
+        self.nm.refresh_from_db()
+        self.assertEqual(self.nm.stock, 1)
+
+    def test_si_se_agoto_el_stock_mientras_pagaba_queda_para_reembolso(self):
+        _, pago = self.pagar_carrito()
+        crear_venta([(self.nm, 2)], self.admin, canal=Venta.Canal.POS, medio_pago=Venta.MedioPago.EFECTIVO)
+        self.transbank.commit.return_value = respuesta_commit(25000)
+        respuesta = self.volver(token_ws=pago.token)
+        pago.refresh_from_db()
+        self.assertEqual(pago.estado, "APROBADO")
+        self.assertEqual(pago.venta.estado, Venta.Estado.ANULADA)
+        self.assertTrue(pago.venta.requiere_reembolso)
+        self.assertContains(self.client.get(respuesta.url), "te devolveremos el dinero")
+
+    def test_error_de_transbank_al_iniciar_o_confirmar(self):
+        carrito.agregar(self.cliente, self.nm, 1)
+        self.transbank.create.side_effect = TransbankError("sin conexión")
+        respuesta = self.client.post(reverse("tienda:pagar"))
+        self.assertRedirects(respuesta, reverse("tienda:carrito"))
+        self.assertEqual(Venta.objects.get().estado, Venta.Estado.ANULADA)
+
+        self.transbank.create.side_effect = None
+        self.client.post(reverse("tienda:pagar"))
+        pago = PagoWebpay.objects.get()
+        self.transbank.commit.side_effect = TransbankError("sin conexión")
+        self.volver(token_ws=pago.token)
+        pago.refresh_from_db()
+        self.assertEqual((pago.estado, pago.venta.estado), ("RECHAZADO", Venta.Estado.ANULADA))
+
+    def test_pagos_abandonados_se_anulan_al_volver_a_pagar(self):
+        _, pago = self.pagar_carrito()
+        PagoWebpay.objects.filter(pk=pago.pk).update(fecha=timezone.now() - timedelta(minutes=30))
+        self.transbank.create.return_value = {"token": "u" * 64, "url": "https://webpay"}
+        self.client.post(reverse("tienda:pagar"))
+        pago.refresh_from_db()
+        self.assertEqual((pago.estado, pago.venta.estado), ("ANULADO", Venta.Estado.ANULADA))
+
+    def test_no_se_paga_carrito_vacio_ni_con_falta_de_stock(self):
+        self.assertRedirects(self.client.post(reverse("tienda:pagar")), reverse("tienda:carrito"))
+        carrito.agregar(self.cliente, self.nm, 2)
+        crear_venta([(self.nm, 1)], self.admin, canal=Venta.Canal.POS, medio_pago=Venta.MedioPago.EFECTIVO)
+        self.client.post(reverse("tienda:pagar"))
+        self.assertFalse(Venta.objects.filter(canal=Venta.Canal.WEB).exists())
+        self.transbank.create.assert_not_called()
+
+    def test_resultado_solo_lo_ve_el_dueno(self):
+        _, pago = self.pagar_carrito()
+        Usuario.objects.create_user("cliente2", password="clave-segura-123")
+        self.client.login(username="cliente2", password="clave-segura-123")
+        self.assertEqual(self.client.get(reverse("tienda:resultado_pago", args=[pago.pk])).status_code, 404)
+
+    def test_retorno_sin_datos_o_con_token_desconocido(self):
+        self.assertEqual(self.volver().status_code, 404)
+        self.assertEqual(self.volver(token_ws="x" * 64).status_code, 404)
+
+
+class InscripcionWebTests(ConTransbankSimulado):
+    def setUp(self):
+        super().setUp()
+        self.torneo = crear_torneo(
+            {"nombre": "Torneo semanal", "fecha_hora": timezone.now() + timedelta(days=3), "cupos": 8},
+            precio=5000, usuario=self.admin,
+        )
+
+    def test_inscripcion_pagada_toma_cupo_y_no_toca_el_carrito(self):
+        carrito.agregar(self.cliente, self.sobre, 1)
+        self.client.post(reverse("tienda:inscribirse_torneo", args=[self.torneo.pk]))
+        pago = PagoWebpay.objects.get()
+        self.assertEqual((pago.origen, pago.monto), ("INSCRIPCION", 5000))
+        self.transbank.commit.return_value = respuesta_commit(5000)
+        respuesta = self.volver(token_ws=pago.token)
+        self.torneo.refresh_from_db()
+        self.assertEqual(self.torneo.cupos_disponibles, 7)
+        self.assertTrue(self.torneo.inscripciones_pagadas().filter(jugador=self.cliente).exists())
+        self.assertEqual(ItemCarrito.objects.count(), 1)
+        self.assertContains(self.client.get(respuesta.url), "Quedaste inscrito")
+
+    def test_ficha_del_torneo_muestra_el_boton(self):
+        respuesta = self.client.get(reverse("torneos:detalle_torneo", args=[self.torneo.pk]))
+        self.assertContains(respuesta, reverse("tienda:inscribirse_torneo", args=[self.torneo.pk]))
+        self.client.logout()
+        respuesta = self.client.get(reverse("torneos:detalle_torneo", args=[self.torneo.pk]))
+        self.assertContains(respuesta, "Inicia sesión para inscribirte")

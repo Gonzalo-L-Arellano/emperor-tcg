@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Resultado del pago · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    {% if pago.estado == "APROBADO" and venta.estado == "PAGADA" %}
+        <h1>¡Pago aprobado!</h1>
+        {% if inscripcion %}
+            <p class="mensaje success">Quedaste inscrito en <strong>{{ inscripcion.torneo.nombre }}</strong> ({{ inscripcion.torneo.fecha_hora|date:"l d/m H:i" }}).</p>
+        {% else %}
+            <p class="mensaje success">Recibimos tu pedido. Te avisaremos en «Mis compras» cuando esté listo para retirar en Av. Apoquindo 5681, Las Condes.</p>
+        {% endif %}
+    {% elif pago.estado == "APROBADO" %}
+        <h1>Pago aprobado, pero sin stock</h1>
+        <p class="mensaje warning">
+            Tu pago fue aprobado, pero mientras pagabas se agotó {% if inscripcion %}el último cupo{% else %}parte de lo que pediste{% endif %}.
+            Anulamos la compra y te devolveremos el dinero; la tienda se pondrá en contacto contigo.
+        </p>
+    {% elif pago.estado == "RECHAZADO" %}
+        <h1>Pago rechazado</h1>
+        <p class="mensaje error">Webpay rechazó el pago y no se realizó ningún cargo. Puedes intentarlo de nuevo con otro medio de pago.</p>
+    {% else %}
+        <h1>Pago cancelado</h1>
+        <p class="mensaje">El pago se canceló o se agotó el tiempo en Webpay. No se realizó ningún cargo.</p>
+    {% endif %}
+
+    <dl>
+        <dt>Orden</dt><dd>{{ venta.folio }}</dd>
+        <dt>Monto</dt><dd>{{ pago.monto|pesos }}</dd>
+        {% if pago.estado == "APROBADO" %}
+            <dt>Autorización</dt><dd>{{ pago.codigo_autorizacion|default:"—" }}</dd>
+            {% if pago.ultimos_digitos %}<dt>Tarjeta</dt><dd>**** {{ pago.ultimos_digitos }}</dd>{% endif %}
+            {% if pago.cuotas %}<dt>Cuotas</dt><dd>{{ pago.cuotas }}</dd>{% endif %}
+        {% endif %}
+    </dl>
+
+    <p>
+        {% if pago.estado == "APROBADO" %}
+            <a class="boton" href="{% url 'ventas:detalle_compra' venta.pk %}">Ver comprobante</a>
+        {% elif inscripcion %}
+            <a class="boton" href="{% url 'torneos:detalle_torneo' inscripcion.torneo.pk %}">Volver al torneo</a>
+        {% else %}
+            <a class="boton" href="{% url 'tienda:carrito' %}">Volver al carrito</a>
+        {% endif %}
+        <a href="{% url 'ventas:mis_compras' %}">Mis compras</a>
+    </p>
+{% endblock %}

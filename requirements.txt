@@ -3,3 +3,4 @@ python-dotenv>=1.0,<2.0
 Pillow>=11.0,<13.0  # imágenes de productos y cartas (ImageField)
 segno>=1.6,<2.0  # genera los códigos QR de precios (sin dependencias)
 openpyxl>=3.1,<4.0  # importación y plantillas Excel
+transbank-sdk>=6.0,<7.0  # pago con Webpay Plus (ambiente de integración de Transbank)

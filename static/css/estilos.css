@@ -367,7 +367,8 @@ td .boton {
 
 /* Separa un botón del enlace que lo acompaña (ej. "Guardar  Cancelar") */
 form > button + a,
-p > button + a {
+p > button + a,
+p > .boton + a {
     margin-left: 0.9rem;
 }
 
