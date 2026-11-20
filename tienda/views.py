@@ -1,0 +1,249 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_http_methods, require_POST
+
+from inventario.models import Carta, Expansion, categorias_de_tienda, productos_de_tienda
+from inventario.stock import StockInsuficiente
+from torneos.models import Inscripcion, Torneo
+from torneos.servicios import TorneoError, inscribir_web
+from ventas.servicios import crear_venta_pendiente, describir
+
+from . import carrito, webpay
+from .consultas import cartas_disponibles, estados_con_stock, productos_disponibles
+from .forms import AgregarForm, CambiarCantidadForm
+from .models import ItemCarrito, PagoWebpay
+
+POR_PAGINA = 24
+
+# Órdenes del catálogo: valor que llega por GET -> campos de order_by (lo que no esté aquí se ignora)
+OPCIONES_ORDEN = [
+    ("nuevas", "Más nuevas"), ("precio_menor", "Menor precio"), ("precio_mayor", "Mayor precio"), ("nombre", "Nombre"),
+]
+ORDEN_CARTAS = {
+    "nuevas": ("-fecha_creacion", "-pk"),
+    "precio_menor": ("precio_desde", "codigo"),
+    "precio_mayor": ("-precio_desde", "codigo"),
+    "nombre": ("nombre", "codigo"),
+}
+ORDEN_SELLADO = {
+    "nuevas": ("-fecha_creacion", "-pk"),
+    "precio_menor": ("precio", "nombre"),
+    "precio_mayor": ("-precio", "nombre"),
+    "nombre": ("nombre", "pk"),
+}
+
+
+# --- Cartas sueltas ---
+
+
+def catalogo_cartas(request):
+    cartas = cartas_disponibles().select_related("expansion")
+
+    busqueda = request.GET.get("q", "").strip()
+    if busqueda:
+        cartas = cartas.filter(Q(nombre__icontains=busqueda) | Q(codigo__icontains=busqueda))
+    for campo in ("expansion", "rareza", "tipo", "color"):
+        valor = request.GET.get(campo)
+        if valor:
+            cartas = cartas.filter(**{campo: valor})
+    cartas = cartas.order_by(*ORDEN_CARTAS.get(request.GET.get("orden"), ORDEN_CARTAS["nuevas"]))
+
+    contexto = {
+        "pagina": Paginator(cartas, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "expansiones": Expansion.objects.all(),
+        "rarezas": Carta.Rareza.choices,
+        "tipos": Carta.Tipo.choices,
+        "colores": Carta.Color.choices,
+        "opciones_orden": OPCIONES_ORDEN,
+        "seccion_tienda": "cartas",
+    }
+    return render(request, "tienda/catalogo_cartas.html", contexto)
+
+
+def detalle_carta(request, pk):
+    carta = get_object_or_404(Carta.objects.select_related("expansion"), pk=pk, activo=True)
+    contexto = {"carta": carta, "estados": estados_con_stock(carta), "seccion_tienda": "cartas"}
+    return render(request, "tienda/detalle_carta.html", contexto)
+
+
+# --- Producto sellado ---
+
+
+def catalogo_sellado(request):
+    productos = productos_disponibles().select_related("categoria", "expansion")
+
+    busqueda = request.GET.get("q", "").strip()
+    if busqueda:
+        productos = productos.filter(nombre__icontains=busqueda)
+    for campo in ("categoria", "expansion"):
+        valor = request.GET.get(campo)
+        if valor:
+            productos = productos.filter(**{campo: valor})
+    productos = productos.order_by(*ORDEN_SELLADO.get(request.GET.get("orden"), ORDEN_SELLADO["nuevas"]))
+
+    contexto = {
+        "pagina": Paginator(productos, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "categorias": categorias_de_tienda().filter(activo=True),
+        "expansiones": Expansion.objects.all(),
+        "opciones_orden": OPCIONES_ORDEN,
+        "seccion_tienda": "sellado",
+    }
+    return render(request, "tienda/catalogo_sellado.html", contexto)
+
+
+def detalle_producto(request, pk):
+    # productos_de_tienda: los productos de inscripción a torneos no tienen ficha pública
+    producto = get_object_or_404(
+        productos_de_tienda().select_related("categoria", "expansion"), pk=pk, activo=True
+    )
+    return render(request, "tienda/detalle_producto.html", {"producto": producto, "seccion_tienda": "sellado"})
+
+
+# --- Carrito (requiere cuenta; se guarda en la base de datos) ---
+
+
+@login_required
+def ver_carrito(request):
+    return render(request, "tienda/carrito.html", carrito.resumen(request.user))
+
+
+def _agregar(request, item):
+    form = AgregarForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Indica una cantidad válida (entre 1 y 99).")
+        return
+    try:
+        carrito.agregar(request.user, item, form.cleaned_data["cantidad"])
+    except carrito.CarritoError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Agregado al carrito: {describir(item)}.")
+
+
+@login_required
+@require_POST
+def agregar_carta(request, pk):
+    stock_carta = get_object_or_404(carrito.cartas_vendibles(), pk=pk)
+    _agregar(request, stock_carta)
+    return redirect("tienda:detalle_carta", stock_carta.carta_id)
+
+
+@login_required
+@require_POST
+def agregar_producto(request, pk):
+    producto = get_object_or_404(carrito.productos_vendibles(), pk=pk)
+    _agregar(request, producto)
+    return redirect("tienda:detalle_producto", producto.pk)
+
+
+@login_required
+@require_POST
+def cambiar_cantidad(request, pk):
+    # Filtrado por dueño: cada cliente solo toca su propio carrito
+    linea = get_object_or_404(ItemCarrito, pk=pk, cliente=request.user)
+    form = CambiarCantidadForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Indica una cantidad válida (entre 0 y 99).")
+        return redirect("tienda:carrito")
+    try:
+        carrito.cambiar_cantidad(linea, form.cleaned_data["cantidad"])
+    except carrito.CarritoError as error:
+        messages.error(request, str(error))
+    return redirect("tienda:carrito")
+
+
+@login_required
+@require_POST
+def quitar_del_carrito(request, pk):
+    linea = get_object_or_404(ItemCarrito, pk=pk, cliente=request.user)
+    linea.delete()
+    return redirect("tienda:carrito")
+
+
+@login_required
+@require_POST
+def vaciar_carrito(request):
+    carrito.vaciar(request.user)
+    return redirect("tienda:carrito")
+
+
+# --- Pago con Webpay (T3) ---
+
+
+def _ir_a_webpay(request, venta, origen, url_volver):
+    """Crea la transacción y muestra el formulario que lleva al cliente a Webpay."""
+    url_retorno = request.build_absolute_uri(reverse("tienda:retorno_webpay"))
+    try:
+        url, token = webpay.iniciar_pago(venta, origen, url_retorno)
+    except webpay.WebpayError as error:
+        messages.error(request, str(error))
+        return redirect(url_volver)
+    return render(request, "tienda/ir_a_webpay.html", {"url": url, "token": token, "venta": venta})
+
+
+@login_required
+@require_POST
+def pagar(request):
+    webpay.anular_abandonados(request.user)
+    datos = carrito.resumen(request.user)
+    if not datos["lineas"]:
+        messages.error(request, "Tu carrito está vacío.")
+        return redirect("tienda:carrito")
+    if datos["falta_stock"]:
+        messages.error(request, "Ajusta las cantidades sin stock antes de pagar.")
+        return redirect("tienda:carrito")
+    try:
+        venta = crear_venta_pendiente(carrito.lineas_para_venta(request.user), request.user)
+    except StockInsuficiente as error:
+        messages.error(request, str(error))
+        return redirect("tienda:carrito")
+    return _ir_a_webpay(request, venta, PagoWebpay.Origen.CARRITO, reverse("tienda:carrito"))
+
+
+@login_required
+@require_POST
+def inscribirse_torneo(request, pk):
+    torneo = get_object_or_404(Torneo, pk=pk)
+    url_torneo = reverse("torneos:detalle_torneo", args=[torneo.pk])
+    webpay.anular_abandonados(request.user)
+    try:
+        inscripcion = inscribir_web(torneo, request.user)
+    except TorneoError as error:
+        messages.error(request, str(error))
+        return redirect(url_torneo)
+    return _ir_a_webpay(request, inscripcion.venta, PagoWebpay.Origen.INSCRIPCION, url_torneo)
+
+
+# Transbank devuelve al cliente con un formulario desde su propio sitio, que no trae nuestro token CSRF.
+# Es seguro porque el resultado no se toma de lo que llega aquí: se le pregunta a Transbank (commit).
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+def retorno_webpay(request):
+    datos = request.POST if request.method == "POST" else request.GET
+    token = datos.get("token_ws")
+    token_cancelado = datos.get("TBK_TOKEN")
+    orden_compra = datos.get("TBK_ORDEN_COMPRA")
+
+    if token and not token_cancelado:
+        pago = webpay.confirmar(token)
+    elif token_cancelado or orden_compra:
+        pago = webpay.anular(token=token_cancelado, orden_compra=orden_compra)
+    else:
+        pago = None
+    if pago is None:
+        raise Http404("Pago no encontrado.")
+    return redirect("tienda:resultado_pago", pago.pk)
+
+
+@login_required
+def resultado_pago(request, pk):
+    # Filtrado por dueño: cada cliente solo ve sus propios pagos
+    pago = get_object_or_404(PagoWebpay.objects.select_related("venta"), pk=pk, venta__cliente=request.user)
+    inscripcion = Inscripcion.objects.select_related("torneo").filter(venta=pago.venta).first()
+    return render(request, "tienda/resultado_pago.html", {"pago": pago, "venta": pago.venta, "inscripcion": inscripcion})

@@ -33,6 +33,7 @@
             <nav class="menu-cuenta" aria-label="Tu cuenta">
                 {% if user.is_authenticated %}
                     <span class="saludo">Hola, {{ user.username }}</span>
+                    <a class="enlace-pildora" href="{% url 'tienda:carrito' %}" {% if request.resolver_match.view_name == "tienda:carrito" %}aria-current="page"{% endif %}>Carrito{% if cantidad_carrito %} ({{ cantidad_carrito }}){% endif %}</a>
                     {% if user.es_cliente %}
                         <a class="enlace-pildora" href="{% url 'ventas:mis_compras' %}">Mis compras</a>
                     {% endif %}
@@ -55,7 +56,9 @@
             <div class="contenedor">
                 <a href="{% url 'inicio' %}" {% if pagina_actual == "inicio" %}aria-current="page"{% endif %}>Inicio</a>
                 <a href="{% url 'torneos:lista_torneos' %}" {% if app_actual == "torneos" %}aria-current="page"{% endif %}>Torneos</a>
-                {# Cuando existan tienda, compras y mazos van aquí: Cartas sueltas, Producto sellado, Vende tus cartas y Arma tu mazo #}
+                <a href="{% url 'tienda:catalogo_cartas' %}" {% if seccion_tienda == "cartas" %}aria-current="page"{% endif %}>Cartas sueltas</a>
+                <a href="{% url 'tienda:catalogo_sellado' %}" {% if seccion_tienda == "sellado" %}aria-current="page"{% endif %}>Producto sellado</a>
+                {# Cuando existan compras y mazos van aquí: Vende tus cartas y Arma tu mazo #}
             </div>
         </nav>
 

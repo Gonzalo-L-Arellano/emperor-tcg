@@ -367,7 +367,8 @@ td .boton {
 
 /* Separa un botón del enlace que lo acompaña (ej. "Guardar  Cancelar") */
 form > button + a,
-p > button + a {
+p > button + a,
+p > .boton + a {
     margin-left: 0.9rem;
 }
 
@@ -937,6 +938,11 @@ dd {
     box-shadow: 0 0 0 1px var(--neon), 0 0 30px var(--neon-brillo);
 }
 
+/* Fondo por defecto de la ficha; va antes de los colores para que estos lo reemplacen */
+.ficha-imagen {
+    background: linear-gradient(160deg, #3f1163 0%, #1c0933 55%, #0d0518 100%);
+}
+
 /* Fondo según el color de la carta cuando aún no tiene imagen */
 .color-azul { background: linear-gradient(160deg, #1e3f9a 0%, #121f52 55%, #080c20 100%); }
 .color-rojo { background: linear-gradient(160deg, #7a1430 0%, #3a0b22 55%, #14060e 100%); }
@@ -980,6 +986,101 @@ dd {
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
+}
+
+/* Producto sellado: imagen cuadrada en vez de proporción de carta */
+.tarjeta-producto .tarjeta-carta-imagen {
+    aspect-ratio: 1;
+}
+
+/* ---------- Ficha de carta o producto (tienda) ---------- */
+
+.ficha {
+    display: grid;
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    align-items: start;
+    gap: 2.5rem;
+}
+
+.ficha-imagen {
+    aspect-ratio: 63 / 88;
+    border-radius: var(--radio);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #e7c9f5;
+    box-shadow: 0 0 0 1px var(--neon), 0 0 34px var(--neon-brillo);
+}
+
+.ficha-imagen-producto {
+    aspect-ratio: 1;
+}
+
+.ficha-imagen img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.ficha-imagen svg {
+    width: 42%;
+}
+
+.ficha-datos h1 {
+    margin-top: 0.4rem;
+}
+
+.ficha-datos .precio-grande {
+    margin: 0 0 1rem;
+}
+
+/* ---------- Carrito (tienda) ---------- */
+
+.carrito-pie {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem;
+}
+
+.totales {
+    width: 100%;
+    max-width: 22rem;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--neon);
+    border-radius: var(--radio);
+    background: var(--panel);
+    box-shadow: 0 0 24px rgba(226, 75, 255, 0.2);
+}
+
+.totales p {
+    display: flex;
+    justify-content: space-between;
+    gap: 2rem;
+    margin: 0 0 0.5rem;
+}
+
+.totales .total {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.totales .dato {
+    display: block;
+    margin: 0.75rem 0 1rem;
+}
+
+.totales button {
+    width: 100%;
+}
+
+.aviso-stock {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--aviso);
 }
 
 /* ---------- Tarjeta de torneo ---------- */
@@ -1269,7 +1370,8 @@ a.resumen-tarjeta:hover {
 
     .grilla-torneos,
     .pie-columnas,
-    .pos {
+    .pos,
+    .ficha {
         grid-template-columns: minmax(0, 1fr);
     }
 }

@@ -1,0 +1,5 @@
+<select name="orden" aria-label="Ordenar">
+    {% for valor, nombre in opciones_orden %}
+        <option value="{{ valor }}" {% if request.GET.orden == valor %}selected{% endif %}>{{ nombre }}</option>
+    {% endfor %}
+</select>

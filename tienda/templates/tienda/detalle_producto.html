@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}{{ producto.nombre }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <p><a href="{% url 'tienda:catalogo_sellado' %}">« Producto sellado</a></p>
+
+    <div class="ficha">
+        <div class="ficha-imagen ficha-imagen-producto">
+            {% if producto.imagen %}
+                <img src="{{ producto.imagen.url }}" alt="{{ producto.nombre }}">
+            {% else %}
+                <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="18" y="12" width="64" height="76" rx="4"/><path d="M18 30h64M18 70h64"/></svg>
+            {% endif %}
+        </div>
+
+        <div class="ficha-datos">
+            <span class="antetitulo">{{ producto.categoria.nombre }}{% if producto.expansion %} · {{ producto.expansion }}{% endif %}</span>
+            <h1>{{ producto.nombre }}</h1>
+            <p class="precio-grande">{{ producto.precio|pesos }}</p>
+            {% if producto.stock > 0 %}
+                <p>{% if producto.stock <= producto.stock_critico %}<strong>¡Últimas unidades!</strong> {% endif %}{{ producto.stock }} disponible{{ producto.stock|pluralize }}.</p>
+                {% if user.is_authenticated %}
+                    <form method="post" action="{% url 'tienda:agregar_producto' producto.pk %}" class="en-linea">
+                        {% csrf_token %}
+                        <input type="number" name="cantidad" value="1" min="1" max="{{ producto.stock }}" class="cantidad" aria-label="Cantidad">
+                        <button type="submit">Agregar al carrito</button>
+                    </form>
+                {% else %}
+                    <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.path|urlencode }}">Inicia sesión para comprar</a></p>
+                {% endif %}
+            {% else %}
+                <p class="texto-vacio">Sin stock por ahora.</p>
+            {% endif %}
+            {% if producto.descripcion %}<p>{{ producto.descripcion|linebreaksbr }}</p>{% endif %}
+            <p class="dato">Precio con IVA incluido. Retiro en Av. Apoquindo 5681, Las Condes.</p>
+        </div>
+    </div>
+{% endblock %}

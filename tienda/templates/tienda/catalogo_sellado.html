@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block titulo %}Producto sellado · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Producto sellado</h1>
+    <p>Sobres, cajas y mazos de inicio. Precios con IVA incluido; retiro en Av. Apoquindo 5681, Las Condes.</p>
+
+    <form method="get" class="filtros">
+        <input type="search" name="q" value="{{ request.GET.q }}" placeholder="Nombre del producto" aria-label="Buscar producto">
+        <select name="categoria" aria-label="Categoría">
+            <option value="">Categoría</option>
+            {% for categoria in categorias %}
+                <option value="{{ categoria.pk }}" {% if request.GET.categoria == categoria.pk|stringformat:"s" %}selected{% endif %}>{{ categoria.nombre }}</option>
+            {% endfor %}
+        </select>
+        <select name="expansion" aria-label="Expansión">
+            <option value="">Expansión</option>
+            {% for expansion in expansiones %}
+                <option value="{{ expansion.pk }}" {% if request.GET.expansion == expansion.pk|stringformat:"s" %}selected{% endif %}>{{ expansion.codigo }}</option>
+            {% endfor %}
+        </select>
+        {% include "tienda/_orden.html" %}
+        <button type="submit">Filtrar</button>
+        <a href="{% url 'tienda:catalogo_sellado' %}">Limpiar</a>
+    </form>
+
+    <p class="dato">{{ pagina.paginator.count }} producto{{ pagina.paginator.count|pluralize }} disponible{{ pagina.paginator.count|pluralize }}</p>
+
+    {% if pagina %}
+        <div class="grilla-cartas">
+            {% for producto in pagina %}
+                {% include "tienda/_tarjeta_producto.html" %}
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="texto-vacio">No hay productos disponibles con esos filtros.</p>
+    {% endif %}
+
+    {% include "_paginacion.html" %}
+{% endblock %}

@@ -1,0 +1,15 @@
+{% load precios %}
+{# Tarjeta de producto sellado del catálogo #}
+<a class="tarjeta-carta tarjeta-producto" href="{% url 'tienda:detalle_producto' producto.pk %}">
+    <span class="tarjeta-carta-imagen">
+        {% if producto.imagen %}
+            <img src="{{ producto.imagen.url }}" alt="" loading="lazy">
+        {% else %}
+            <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="18" y="12" width="64" height="76" rx="4"/><path d="M18 30h64M18 70h64"/></svg>
+        {% endif %}
+        {% if producto.stock <= producto.stock_critico %}<span class="insignia">Últimas unidades</span>{% endif %}
+    </span>
+    <span class="tarjeta-carta-codigo">{{ producto.categoria.nombre }}{% if producto.expansion %} · {{ producto.expansion.codigo }}{% endif %}</span>
+    <span class="tarjeta-carta-nombre">{{ producto.nombre }}</span>
+    <span class="tarjeta-carta-precio">{{ producto.precio|pesos }}</span>
+</a>
