@@ -1,0 +1,15 @@
+{% load precios %}
+{# Tarjeta de carta del catálogo y del inicio. Necesita una carta de tienda.consultas.cartas_disponibles() #}
+<a class="tarjeta-carta" href="{% url 'tienda:detalle_carta' carta.pk %}">
+    <span class="tarjeta-carta-imagen{% if not carta.imagen %} color-{{ carta.color|lower }}{% endif %}">
+        {% if carta.imagen %}
+            <img src="{{ carta.imagen.url }}" alt="" loading="lazy">
+        {% else %}
+            <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M50 8 92 50 50 92 8 50Z"/><path d="M50 26 74 50 50 74 26 50Z"/><path d="M8 50h84M50 8v84"/></svg>
+        {% endif %}
+        {% if carta.stock_total == 1 %}<span class="insignia">Última unidad</span>{% endif %}
+    </span>
+    <span class="tarjeta-carta-codigo">{{ carta.codigo }}{% if carta.simbolo_variante %} {{ carta.simbolo_variante }}{% endif %} · {{ carta.rareza }}</span>
+    <span class="tarjeta-carta-nombre">{{ carta.nombre }}</span>
+    <span class="tarjeta-carta-precio">{% if carta.estados_disponibles > 1 %}<small>desde</small> {% endif %}{{ carta.precio_desde|pesos }}</span>
+</a>

@@ -45,18 +45,17 @@ class InicioTests(TestCase):
         self.assertTemplateUsed(respuesta, "inicio.html")
 
     def test_muestra_cartas_con_stock_y_precio_desde_el_mas_barato(self):
-        _, (nm, lp) = self.crear_carta("GD01-001", "Gundam", [("NM", 15000, 1), ("LP", 12000, 2)])
+        gundam, _ = self.crear_carta("GD01-001", "Gundam", [("NM", 15000, 1), ("LP", 12000, 2)])
         respuesta = self.client.get(reverse("inicio"))
         carta = respuesta.context["cartas"][0]
         self.assertEqual((carta.precio_desde, carta.stock_total, carta.estados_disponibles), (12000, 3, 2))
-        self.assertEqual(carta.stock_mas_barato, lp.pk)
-        self.assertContains(respuesta, reverse("inventario:precio_publico", args=[lp.pk]))
+        self.assertContains(respuesta, reverse("tienda:detalle_carta", args=[gundam.pk]))
         self.assertContains(respuesta, "$12.000")
 
     def test_estado_sin_stock_no_cuenta_para_el_precio(self):
-        _, (nm, lp) = self.crear_carta("GD01-001", "Gundam", [("NM", 15000, 1), ("LP", 12000, 0)])
+        self.crear_carta("GD01-001", "Gundam", [("NM", 15000, 1), ("LP", 12000, 0)])
         carta = self.client.get(reverse("inicio")).context["cartas"][0]
-        self.assertEqual((carta.precio_desde, carta.stock_mas_barato, carta.estados_disponibles), (15000, nm.pk, 1))
+        self.assertEqual((carta.precio_desde, carta.stock_total, carta.estados_disponibles), (15000, 1, 1))
 
     def test_oculta_cartas_sin_stock_o_inactivas(self):
         self.crear_carta("GD01-001", "Gundam", [("NM", 15000, 1)])

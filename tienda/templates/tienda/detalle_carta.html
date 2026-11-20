@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}{{ carta.nombre }} ({{ carta.codigo }}) · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <p><a href="{% url 'tienda:catalogo_cartas' %}">« Cartas sueltas</a></p>
+
+    <div class="ficha">
+        <div class="ficha-imagen{% if not carta.imagen %} color-{{ carta.color|lower }}{% endif %}">
+            {% if carta.imagen %}
+                <img src="{{ carta.imagen.url }}" alt="{{ carta.nombre }}">
+            {% else %}
+                <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M50 8 92 50 50 92 8 50Z"/><path d="M50 26 74 50 50 74 26 50Z"/><path d="M8 50h84M50 8v84"/></svg>
+            {% endif %}
+        </div>
+
+        <div class="ficha-datos">
+            <span class="antetitulo">{{ carta.codigo }}{% if carta.simbolo_variante %} {{ carta.simbolo_variante }}{% endif %} · {{ carta.expansion }}</span>
+            <h1>{{ carta.nombre }}</h1>
+            <dl>
+                <dt>Rareza</dt><dd>{{ carta.get_rareza_display }}</dd>
+                <dt>Tipo</dt><dd>{{ carta.get_tipo_display }}</dd>
+                {% if carta.color %}<dt>Color</dt><dd>{{ carta.get_color_display }}</dd>{% endif %}
+                {% if carta.variante != "NORMAL" %}<dt>Variante</dt><dd>{{ carta.get_variante_display }}</dd>{% endif %}
+            </dl>
+
+            <h2>Disponible en</h2>
+            {% if estados %}
+                <table>
+                    <thead><tr><th>Estado</th><th>Idioma</th><th>Precio</th><th>Disponibles</th></tr></thead>
+                    <tbody>
+                        {% for estado in estados %}
+                            <tr>
+                                <td>{{ estado.get_estado_display }}</td>
+                                <td>{{ estado.get_idioma_display }}</td>
+                                <td><strong class="precio">{{ estado.precio|pesos }}</strong></td>
+                                <td>{{ estado.stock }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <p class="dato">Precios con IVA incluido. Retiro en Av. Apoquindo 5681, Las Condes.</p>
+            {% else %}
+                <p class="texto-vacio">Sin stock por ahora. Pregunta en la tienda o síguenos en Instagram para saber cuándo llega.</p>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}
