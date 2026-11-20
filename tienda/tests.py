@@ -8,6 +8,11 @@ from cuentas.models import Usuario
 from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
 from inventario.stock import registrar_movimiento
 from torneos.servicios import crear_torneo
+from ventas.models import Venta
+from ventas.servicios import crear_venta
+
+from . import carrito
+from .models import ItemCarrito
 
 ENTRADA = MovimientoStock.Tipo.ENTRADA
 
@@ -116,3 +121,95 @@ class MenuTiendaTests(DatosCatalogo):
         respuesta = self.client.get(reverse("tienda:catalogo_sellado"))
         self.assertContains(respuesta, f'href="{reverse("tienda:catalogo_sellado")}" aria-current="page"')
         self.assertNotContains(respuesta, f'href="{reverse("tienda:catalogo_cartas")}" aria-current="page"')
+
+
+# --- T2: carrito ---
+
+
+class CarritoTests(DatosCatalogo):
+    def setUp(self):
+        super().setUp()
+        self.cliente = Usuario.objects.create_user("cliente1", password="clave-segura-123")
+        self.otro = Usuario.objects.create_user("cliente2", password="clave-segura-123")
+        self.gundam = self.crear_carta("GD01-001", "Gundam", [("NM", 15000, 2), ("LP", 12000, 1)])
+        self.nm = self.gundam.stocks.get(estado="NM")
+        self.sobre = self.crear_producto("Sobre GD01", 4990, 10)
+        self.client.force_login(self.cliente)
+
+    def agregar_carta(self, stock_carta, cantidad=1):
+        return self.client.post(reverse("tienda:agregar_carta", args=[stock_carta.pk]), {"cantidad": cantidad})
+
+    def test_agregar_suma_si_ya_estaba(self):
+        self.agregar_carta(self.nm)
+        self.agregar_carta(self.nm)
+        self.assertEqual(ItemCarrito.objects.get(cliente=self.cliente).cantidad, 2)
+
+    def test_no_se_agrega_mas_que_el_stock(self):
+        self.agregar_carta(self.nm, 2)
+        respuesta = self.agregar_carta(self.nm, 1)
+        self.assertEqual(ItemCarrito.objects.get(cliente=self.cliente).cantidad, 2)
+        mensajes = [str(m) for m in respuesta.wsgi_request._messages]
+        self.assertIn("Solo quedan 2 unidades", mensajes[-1])
+
+    def test_agregar_producto_y_resumen_con_iva(self):
+        self.client.post(reverse("tienda:agregar_producto", args=[self.sobre.pk]), {"cantidad": 2})
+        self.agregar_carta(self.nm)
+        datos = carrito.resumen(self.cliente)
+        self.assertEqual((datos["total"], datos["neto"], datos["iva"]), (24980, 20992, 3988))
+        self.assertEqual(carrito.lineas_para_venta(self.cliente), [(self.sobre, 2), (self.nm, 1)])
+
+    def test_cambiar_cantidad_y_cero_quita(self):
+        self.agregar_carta(self.nm)
+        linea = ItemCarrito.objects.get(cliente=self.cliente)
+        url = reverse("tienda:cambiar_cantidad", args=[linea.pk])
+        self.client.post(url, {"cantidad": 2})
+        linea.refresh_from_db()
+        self.assertEqual(linea.cantidad, 2)
+        self.client.post(url, {"cantidad": 5})  # más que el stock: no cambia
+        linea.refresh_from_db()
+        self.assertEqual(linea.cantidad, 2)
+        self.client.post(url, {"cantidad": 0})
+        self.assertFalse(ItemCarrito.objects.exists())
+
+    def test_cada_cliente_solo_toca_su_carrito(self):
+        ajena = carrito.agregar(self.otro, self.nm, 1)
+        for nombre in ("cambiar_cantidad", "quitar_del_carrito"):
+            respuesta = self.client.post(reverse(f"tienda:{nombre}", args=[ajena.pk]), {"cantidad": 0})
+            self.assertEqual(respuesta.status_code, 404)
+        self.client.post(reverse("tienda:vaciar_carrito"))
+        self.assertTrue(ItemCarrito.objects.filter(pk=ajena.pk).exists())
+
+    def test_no_se_agregan_cartas_inactivas_ni_inscripciones(self):
+        self.gundam.activo = False
+        self.gundam.save()
+        self.assertEqual(self.agregar_carta(self.nm).status_code, 404)
+        torneo = crear_torneo(
+            {"nombre": "Torneo semanal", "fecha_hora": timezone.now() + timedelta(days=3), "cupos": 8},
+            precio=5000, usuario=self.admin,
+        )
+        url = reverse("tienda:agregar_producto", args=[torneo.producto_inscripcion.pk])
+        self.assertEqual(self.client.post(url, {"cantidad": 1}).status_code, 404)
+
+    def test_avisa_si_el_stock_bajo_despues_de_agregar(self):
+        self.agregar_carta(self.nm, 2)
+        crear_venta([(self.nm, 1)], self.admin, canal=Venta.Canal.POS, medio_pago=Venta.MedioPago.EFECTIVO)
+        respuesta = self.client.get(reverse("tienda:carrito"))
+        self.assertTrue(respuesta.context["falta_stock"])
+        self.assertContains(respuesta, "Solo quedan 1")
+
+    def test_requiere_sesion_y_post(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("tienda:carrito")).status_code, 302)
+        self.assertEqual(self.agregar_carta(self.nm).status_code, 302)
+        self.assertFalse(ItemCarrito.objects.exists())
+        self.client.force_login(self.cliente)
+        self.assertEqual(self.client.get(reverse("tienda:vaciar_carrito")).status_code, 405)
+
+    def test_encabezado_muestra_unidades_y_ficha_pide_sesion_sin_cuenta(self):
+        self.agregar_carta(self.nm, 2)
+        ficha = reverse("tienda:detalle_carta", args=[self.gundam.pk])
+        self.assertContains(self.client.get(ficha), "Carrito (2)")
+        self.client.logout()
+        respuesta = self.client.get(ficha)
+        self.assertContains(respuesta, "Inicia sesión para comprar")
+        self.assertNotContains(respuesta, reverse("tienda:agregar_carta", args=[self.nm.pk]))

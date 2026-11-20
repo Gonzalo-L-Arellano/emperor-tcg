@@ -1034,6 +1034,54 @@ dd {
     margin: 0 0 1rem;
 }
 
+/* ---------- Carrito (tienda) ---------- */
+
+.carrito-pie {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem;
+}
+
+.totales {
+    width: 100%;
+    max-width: 22rem;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--neon);
+    border-radius: var(--radio);
+    background: var(--panel);
+    box-shadow: 0 0 24px rgba(226, 75, 255, 0.2);
+}
+
+.totales p {
+    display: flex;
+    justify-content: space-between;
+    gap: 2rem;
+    margin: 0 0 0.5rem;
+}
+
+.totales .total {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.totales .dato {
+    display: block;
+    margin: 0.75rem 0 1rem;
+}
+
+.totales button {
+    width: 100%;
+}
+
+.aviso-stock {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--aviso);
+}
+
 /* ---------- Tarjeta de torneo ---------- */
 
 .grilla-torneos {

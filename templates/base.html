@@ -33,6 +33,7 @@
             <nav class="menu-cuenta" aria-label="Tu cuenta">
                 {% if user.is_authenticated %}
                     <span class="saludo">Hola, {{ user.username }}</span>
+                    <a class="enlace-pildora" href="{% url 'tienda:carrito' %}" {% if request.resolver_match.view_name == "tienda:carrito" %}aria-current="page"{% endif %}>Carrito{% if cantidad_carrito %} ({{ cantidad_carrito }}){% endif %}</a>
                     {% if user.es_cliente %}
                         <a class="enlace-pildora" href="{% url 'ventas:mis_compras' %}">Mis compras</a>
                     {% endif %}

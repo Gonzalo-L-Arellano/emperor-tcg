@@ -28,7 +28,7 @@
             <h2>Disponible en</h2>
             {% if estados %}
                 <table>
-                    <thead><tr><th>Estado</th><th>Idioma</th><th>Precio</th><th>Disponibles</th></tr></thead>
+                    <thead><tr><th>Estado</th><th>Idioma</th><th>Precio</th><th>Disponibles</th>{% if user.is_authenticated %}<th>Comprar</th>{% endif %}</tr></thead>
                     <tbody>
                         {% for estado in estados %}
                             <tr>
@@ -36,10 +36,22 @@
                                 <td>{{ estado.get_idioma_display }}</td>
                                 <td><strong class="precio">{{ estado.precio|pesos }}</strong></td>
                                 <td>{{ estado.stock }}</td>
+                                {% if user.is_authenticated %}
+                                    <td>
+                                        <form method="post" action="{% url 'tienda:agregar_carta' estado.pk %}" class="en-linea">
+                                            {% csrf_token %}
+                                            <input type="number" name="cantidad" value="1" min="1" max="{{ estado.stock }}" class="cantidad" aria-label="Cantidad">
+                                            <button type="submit">Agregar</button>
+                                        </form>
+                                    </td>
+                                {% endif %}
                             </tr>
                         {% endfor %}
                     </tbody>
                 </table>
+                {% if not user.is_authenticated %}
+                    <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.path|urlencode }}">Inicia sesión para comprar</a></p>
+                {% endif %}
                 <p class="dato">Precios con IVA incluido. Retiro en Av. Apoquindo 5681, Las Condes.</p>
             {% else %}
                 <p class="texto-vacio">Sin stock por ahora. Pregunta en la tienda o síguenos en Instagram para saber cuándo llega.</p>
