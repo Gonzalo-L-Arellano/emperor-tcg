@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% load precios %}
+{% load precios static %}
 
+{% block head_extra %}{% if buscadas %}{% include "compras/_fuentes.html" %}{% endif %}{% endblock %}
 {% block clase_main %}{% endblock %}
 
 {% block contenido %}
@@ -70,6 +71,12 @@
         {% endif %}
     </section>
 
+    {% if buscadas %}
+        <div class="seccion">
+            {% include "compras/_se_busca.html" %}
+        </div>
+    {% endif %}
+
     <section id="torneos" class="contenedor seccion">
         <div class="seccion-cabeza">
             <h2>Próximos torneos</h2>
@@ -107,3 +114,5 @@
         {% endif %}
     </section>
 {% endblock %}
+
+{% block scripts %}{% if buscadas %}<script src="{% static 'js/cuenta_regresiva.js' %}" defer></script>{% endif %}{% endblock %}

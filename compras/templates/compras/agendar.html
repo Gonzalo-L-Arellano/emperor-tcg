@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Agendar visita · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Agendar visita</h1>
+    <p>Indica cuántas copias traes de cada carta buscada y elige un horario. En la tienda revisamos su estado y autenticidad; la oferta final depende de esa revisión y nunca supera el máximo publicado.</p>
+
+    {% if buscadas %}
+        <form method="post">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            <table>
+                <thead><tr><th>Carta</th><th>Estado mínimo</th><th>Pagamos hasta (c/u)</th><th>Buscamos</th><th>Cuántas traes</th></tr></thead>
+                <tbody>
+                    {% for buscada, campo in form.lineas %}
+                        <tr>
+                            <td>{{ buscada.carta }}</td>
+                            <td>{{ buscada.get_estado_minimo_display }}</td>
+                            <td>{{ buscada.monto_maximo|pesos }} ({{ buscada.porcentaje }}%)</td>
+                            <td>{{ buscada.cantidad_pendiente }}</td>
+                            <td>{{ campo.errors }}<input type="number" name="{{ campo.html_name }}" value="{{ campo.value|default:0 }}" min="0" max="{{ buscada.cantidad_pendiente }}" class="cantidad" aria-label="Cuántas traes de {{ buscada.carta }}"></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            {{ form.bloque.errors }}
+            <p>{{ form.bloque.label_tag }} {{ form.bloque }}</p>
+            <p>{{ form.comentario.label_tag }} {{ form.comentario }}</p>
+            <p class="dato">Atendemos de lunes a sábado, de 16:00 a 20:00. Cada visita dura 30 minutos y puedes tener una visita agendada a la vez.</p>
+            <button type="submit">Agendar visita</button>
+            <a href="{% url 'compras:se_busca' %}">Volver</a>
+        </form>
+    {% else %}
+        <p class="texto-vacio">Por ahora la tienda no está buscando cartas.</p>
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,201 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from cuentas.permisos import solo_administrador, solo_personal
+
+from . import horario
+from .forms import AgendarForm, CartaBuscadaForm, CierreCompraForm, LineasTasacionFormSet
+from .models import CartaBuscada, Cita, Compra
+from .servicios import CompraError, agendar_cita, cartas_buscadas_vigentes, cerrar_cita, registrar_compra
+
+POR_PAGINA = 30
+
+
+# --- Público: «Se busca» ---
+
+
+def se_busca(request):
+    return render(request, "compras/se_busca.html", {"buscadas": cartas_buscadas_vigentes(), "seccion_tienda": "se_busca"})
+
+
+# --- Administrador: publicar cartas buscadas ---
+
+
+@solo_administrador
+def lista_buscadas(request):
+    buscadas = CartaBuscada.objects.select_related("carta").order_by("-activa", "vigente_hasta")
+    return render(request, "compras/lista_buscadas.html", {"buscadas": buscadas, "ahora": timezone.now()})
+
+
+def _guardar_buscada(request, buscada, titulo):
+    form = CartaBuscadaForm(request.POST or None, instance=buscada)
+    if request.method == "POST" and form.is_valid():
+        buscada = form.save(commit=False)
+        if not buscada.pk:
+            buscada.creada_por = request.user
+        buscada.save()
+        messages.success(request, f"Publicada: {buscada.carta}, hasta ${buscada.monto_maximo} por unidad.")
+        return redirect("compras:lista_buscadas")
+    return render(request, "compras/buscada_form.html", {"form": form, "titulo": titulo})
+
+
+@solo_administrador
+def crear_buscada(request):
+    return _guardar_buscada(request, None, "Publicar carta buscada")
+
+
+@solo_administrador
+def editar_buscada(request, pk):
+    buscada = get_object_or_404(CartaBuscada.objects.select_related("carta"), pk=pk)
+    return _guardar_buscada(request, buscada, f"Editar {buscada.carta}")
+
+
+@solo_administrador
+@require_POST
+def cambiar_estado_buscada(request, pk):
+    """Retira (o vuelve a publicar) una carta buscada. Las visitas ya agendadas se mantienen."""
+    buscada = get_object_or_404(CartaBuscada, pk=pk)
+    buscada.activa = not buscada.activa
+    buscada.save(update_fields=["activa"])
+    messages.success(request, f"{buscada.carta} {'publicada' if buscada.activa else 'retirada'}.")
+    return redirect("compras:lista_buscadas")
+
+
+# --- Cliente: agendar visita ---
+
+
+@login_required
+def agendar(request):
+    buscadas = cartas_buscadas_vigentes()
+    ocupados = set(
+        Cita.objects.filter(estado=Cita.Estado.AGENDADA, fecha_hora__gte=timezone.now()).values_list(
+            "fecha_hora", flat=True
+        )
+    )
+    form = AgendarForm(request.POST or None, buscadas=buscadas, bloques=horario.bloques_disponibles(ocupados))
+    if request.method == "GET" and request.GET.get("carta"):
+        # Viene desde «Tengo esta carta»: se marca 1 unidad de esa carta
+        form.initial[f"cantidad_{request.GET['carta']}"] = 1
+
+    if request.method == "POST" and form.is_valid():
+        datos = form.cleaned_data
+        try:
+            cita = agendar_cita(request.user, datos["fecha_hora"], form.items, datos["comentario"])
+        except CompraError as error:
+            messages.error(request, str(error))
+        else:
+            hora = timezone.localtime(cita.fecha_hora)
+            messages.success(request, f"Visita agendada para el {hora:%d/%m} a las {hora:%H:%M}.")
+            return redirect("compras:mis_citas")
+
+    contexto = {"form": form, "buscadas": buscadas, "seccion_tienda": "se_busca"}
+    return render(request, "compras/agendar.html", contexto)
+
+
+@login_required
+def mis_citas(request):
+    citas = (
+        Cita.objects.filter(cliente=request.user)
+        .select_related("compra")
+        .prefetch_related("items__carta_buscada__carta")
+        .order_by("-fecha_hora")
+    )
+    pagina = Paginator(citas, POR_PAGINA).get_page(request.GET.get("pagina"))
+    return render(request, "compras/mis_citas.html", {"pagina": pagina, "ahora": timezone.now()})
+
+
+@login_required
+@require_POST
+def cancelar_mi_cita(request, pk):
+    # Filtrado por dueño: cada cliente solo cancela sus propias visitas
+    cita = get_object_or_404(Cita, pk=pk, cliente=request.user)
+    try:
+        cerrar_cita(cita, Cita.Estado.CANCELADA)
+    except CompraError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, "Visita cancelada.")
+    return redirect("compras:mis_citas")
+
+
+# --- Personal: agenda, tasación y registro de compras ---
+
+
+@solo_personal
+def agenda(request):
+    inicio_de_hoy = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    citas = Cita.objects.select_related("cliente").prefetch_related("items__carta_buscada__carta")
+    contexto = {
+        "proximas": citas.filter(estado=Cita.Estado.AGENDADA, fecha_hora__gte=inicio_de_hoy),
+        "atrasadas": citas.filter(estado=Cita.Estado.AGENDADA, fecha_hora__lt=inicio_de_hoy),
+        "recientes": citas.exclude(estado=Cita.Estado.AGENDADA).select_related("compra").order_by("-fecha_hora")[:20],
+    }
+    return render(request, "compras/agenda.html", contexto)
+
+
+@solo_personal
+def tasar(request, pk):
+    """Revisión de las cartas en la tienda: qué se compra, en qué estado y a qué precio."""
+    cita = get_object_or_404(Cita.objects.select_related("cliente"), pk=pk, estado=Cita.Estado.AGENDADA)
+    items = list(cita.items.select_related("carta_buscada__carta"))
+    iniciales = [
+        {"cantidad": item.cantidad, "estado": item.carta_buscada.estado_minimo, "precio_unitario": item.carta_buscada.monto_maximo}
+        for item in items
+    ]
+    formset = LineasTasacionFormSet(request.POST or None, initial=iniciales)
+    cierre = CierreCompraForm(request.POST or None)
+
+    if request.method == "POST" and formset.is_valid() and cierre.is_valid():
+        if len(formset.forms) != len(items):
+            messages.error(request, "El formulario no corresponde a esta visita. Vuelve a cargar la página.")
+            return redirect("compras:tasar", cita.pk)
+        lineas = [
+            (item, f.cleaned_data["cantidad"], f.cleaned_data["estado"], f.cleaned_data["precio_unitario"] or 0,
+             f.cleaned_data["precio_venta"])
+            for item, f in zip(items, formset.forms)
+        ]
+        try:
+            compra = registrar_compra(
+                cita, lineas, cierre.cleaned_data["medio_pago"], request.user, cierre.cleaned_data["observacion"]
+            )
+        except CompraError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, f"Compra {compra.folio} registrada. Las cartas ya están en el inventario.")
+            return redirect("compras:detalle_compra", compra.pk)
+
+    contexto = {"cita": cita, "filas": list(zip(items, formset.forms)), "formset": formset, "cierre": cierre}
+    return render(request, "compras/tasar.html", contexto)
+
+
+@solo_personal
+@require_POST
+def cerrar_cita_personal(request, pk):
+    """El cliente no vino, la visita se cancela o se atendió sin comprar nada."""
+    cita = get_object_or_404(Cita, pk=pk)
+    estado = request.POST.get("estado")
+    try:
+        cerrar_cita(cita, estado)
+    except CompraError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Visita marcada como «{Cita.Estado(estado).label}».")
+    return redirect("compras:agenda")
+
+
+@solo_personal
+def lista_compras(request):
+    compras = Compra.objects.select_related("cliente", "registrada_por")
+    pagina = Paginator(compras, POR_PAGINA).get_page(request.GET.get("pagina"))
+    return render(request, "compras/lista_compras.html", {"pagina": pagina})
+
+
+@solo_personal
+def detalle_compra(request, pk):
+    compra = get_object_or_404(Compra.objects.select_related("cliente", "registrada_por", "cita"), pk=pk)
+    detalles = compra.detalles.select_related("stock_carta__carta")
+    return render(request, "compras/detalle_compra.html", {"compra": compra, "detalles": detalles})

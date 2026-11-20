@@ -3,11 +3,13 @@
 from django.shortcuts import render
 from django.utils import timezone
 
+from compras.servicios import cartas_buscadas_vigentes
 from tienda.consultas import cartas_disponibles
 from torneos.models import Torneo
 
 CARTAS_EN_INICIO = 8
 TORNEOS_EN_INICIO = 3
+BUSCADAS_EN_INICIO = 3
 
 
 def inicio(request):
@@ -21,4 +23,12 @@ def inicio(request):
         .select_related("producto_inscripcion", "premio_producto")
         .order_by("fecha_hora")[:TORNEOS_EN_INICIO]
     )
-    return render(request, "inicio.html", {"cartas": cartas, "torneos": torneos})
+    # «Se busca»: las destacadas primero (ya vienen ordenadas), máximo 3
+    buscadas = cartas_buscadas_vigentes()
+    contexto = {
+        "cartas": cartas,
+        "torneos": torneos,
+        "buscadas": buscadas[:BUSCADAS_EN_INICIO],
+        "total_buscadas": len(buscadas),
+    }
+    return render(request, "inicio.html", contexto)
