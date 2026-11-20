@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Cartas buscadas · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Cartas buscadas</h1>
+    <p>
+        <a href="{% url 'compras:crear_buscada' %}">+ Publicar carta buscada</a> ·
+        <a href="{% url 'compras:se_busca' %}">Ver página pública</a> ·
+        <a href="{% url 'compras:lista_compras' %}">Compras registradas</a>
+    </p>
+    <p>La oferta se calcula con el precio de venta NM en inglés de cada carta: si cambia ese precio, cambia la oferta.</p>
+
+    <table>
+        <thead><tr><th>Carta</th><th>Mínimo</th><th>%</th><th>Hasta (c/u)</th><th>Compradas</th><th>Vence</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>
+            {% for buscada in buscadas %}
+                <tr>
+                    <td>{{ buscada.carta }}{% if buscada.destacada %}<br><small>Destacada en el inicio</small>{% endif %}</td>
+                    <td>{{ buscada.estado_minimo }}</td>
+                    <td>{{ buscada.porcentaje }}%</td>
+                    <td>{{ buscada.monto_maximo|pesos }}</td>
+                    <td>{{ buscada.cantidad_comprada }} de {{ buscada.cantidad }}</td>
+                    <td>{{ buscada.vigente_hasta|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        {% if not buscada.activa %}Retirada{% elif buscada.vigente_hasta <= ahora %}Vencida{% elif not buscada.cantidad_pendiente %}Completa{% else %}Publicada{% endif %}
+                    </td>
+                    <td>
+                        <a href="{% url 'compras:editar_buscada' buscada.pk %}">Editar</a>
+                        <form method="post" action="{% url 'compras:cambiar_estado_buscada' buscada.pk %}" class="en-linea">
+                            {% csrf_token %}
+                            <button type="submit"{% if buscada.activa %} class="boton-peligro"{% endif %}>{% if buscada.activa %}Retirar{% else %}Publicar{% endif %}</button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8">Aún no hay cartas buscadas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

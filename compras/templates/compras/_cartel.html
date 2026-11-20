@@ -1,0 +1,56 @@
+{% load precios %}
+{# Ventana tipo terminal de una carta buscada. Necesita: buscada, numero #}
+{% with carta=buscada.carta %}
+<article class="sb-ventana sb-mono">
+    <div class="sb-ventana-cabeza">
+        <span>&gt;&gt; OBJETIVO_{{ numero|stringformat:"02d" }}.exe</span>
+        <span class="sb-iconos" aria-hidden="true">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12h12"/></svg>
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1.5" y="1.5" width="11" height="11"/></svg>
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2"><path d="m2 2 10 10M12 2 2 12"/></svg>
+        </span>
+    </div>
+    <div class="sb-ruido" aria-hidden="true"></div>
+
+    <div class="sb-objetivo">
+        <div class="sb-carta{% if not carta.imagen %} color-{{ carta.color|lower }}{% endif %}">
+            {% if carta.imagen %}<img src="{{ carta.imagen.url }}" alt="" loading="lazy">{% endif %}
+        </div>
+        {# Esquinas y mira sobre la carta #}
+        <svg class="sb-esquinas" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 18V2h16M82 2h16v16M98 122v16H82M18 138H2v-16" vector-effect="non-scaling-stroke"/></svg>
+        <svg class="sb-mira" viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke="currentColor">
+            <g class="sb-anillo"><circle cx="60" cy="60" r="54" stroke-width="1.2" stroke-dasharray="10 7"/></g>
+            <circle cx="60" cy="60" r="34" stroke-width="1.2"/>
+            <path d="M60 2v22M60 96v22M2 60h22M96 60h22" stroke-width="1.6"/>
+            <circle cx="60" cy="60" r="2.5" fill="currentColor" stroke="none"/>
+        </svg>
+    </div>
+
+    <div class="sb-nombre">
+        <strong class="sb-tek">{{ carta.nombre }}</strong>
+        <span>{{ carta.codigo }}{% if carta.simbolo_variante %} {{ carta.simbolo_variante }}{% endif %} · MÍN. {{ buscada.estado_minimo }}</span>
+    </div>
+
+    <div class="sb-recuadro sb-recompensa">
+        <div>
+            <span class="sb-etiqueta">&gt; RECOMPENSA HASTA</span>
+            <span class="sb-tek sb-monto">{{ buscada.monto_maximo|pesos }}</span>
+        </div>
+        <span class="sb-porcentaje" title="Porcentaje de su valor">{{ buscada.porcentaje }}%</span>
+    </div>
+
+    <div class="sb-recuadro sb-tiempo">
+        <span class="sb-etiqueta">TIEMPO RESTANTE</span>
+        <span class="sb-reloj" aria-hidden="true" data-hasta="{{ buscada.vigente_hasta|date:'c' }}" data-desde="{{ buscada.fecha_creacion|date:'c' }}" data-barra="barra-{{ buscada.pk }}">{{ buscada.vigente_hasta|date:"d/m H:i" }}</span>
+        <span class="sr-only">Vence el {{ buscada.vigente_hasta|date:"d/m/Y" }} a las {{ buscada.vigente_hasta|date:"H:i" }}.</span>
+        <div class="sb-barra" aria-hidden="true"><div id="barra-{{ buscada.pk }}"></div></div>
+    </div>
+
+    <p class="sb-letra-chica">Pagamos hasta el {{ buscada.porcentaje }}% de su valor (hasta {{ buscada.monto_maximo|pesos }} c/u), sujeto a tasación. Buscamos {{ buscada.cantidad_pendiente }}.</p>
+
+    <a class="sb-recuadro sb-cta" href="{% url 'compras:agendar' %}?carta={{ buscada.pk }}">
+        <span>&gt; TENGO ESTA CARTA</span>
+        <svg viewBox="0 0 48 30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 15S11 3 24 3s22 12 22 12-9 12-22 12S2 15 2 15z"/><circle cx="24" cy="15" r="6"/><circle cx="24" cy="15" r="1.5" fill="currentColor"/></svg>
+    </a>
+</article>
+{% endwith %}

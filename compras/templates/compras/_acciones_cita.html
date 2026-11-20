@@ -1,0 +1,7 @@
+{# Botones para cerrar una visita sin compra. Necesita: cita #}
+<form method="post" action="{% url 'compras:cerrar_cita' cita.pk %}" class="en-linea">
+    {% csrf_token %}
+    <button type="submit" name="estado" value="ATENDIDA" class="boton-secundario">Sin compra</button>
+    <button type="submit" name="estado" value="NO_ASISTIO" class="boton-secundario">No asistió</button>
+    <button type="submit" name="estado" value="CANCELADA" class="boton-peligro">Cancelar</button>
+</form>

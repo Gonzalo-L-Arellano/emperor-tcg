@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Atender visita · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Atender visita</h1>
+    <p>
+        {{ cita.cliente.get_full_name|default:cita.cliente.username }} · {{ cita.fecha_hora|date:"l d/m/Y H:i"|capfirst }}
+        {% if cita.comentario %}<br>Comentario: {{ cita.comentario }}{% endif %}
+    </p>
+    <p>Revisa autenticidad y estado de cada carta. Indica cuántas compras, el estado real y cuánto pagas por unidad (nunca más que el máximo publicado). Lo que pagas queda como costo de compra. Si no compras una carta, deja la cantidad en 0.</p>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ formset.management_form }}
+        {{ formset.non_form_errors }}
+        <table>
+            <thead><tr><th>Carta</th><th>Trae</th><th>Mínimo</th><th>Máximo c/u</th><th>Compra</th><th>Estado real</th><th>Pago c/u</th><th>Precio de venta si el estado es nuevo</th></tr></thead>
+            <tbody>
+                {% for item, linea in filas %}
+                    <tr>
+                        <td>{{ item.carta_buscada.carta }}</td>
+                        <td>{{ item.cantidad }}</td>
+                        <td>{{ item.carta_buscada.estado_minimo }}</td>
+                        <td>{{ item.carta_buscada.monto_maximo|pesos }}</td>
+                        <td>{{ linea.cantidad.errors }}<input type="number" name="{{ linea.cantidad.html_name }}" value="{{ linea.cantidad.value|default:0 }}" min="0" max="{{ item.carta_buscada.cantidad_pendiente }}" class="cantidad" aria-label="Cantidad que se compra"></td>
+                        <td>{{ linea.estado.errors }}{{ linea.estado }}</td>
+                        <td>{{ linea.precio_unitario.errors }}<input type="number" name="{{ linea.precio_unitario.html_name }}" value="{{ linea.precio_unitario.value|default:'' }}" min="0" max="{{ item.carta_buscada.monto_maximo }}" aria-label="Pago por unidad"></td>
+                        <td>{{ linea.precio_venta.errors }}<input type="number" name="{{ linea.precio_venta.html_name }}" value="{{ linea.precio_venta.value|default:'' }}" min="1" aria-label="Precio de venta del estado nuevo"></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        {{ cierre.as_p }}
+        <button type="submit">Registrar compra</button>
+        <a href="{% url 'compras:agenda' %}">Volver a la agenda</a>
+    </form>
+
+    <h2>¿No se compró nada?</h2>
+    {% include "compras/_acciones_cita.html" %}
+{% endblock %}

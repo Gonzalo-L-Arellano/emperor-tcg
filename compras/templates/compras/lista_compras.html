@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Compras a clientes · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Compras a clientes</h1>
+    <p>
+        <a href="{% url 'compras:agenda' %}">Agenda</a>
+        {% if user.es_administrador %}· <a href="{% url 'compras:lista_buscadas' %}">Cartas buscadas</a>{% endif %}
+    </p>
+
+    <table>
+        <thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Pago</th><th>Total pagado</th><th>Registró</th></tr></thead>
+        <tbody>
+            {% for compra in pagina %}
+                <tr>
+                    <td><a href="{% url 'compras:detalle_compra' compra.pk %}">{{ compra.folio }}</a></td>
+                    <td>{{ compra.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ compra.cliente.get_full_name|default:compra.cliente.username }}</td>
+                    <td>{{ compra.get_medio_pago_display }}</td>
+                    <td>{{ compra.total|pesos }}</td>
+                    <td>{{ compra.registrada_por.username }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">Aún no hay compras registradas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% include "_paginacion.html" %}
+{% endblock %}

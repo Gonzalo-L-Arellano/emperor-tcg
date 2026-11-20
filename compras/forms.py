@@ -1,0 +1,100 @@
+from datetime import datetime
+
+from django import forms
+from django.forms import formset_factory
+from django.utils import timezone
+
+from inventario.models import Carta, StockCarta
+
+from . import horario
+from .models import CartaBuscada, Compra
+
+
+class CartaBuscadaForm(forms.ModelForm):
+    class Meta:
+        model = CartaBuscada
+        fields = ("carta", "estado_minimo", "cantidad", "porcentaje", "vigente_hasta", "destacada")
+        widgets = {
+            "vigente_hasta": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Solo cartas con precio NM en inglés: es la base de la oferta
+        self.fields["carta"].queryset = (
+            Carta.objects.filter(
+                activo=True, stocks__estado=StockCarta.Estado.NM, stocks__idioma=StockCarta.Idioma.INGLES
+            )
+            .distinct()
+            .order_by("codigo", "variante")
+        )
+        self.fields["carta"].help_text = "Solo aparecen cartas que tienen precio NM en inglés."
+        self.fields["vigente_hasta"].input_formats = ["%Y-%m-%dT%H:%M"]
+        if self.instance.pk:
+            # Con compras hechas no se cambia la carta (se perdería el historial)
+            self.fields["carta"].disabled = True
+
+    def clean_vigente_hasta(self):
+        vigente_hasta = self.cleaned_data["vigente_hasta"]
+        if vigente_hasta <= timezone.now():
+            raise forms.ValidationError("La fecha de término debe ser futura.")
+        return vigente_hasta
+
+    def clean_cantidad(self):
+        cantidad = self.cleaned_data["cantidad"]
+        if self.instance.pk and cantidad < self.instance.cantidad_comprada:
+            raise forms.ValidationError(f"Ya se compraron {self.instance.cantidad_comprada} unidades.")
+        return cantidad
+
+
+class AgendarForm(forms.Form):
+    """Qué cartas buscadas trae el cliente (y cuántas) y en qué bloque viene."""
+
+    def __init__(self, *args, buscadas, bloques, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.buscadas = buscadas
+        self.lineas = []  # (carta buscada, campo de cantidad) para la plantilla
+        for buscada in buscadas:
+            nombre = f"cantidad_{buscada.pk}"
+            self.fields[nombre] = forms.IntegerField(
+                min_value=0, max_value=buscada.cantidad_pendiente, initial=0, required=False, label=str(buscada.carta)
+            )
+            self.lineas.append((buscada, self[nombre]))
+        self.fields["bloque"] = forms.ChoiceField(
+            label="Día y hora", choices=[("", "Elige un horario")] + horario.bloques_agrupados_por_dia(bloques)
+        )
+        self.fields["comentario"] = forms.CharField(
+            label="Comentario (opcional)", required=False, max_length=300, widget=forms.Textarea(attrs={"rows": 2})
+        )
+
+    def clean(self):
+        datos = super().clean()
+        self.items = []
+        for buscada in self.buscadas:
+            cantidad = datos.get(f"cantidad_{buscada.pk}") or 0
+            if cantidad > 0:
+                self.items.append((buscada, cantidad))
+        if not self.items:
+            raise forms.ValidationError("Indica al menos una carta y cuántas traes.")
+        if datos.get("bloque"):
+            datos["fecha_hora"] = datetime.fromisoformat(datos["bloque"])
+        return datos
+
+
+class LineaTasacionForm(forms.Form):
+    """Una carta de la visita, revisada en la tienda."""
+
+    cantidad = forms.IntegerField(min_value=0, max_value=99, label="Compra")
+    estado = forms.ChoiceField(choices=StockCarta.Estado.choices, label="Estado real")
+    precio_unitario = forms.IntegerField(min_value=0, required=False, label="Pago por unidad")
+    precio_venta = forms.IntegerField(min_value=1, required=False, label="Precio de venta (solo si el estado es nuevo)")
+
+
+LineasTasacionFormSet = formset_factory(LineaTasacionForm, extra=0)
+
+
+class CierreCompraForm(forms.Form):
+    medio_pago = forms.ChoiceField(choices=Compra.MedioPago.choices, label="Se le paga con")
+    observacion = forms.CharField(
+        label="Observación (opcional)", required=False, max_length=500, widget=forms.Textarea(attrs={"rows": 2})
+    )

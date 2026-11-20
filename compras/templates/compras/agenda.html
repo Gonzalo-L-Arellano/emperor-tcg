@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Agenda de compras · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Agenda de compras</h1>
+    <p>
+        Visitas de clientes que traen cartas buscadas. Lunes a sábado, de 16:00 a 20:00.
+        <a href="{% url 'compras:lista_compras' %}">Compras registradas</a>
+        {% if user.es_administrador %}· <a href="{% url 'compras:lista_buscadas' %}">Cartas buscadas</a>{% endif %}
+    </p>
+
+    {% if atrasadas %}
+        <h2>Pendientes de días anteriores</h2>
+        <p class="mensaje warning">Estas visitas quedaron sin cerrar. Indica qué pasó con cada una.</p>
+        <table>
+            <thead><tr><th>Fecha</th><th>Cliente</th><th>Cartas</th><th>Acciones</th></tr></thead>
+            <tbody>
+                {% for cita in atrasadas %}
+                    <tr>
+                        <td>{{ cita.fecha_hora|date:"d/m H:i" }}</td>
+                        <td>{{ cita.cliente.get_full_name|default:cita.cliente.username }}</td>
+                        <td>{% for item in cita.items.all %}{{ item.cantidad }} × {{ item.carta_buscada.carta }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+                        <td><a class="boton boton-chico" href="{% url 'compras:tasar' cita.pk %}">Atender</a> {% include "compras/_acciones_cita.html" %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    <h2>Próximas visitas</h2>
+    <table>
+        <thead><tr><th>Fecha</th><th>Cliente</th><th>Cartas que trae</th><th>Comentario</th><th>Acciones</th></tr></thead>
+        <tbody>
+            {% for cita in proximas %}
+                <tr>
+                    <td>{{ cita.fecha_hora|date:"l d/m H:i"|capfirst }}</td>
+                    <td>{{ cita.cliente.get_full_name|default:cita.cliente.username }}{% if cita.cliente.telefono %}<br><small>{{ cita.cliente.telefono }}</small>{% endif %}</td>
+                    <td>{% for item in cita.items.all %}{{ item.cantidad }} × {{ item.carta_buscada.carta }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+                    <td>{{ cita.comentario|default:"—" }}</td>
+                    <td><a class="boton boton-chico" href="{% url 'compras:tasar' cita.pk %}">Atender</a> {% include "compras/_acciones_cita.html" %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">No hay visitas agendadas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Cerradas recientemente</h2>
+    <table>
+        <thead><tr><th>Fecha</th><th>Cliente</th><th>Resultado</th></tr></thead>
+        <tbody>
+            {% for cita in recientes %}
+                <tr>
+                    <td>{{ cita.fecha_hora|date:"d/m/Y H:i" }}</td>
+                    <td>{{ cita.cliente.get_full_name|default:cita.cliente.username }}</td>
+                    <td>
+                        {{ cita.get_estado_display }}
+                        {% if cita.compra %}· <a href="{% url 'compras:detalle_compra' cita.compra.pk %}">{{ cita.compra.folio }}</a> ({{ cita.compra.total|pesos }}){% endif %}
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="3">Aún no hay visitas cerradas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

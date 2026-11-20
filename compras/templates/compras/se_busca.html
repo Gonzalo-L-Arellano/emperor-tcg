@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block titulo %}Vende tus cartas · Emperor TCG{% endblock %}
+{% block head_extra %}{% include "compras/_fuentes.html" %}{% endblock %}
+{% block clase_main %}{% endblock %}
+
+{% block contenido %}
+    {% if buscadas %}
+        {% include "compras/_se_busca.html" with total_buscadas=buscadas|length %}
+    {% else %}
+        <section class="contenedor seccion">
+            <h1 class="titulo-neon">Vende tus cartas</h1>
+            <p class="texto-vacio">Por ahora la tienda no está buscando cartas. Síguenos en Instagram para enterarte de las próximas.</p>
+        </section>
+    {% endif %}
+
+    <section class="contenedor seccion">
+        <div class="seccion-cabeza"><h2>Cómo funciona</h2></div>
+        <ol class="pasos">
+            <li><strong>Elige</strong> las cartas buscadas que tienes y agenda una visita (lunes a sábado, de 16:00 a 20:00).</li>
+            <li><strong>Tráelas</strong> a Av. Apoquindo 5681, Las Condes. Revisamos autenticidad y estado frente a ti.</li>
+            <li><strong>Cobra</strong> en efectivo o transferencia si aceptas la oferta. Nunca pagamos más que el máximo publicado.</li>
+        </ol>
+        <p>
+            {% if user.is_authenticated %}<a href="{% url 'compras:mis_citas' %}">Mis visitas</a>{% endif %}
+            {% if user.es_administrador %} · <a href="{% url 'compras:lista_buscadas' %}">Gestionar cartas buscadas</a>{% endif %}
+        </p>
+    </section>
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'js/cuenta_regresiva.js' %}" defer></script>{% endblock %}

@@ -12,6 +12,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&family=Tektur:wght@500;700&display=swap">
     <link rel="stylesheet" href="{% static 'css/estilos.css' %}">
+    {% block head_extra %}{% endblock %}
 </head>
 <body>
     <a class="saltar" href="#contenido">Ir al contenido</a>
@@ -36,6 +37,7 @@
                     <a class="enlace-pildora" href="{% url 'tienda:carrito' %}" {% if request.resolver_match.view_name == "tienda:carrito" %}aria-current="page"{% endif %}>Carrito{% if cantidad_carrito %} ({{ cantidad_carrito }}){% endif %}</a>
                     {% if user.es_cliente %}
                         <a class="enlace-pildora" href="{% url 'ventas:mis_compras' %}">Mis compras</a>
+                        <a class="enlace-pildora" href="{% url 'compras:mis_citas' %}">Mis visitas</a>
                     {% endif %}
                     <a class="enlace-pildora" href="{% url 'cuentas:perfil' %}">Mi perfil</a>
                     {# Cerrar sesión es por POST (Django 5 no acepta GET) #}
@@ -58,7 +60,8 @@
                 <a href="{% url 'torneos:lista_torneos' %}" {% if app_actual == "torneos" %}aria-current="page"{% endif %}>Torneos</a>
                 <a href="{% url 'tienda:catalogo_cartas' %}" {% if seccion_tienda == "cartas" %}aria-current="page"{% endif %}>Cartas sueltas</a>
                 <a href="{% url 'tienda:catalogo_sellado' %}" {% if seccion_tienda == "sellado" %}aria-current="page"{% endif %}>Producto sellado</a>
-                {# Cuando existan compras y mazos van aquí: Vende tus cartas y Arma tu mazo #}
+                <a href="{% url 'compras:se_busca' %}" {% if seccion_tienda == "se_busca" %}aria-current="page"{% endif %}>Vende tus cartas</a>
+                {# Cuando exista mazos va aquí: Arma tu mazo #}
             </div>
         </nav>
 
@@ -69,6 +72,8 @@
                     <a href="{% url 'ventas:pos' %}" {% if pagina_actual == "pos" %}aria-current="page"{% endif %}>POS</a>
                     <a href="{% url 'ventas:lista_ventas' %}" {% if pagina_actual == "lista_ventas" %}aria-current="page"{% endif %}>Ventas</a>
                     <a href="{% url 'ventas:retiros' %}" {% if pagina_actual == "retiros" %}aria-current="page"{% endif %}>Retiros</a>
+                    <a href="{% url 'compras:agenda' %}" {% if pagina_actual == "agenda" %}aria-current="page"{% endif %}>Agenda</a>
+                    <a href="{% url 'compras:lista_compras' %}" {% if pagina_actual == "lista_compras" %}aria-current="page"{% endif %}>Compras</a>
                     <a href="{% url 'inventario:lista_cartas' %}" {% if pagina_actual == "lista_cartas" %}aria-current="page"{% endif %}>Cartas</a>
                     <a href="{% url 'inventario:lista_productos' %}" {% if pagina_actual == "lista_productos" %}aria-current="page"{% endif %}>Productos</a>
                     {% if user.es_administrador %}
@@ -127,5 +132,6 @@
             <span>Tienda especializada en Gundam Card Game</span>
         </div>
     </footer>
+    {% block scripts %}{% endblock %}
 </body>
 </html>

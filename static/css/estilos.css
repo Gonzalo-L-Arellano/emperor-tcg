@@ -1187,6 +1187,408 @@ dd {
     color: var(--neon-suave);
 }
 
+/* ---------- «Se busca» (compras): carteles tipo terminal con mira y cuenta regresiva ---------- */
+
+.sb-fondo {
+    padding: 4.5rem 0 5rem;
+    background-color: var(--fondo-oscuro);
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 22px 22px;
+}
+
+.sb-contenido {
+    display: flex;
+    flex-direction: column;
+    gap: 2.75rem;
+}
+
+.sb-mono {
+    font-family: var(--fuente-mono);
+}
+
+.sb-tek {
+    font-family: var(--fuente-titulo);
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.sb-cabeza {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.25rem 2.5rem;
+}
+
+.sb-titulos {
+    display: flex;
+    flex-direction: column;
+}
+
+.sb-terminal {
+    margin-bottom: 0.4rem;
+    font-size: 0.875rem;
+    color: var(--neon);
+}
+
+/* Título doble: contorno detrás y relleno con brillo encima, desplazado */
+.sb-titulo {
+    margin: 0;
+    font-family: "Archivo", var(--fuente-titulo);
+    font-stretch: 125%;
+    font-weight: 900;
+    font-size: clamp(3rem, 6.5vw, 4.6rem);
+    line-height: 0.9;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+}
+
+.sb-contorno {
+    color: transparent;
+    -webkit-text-stroke: 1.5px var(--neon);
+}
+
+.sb-relleno {
+    margin-top: -0.52em;
+    color: var(--neon);
+    text-shadow: 0 0 10px var(--neon), 0 0 34px var(--neon);
+}
+
+.sb-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: 30rem;
+}
+
+.sb-intro p {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    text-transform: uppercase;
+    color: var(--tinta-suave);
+}
+
+/* Botón con esquinas cortadas */
+.sb-boton {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 50px;
+    padding: 0 1.5rem;
+    background: var(--neon);
+    color: #0a0410;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-decoration: none;
+    clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+    transition: filter 0.15s, box-shadow 0.15s;
+}
+
+.sb-boton:hover {
+    color: #0a0410;
+    filter: brightness(1.15);
+    box-shadow: 0 0 24px var(--neon-brillo);
+}
+
+.sb-boton svg {
+    width: 30px;
+    height: 14px;
+}
+
+.sb-grilla {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.75rem;
+}
+
+/* Ventana de terminal (esquinas gruesas con ::before y ::after) */
+.sb-ventana {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+    padding: 1rem 1.125rem 1.125rem;
+    border: 1.5px solid var(--neon);
+    border-radius: 6px;
+    background: #050207;
+    box-shadow: 0 0 18px rgba(226, 75, 255, 0.45), inset 0 0 30px rgba(226, 75, 255, 0.1);
+    transition: transform 0.2s;
+}
+
+.sb-ventana::before,
+.sb-ventana::after {
+    content: "";
+    position: absolute;
+    height: 10px;
+    pointer-events: none;
+}
+
+.sb-ventana::before {
+    right: -1.5px;
+    top: -1.5px;
+    width: 38%;
+    border-top: 4px solid var(--neon);
+    border-right: 4px solid var(--neon);
+    border-top-right-radius: 6px;
+}
+
+.sb-ventana::after {
+    left: -1.5px;
+    bottom: -1.5px;
+    width: 22%;
+    border-bottom: 4px solid var(--neon);
+    border-left: 4px solid var(--neon);
+    border-bottom-left-radius: 6px;
+}
+
+.sb-ventana:hover {
+    transform: translateY(-6px);
+}
+
+.sb-ventana-cabeza {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--neon);
+}
+
+.sb-iconos {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.sb-iconos svg {
+    width: 14px;
+    height: 14px;
+}
+
+.sb-ruido {
+    height: 6px;
+    opacity: 0.5;
+    background-image: repeating-linear-gradient(
+        90deg,
+        rgba(226, 75, 255, 0.35) 0 6px, transparent 6px 9px, rgba(226, 75, 255, 0.18) 9px 22px, transparent 22px 30px
+    );
+}
+
+/* Carta con esquinas de enfoque y mira giratoria encima */
+.sb-objetivo {
+    position: relative;
+    align-self: center;
+    width: 76%;
+    margin: 0.6rem 0;
+    color: var(--neon);
+}
+
+.sb-carta {
+    aspect-ratio: 63 / 88;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+/* Fondo por defecto sin peso (:where), para que los colores de carta (.color-azul, etc.) lo reemplacen */
+:where(.sb-carta) {
+    background: linear-gradient(160deg, #3f1163 0%, #1c0933 55%, #0d0518 100%);
+}
+
+.sb-carta img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sb-esquinas {
+    position: absolute;
+    left: -12px;
+    top: -12px;
+    width: calc(100% + 24px);
+    height: calc(100% + 24px);
+    filter: drop-shadow(0 0 4px var(--neon));
+}
+
+.sb-mira {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 70%;
+    transform: translate(-50%, -50%);
+    opacity: 0.85;
+    filter: drop-shadow(0 0 3px var(--neon));
+}
+
+.sb-anillo {
+    transform-origin: 50% 50%;
+    animation: sb-gira 14s linear infinite;
+}
+
+@keyframes sb-gira {
+    to { transform: rotate(360deg); }
+}
+
+.sb-nombre {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+}
+
+.sb-nombre strong {
+    font-size: 1.375rem;
+    line-height: 1.1;
+    color: #ffffff;
+}
+
+.sb-nombre span,
+.sb-letra-chica {
+    font-size: 0.75rem;
+    color: var(--tinta-suave);
+}
+
+.sb-letra-chica {
+    margin: 0;
+}
+
+.sb-recuadro {
+    border: 1px solid rgba(226, 75, 255, 0.7);
+    border-radius: 8px;
+}
+
+.sb-etiqueta {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--neon);
+}
+
+.sb-recompensa {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 0.875rem;
+}
+
+.sb-monto {
+    display: block;
+    font-size: 2.125rem;
+    line-height: 1.05;
+    color: #ffffff;
+    text-shadow: 0 0 12px rgba(226, 75, 255, 0.7);
+}
+
+.sb-porcentaje {
+    flex: 0 0 auto;
+    min-width: 58px;
+    height: 52px;
+    padding: 0 0.5rem;
+    border: 1px solid var(--neon);
+    border-radius: 8px;
+    background: var(--neon-tenue);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.0625rem;
+    font-weight: 800;
+    color: var(--neon);
+}
+
+.sb-tiempo {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.75rem 0.875rem;
+}
+
+.sb-reloj {
+    font-family: "Doto", var(--fuente-mono);
+    font-weight: 800;
+    font-size: 2.375rem;
+    line-height: 1.05;
+    color: var(--neon);
+    text-shadow: 0 0 10px rgba(226, 75, 255, 0.7);
+}
+
+.sb-barra {
+    height: 14px;
+    padding: 2px;
+    border: 1px solid rgba(226, 75, 255, 0.7);
+    border-radius: 3px;
+}
+
+.sb-barra div {
+    width: 100%;
+    height: 100%;
+    background: repeating-linear-gradient(90deg, var(--neon) 0 2px, #7a2a8a 2px 3px);
+    box-shadow: 0 0 10px var(--neon);
+}
+
+.sb-cta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 52px;
+    padding: 0 0.875rem;
+    color: var(--neon);
+    font-size: 0.875rem;
+    font-weight: 800;
+    text-decoration: none;
+    transition: background 0.15s;
+}
+
+.sb-cta:hover {
+    background: rgba(226, 75, 255, 0.18);
+    color: var(--neon);
+}
+
+.sb-cta svg {
+    width: 40px;
+    height: 25px;
+}
+
+/* Pasos numerados («Cómo funciona») */
+.pasos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin: 0 0 1.5rem;
+    padding: 0;
+    list-style: none;
+    counter-reset: paso;
+}
+
+.pasos li {
+    counter-increment: paso;
+    padding: 1.25rem;
+    border: 1px solid var(--linea);
+    border-radius: var(--radio);
+    background: var(--panel);
+    color: var(--tinta-suave);
+}
+
+.pasos li::before {
+    content: "0" counter(paso);
+    display: block;
+    margin-bottom: 0.5rem;
+    font-family: var(--fuente-titulo);
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--neon);
+}
+
+.pasos strong {
+    color: #ffffff;
+}
+
 /* ---------- Inventario ---------- */
 
 /* Tarjetas de resumen sobre los listados (pueden ser enlaces a un filtro) */
@@ -1358,6 +1760,16 @@ a.resumen-tarjeta:hover {
         display: none;
     }
 
+    .sb-grilla {
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: center;
+    }
+
+    .sb-ventana {
+        width: 100%;
+        max-width: 440px;
+    }
+
     .beneficios .contenedor,
     .grilla-cartas,
     .resumen {
@@ -1371,7 +1783,8 @@ a.resumen-tarjeta:hover {
     .grilla-torneos,
     .pie-columnas,
     .pos,
-    .ficha {
+    .ficha,
+    .pasos {
         grid-template-columns: minmax(0, 1fr);
     }
 }
