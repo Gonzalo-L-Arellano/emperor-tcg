@@ -23,8 +23,16 @@
     </p>
     <p>Débito, crédito y transferencia no se cuentan: compáralos con la máquina de tarjetas y el banco.</p>
 
+    <h2>Compras de cartas a clientes</h2>
+    <table>
+        <tbody>
+            <tr><td>Pagadas en efectivo (salen de la caja)</td><td>{{ resumen.compras_efectivo|pesos }}</td></tr>
+            <tr><td>Pagadas por transferencia</td><td>{{ resumen.compras_transferencia|pesos }}</td></tr>
+        </tbody>
+    </table>
+
     <h2>Cerrar caja</h2>
-    <p>Efectivo esperado = efectivo inicial + {{ resumen.total_efectivo|pesos }} en ventas.
+    <p>Efectivo esperado = efectivo inicial + {{ resumen.total_efectivo|pesos }} en ventas − {{ resumen.compras_efectivo|pesos }} pagados a clientes.
        Después del cierre no se pueden registrar más ventas hoy.</p>
     <form method="post">
         {% csrf_token %}

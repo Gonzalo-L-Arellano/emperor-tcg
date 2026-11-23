@@ -1,12 +1,16 @@
 """
 Cierre de caja diario (solo ventas del POS: es la caja física del local).
 
-Mientras la caja de un día esté cerrada, crear_venta no acepta ventas POS ese día.
+Las compras de cartas a clientes pagadas en efectivo salen de esta misma caja y se restan.
+Mientras la caja de un día esté cerrada, crear_venta no acepta ventas POS ese día
+(y compras no acepta compras pagadas en efectivo).
 """
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Sum
 from django.utils import timezone
+
+from compras.models import Compra
 
 from .models import CierreCaja, Venta
 
@@ -50,6 +54,15 @@ def resumen_del_dia(fecha):
     )
     resumen["web_cantidad"] = web["cantidad"]
     resumen["web_total"] = web["suma"] or 0
+
+    compras = Compra.objects.filter(fecha__date=fecha)
+    resumen["compras_efectivo"] = (
+        compras.filter(medio_pago=Compra.MedioPago.EFECTIVO).aggregate(suma=Sum("total"))["suma"] or 0
+    )
+    resumen["compras_transferencia"] = (
+        compras.filter(medio_pago=Compra.MedioPago.TRANSFERENCIA).aggregate(suma=Sum("total"))["suma"] or 0
+    )
+    resumen["efectivo_ventas_menos_compras"] = resumen["total_efectivo"] - resumen["compras_efectivo"]
     return resumen
 
 
@@ -61,7 +74,7 @@ def cerrar_caja(usuario, efectivo_inicial, efectivo_contado, observacion="", fec
         raise CajaError("Los montos no pueden ser negativos.")
 
     resumen = resumen_del_dia(fecha)
-    diferencia = efectivo_contado - efectivo_inicial - resumen["total_efectivo"]
+    diferencia = efectivo_contado - efectivo_inicial - resumen["total_efectivo"] + resumen["compras_efectivo"]
     if diferencia != 0 and not observacion.strip():
         raise CajaError("Hay una diferencia de efectivo: explíquela en la observación.")
 
@@ -71,6 +84,7 @@ def cerrar_caja(usuario, efectivo_inicial, efectivo_contado, observacion="", fec
                 fecha=fecha,
                 cantidad_ventas=resumen["cantidad_ventas"],
                 **{campo: resumen[campo] for campo in MEDIOS_CAJA},
+                compras_efectivo=resumen["compras_efectivo"],
                 efectivo_inicial=efectivo_inicial,
                 efectivo_contado=efectivo_contado,
                 diferencia=diferencia,
