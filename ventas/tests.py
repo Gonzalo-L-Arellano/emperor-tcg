@@ -1,4 +1,7 @@
 from datetime import timedelta
+from unittest.mock import patch
+
+from django.core import mail
 
 from django.db import IntegrityError
 from django.test import TestCase
@@ -562,6 +565,35 @@ class VistasRetiroReembolsoTests(DatosWeb):
         self.client.post(reverse("ventas:reembolsar", args=[venta.pk]))
         venta.refresh_from_db()
         self.assertTrue(venta.reembolsada)
+
+    def test_pedido_listo_envia_correo_al_cliente(self):
+        self.cliente.email = "cliente@correo.cl"
+        self.cliente.save()
+        venta = self.compra_web()
+        with self.captureOnCommitCallbacks(execute=True):
+            marcar_lista_para_retiro(venta)
+        self.assertEqual(len(mail.outbox), 1)
+        correo = mail.outbox[0]
+        self.assertEqual(correo.to, ["cliente@correo.cl"])
+        self.assertIn(venta.folio, correo.subject)
+        self.assertIn(reverse("ventas:detalle_compra", args=[venta.pk]), correo.body)
+
+    def test_sin_correo_o_con_falla_igual_queda_lista(self):
+        self.cliente.email = ""
+        self.cliente.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            marcar_lista_para_retiro(self.compra_web())
+        self.assertEqual(len(mail.outbox), 0)
+
+        self.cliente.email = "cliente@correo.cl"
+        self.cliente.save()
+        venta = self.compra_web()
+        with patch("config.correos.send_mail", side_effect=OSError("puerto bloqueado")), \
+                self.assertLogs("config.correos", level="ERROR"):
+            with self.captureOnCommitCallbacks(execute=True):
+                marcar_lista_para_retiro(venta)
+        venta.refresh_from_db()
+        self.assertIsNotNone(venta.fecha_lista_retiro)
 
     def test_cliente_ve_su_pedido_listo_para_retiro(self):
         venta = marcar_lista_para_retiro(self.compra_web())
