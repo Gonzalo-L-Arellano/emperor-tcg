@@ -166,7 +166,8 @@ class CierreCaja(models.Model):
     """Cierre de la caja física de un día. Se crea solo con ventas/caja.py.
 
     Los totales son una foto del POS al momento del cierre (solo ventas pagadas).
-    diferencia = efectivo_contado - (efectivo_inicial + total_efectivo)
+    Las compras de cartas a clientes pagadas en efectivo salen de la misma caja:
+    diferencia = efectivo_contado - (efectivo_inicial + total_efectivo - compras_efectivo)
     """
 
     fecha = models.DateField(unique=True)
@@ -175,6 +176,9 @@ class CierreCaja(models.Model):
     total_debito = models.PositiveIntegerField()
     total_credito = models.PositiveIntegerField()
     total_transferencia = models.PositiveIntegerField()
+    compras_efectivo = models.PositiveIntegerField(
+        default=0, help_text="Pagado en efectivo a clientes por sus cartas (sale de la caja)"
+    )
     efectivo_inicial = models.PositiveIntegerField(help_text="Fondo con que abrió la caja")
     efectivo_contado = models.PositiveIntegerField(help_text="Efectivo contado al cerrar")
     diferencia = models.IntegerField(help_text="Positivo: sobra. Negativo: falta.")
@@ -190,6 +194,7 @@ class CierreCaja(models.Model):
             models.CheckConstraint(
                 condition=Q(
                     diferencia=F("efectivo_contado") - F("efectivo_inicial") - F("total_efectivo")
+                    + F("compras_efectivo")
                 ),
                 name="cierre_diferencia_cuadra",
             ),
@@ -208,4 +213,4 @@ class CierreCaja(models.Model):
 
     @property
     def efectivo_esperado(self):
-        return self.efectivo_inicial + self.total_efectivo
+        return self.efectivo_inicial + self.total_efectivo - self.compras_efectivo

@@ -19,8 +19,10 @@ Las funciones lanzan StockInsuficiente (de inventario) o VentaError.
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
+from config.correos import enviar_correo_al_confirmar, url_absoluta
 from inventario.models import MovimientoStock, Producto, StockCarta
 from inventario.stock import StockInsuficiente, registrar_movimiento
 
@@ -203,6 +205,15 @@ def marcar_lista_para_retiro(venta):
         raise VentaError(f"La venta {venta.folio} ya está lista para retiro.")
     venta.fecha_lista_retiro = timezone.now()
     venta.save(update_fields=["fecha_lista_retiro"])
+    if venta.cliente and venta.cliente.email:
+        enviar_correo_al_confirmar(
+            venta.cliente.email, f"Tu pedido {venta.folio} está listo para retiro", "pedido_listo",
+            {
+                "venta": venta,
+                "detalles": [f"{d.cantidad} x {d.descripcion}" for d in venta.detalles.all()],
+                "enlace": url_absoluta(reverse("ventas:detalle_compra", args=[venta.pk])),
+            },
+        )
     return venta
 
 

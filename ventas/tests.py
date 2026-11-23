@@ -1,10 +1,15 @@
 from datetime import timedelta
+from unittest.mock import patch
+
+from django.core import mail
 
 from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from compras.models import CartaBuscada, Cita, ItemCita
+from compras.servicios import CompraError, registrar_compra
 from cuentas.models import Usuario
 from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
 from inventario.stock import StockInsuficiente, registrar_movimiento
@@ -360,6 +365,31 @@ class CierreCajaTests(DatosBase):
         venta = crear_venta_pendiente([(self.stock_nm, 1)], self.cliente)
         self.assertTrue(confirmar_pago(venta))
 
+    def comprar_a_cliente(self, precio, medio):
+        """Compra de 1 carta a un cliente (la carta del stock NM), pagada con `medio`."""
+        buscada = CartaBuscada.objects.create(
+            carta=self.stock_nm.carta, cantidad=5, porcentaje=80,
+            vigente_hasta=timezone.now() + timedelta(days=7), creada_por=self.admin,
+        )
+        cita = Cita.objects.create(cliente=self.cliente, fecha_hora=timezone.now() + timedelta(hours=Cita.objects.count() + 1))
+        item = ItemCita.objects.create(cita=cita, carta_buscada=buscada, cantidad=1)
+        return registrar_compra(cita, [(item, 1, "NM", precio, None)], medio, self.vendedor)
+
+    def test_compras_en_efectivo_se_restan_de_la_caja(self):
+        self.vender(2, EFECTIVO)
+        self.comprar_a_cliente(8000, "EFECTIVO")
+        self.comprar_a_cliente(5000, "TRANSFERENCIA")
+        resumen = resumen_del_dia(timezone.localdate())
+        self.assertEqual((resumen["compras_efectivo"], resumen["compras_transferencia"]), (8000, 5000))
+        cierre = cerrar_caja(self.vendedor, efectivo_inicial=20000, efectivo_contado=42000)
+        self.assertEqual((cierre.compras_efectivo, cierre.efectivo_esperado, cierre.diferencia), (8000, 42000, 0))
+
+    def test_con_caja_cerrada_no_se_paga_en_efectivo(self):
+        cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        with self.assertRaises(CompraError):
+            self.comprar_a_cliente(8000, "EFECTIVO")
+        self.assertEqual(self.comprar_a_cliente(8000, "TRANSFERENCIA").total, 8000)
+
     def test_bd_rechaza_diferencia_mal_calculada(self):
         with self.assertRaises(IntegrityError):
             CierreCaja.objects.create(
@@ -535,6 +565,35 @@ class VistasRetiroReembolsoTests(DatosWeb):
         self.client.post(reverse("ventas:reembolsar", args=[venta.pk]))
         venta.refresh_from_db()
         self.assertTrue(venta.reembolsada)
+
+    def test_pedido_listo_envia_correo_al_cliente(self):
+        self.cliente.email = "cliente@correo.cl"
+        self.cliente.save()
+        venta = self.compra_web()
+        with self.captureOnCommitCallbacks(execute=True):
+            marcar_lista_para_retiro(venta)
+        self.assertEqual(len(mail.outbox), 1)
+        correo = mail.outbox[0]
+        self.assertEqual(correo.to, ["cliente@correo.cl"])
+        self.assertIn(venta.folio, correo.subject)
+        self.assertIn(reverse("ventas:detalle_compra", args=[venta.pk]), correo.body)
+
+    def test_sin_correo_o_con_falla_igual_queda_lista(self):
+        self.cliente.email = ""
+        self.cliente.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            marcar_lista_para_retiro(self.compra_web())
+        self.assertEqual(len(mail.outbox), 0)
+
+        self.cliente.email = "cliente@correo.cl"
+        self.cliente.save()
+        venta = self.compra_web()
+        with patch("config.correos.send_mail", side_effect=OSError("puerto bloqueado")), \
+                self.assertLogs("config.correos", level="ERROR"):
+            with self.captureOnCommitCallbacks(execute=True):
+                marcar_lista_para_retiro(venta)
+        venta.refresh_from_db()
+        self.assertIsNotNone(venta.fecha_lista_retiro)
 
     def test_cliente_ve_su_pedido_listo_para_retiro(self):
         venta = marcar_lista_para_retiro(self.compra_web())

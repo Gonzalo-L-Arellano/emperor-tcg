@@ -29,6 +29,23 @@ ALLOWED_HOSTS = [host for host in os.environ.get("ALLOWED_HOSTS", "").split(",")
 SITIO_URL = os.environ.get("SITIO_URL", "").rstrip("/")
 
 
+# --- Correos (config/correos.py) ---
+# Sin EMAIL_HOST_USER los correos se muestran en la consola del servidor (desarrollo).
+# Con Gmail: EMAIL_HOST_USER = la cuenta y EMAIL_HOST_PASSWORD = una "contraseña de aplicación".
+
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+if EMAIL_HOST_USER:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+    EMAIL_USE_TLS = True
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+EMAIL_TIMEOUT = 10  # segundos: si la red bloquea el correo, la página no se queda pegada
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", f"Emperor TCG <{EMAIL_HOST_USER or 'no-responder@localhost'}>")
+
+
 # --- Aplicaciones ---
 
 INSTALLED_APPS = [

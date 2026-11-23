@@ -11,6 +11,8 @@ from django.utils import timezone
 from inventario.models import MovimientoStock, StockCarta
 from inventario.stock import registrar_movimiento
 
+from ventas.caja import caja_cerrada
+
 from . import horario
 from .models import CartaBuscada, Cita, Compra, DetalleCompra, ItemCita, estados_aceptados
 
@@ -92,6 +94,8 @@ def registrar_compra(cita, lineas, medio_pago, usuario, observacion=""):
         raise CompraError("Esta visita ya no está agendada.")
     if medio_pago not in Compra.MedioPago.values:
         raise CompraError("Elige cómo se le paga al cliente.")
+    if medio_pago == Compra.MedioPago.EFECTIVO and caja_cerrada():
+        raise CompraError("La caja de hoy ya está cerrada: no se puede pagar en efectivo. Usa transferencia.")
     compradas = [linea for linea in lineas if linea[1] > 0]
     if not compradas:
         raise CompraError("No hay cartas para comprar. Si no se compró nada, marca la visita como atendida sin compra.")

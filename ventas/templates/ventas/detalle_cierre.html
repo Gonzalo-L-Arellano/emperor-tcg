@@ -23,7 +23,8 @@
         <table>
             <tbody>
                 <tr><td>Inicial</td><td>{{ cierre.efectivo_inicial|pesos }}</td></tr>
-                <tr><td>Esperado (inicial + ventas)</td><td>{{ cierre.efectivo_esperado|pesos }}</td></tr>
+                <tr><td>Compras a clientes en efectivo</td><td>− {{ cierre.compras_efectivo|pesos }}</td></tr>
+                <tr><td>Esperado (inicial + ventas − compras)</td><td>{{ cierre.efectivo_esperado|pesos }}</td></tr>
                 <tr><td>Contado</td><td>{{ cierre.efectivo_contado|pesos }}</td></tr>
                 <tr>
                     <td><strong>Diferencia</strong></td>
