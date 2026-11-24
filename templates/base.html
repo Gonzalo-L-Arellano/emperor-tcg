@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="{% static 'css/estilos.css' %}">
     {% block head_extra %}{% endblock %}
 </head>
-<body>
+<body{% if request.zona_gestion %} class="modo-gestion"{% endif %}>
     <a class="saltar" href="#contenido">Ir al contenido</a>
 
     <div class="barra-superior">
@@ -38,6 +38,7 @@
                     {% if user.es_cliente %}
                         <a class="enlace-pildora" href="{% url 'ventas:mis_compras' %}">Mis compras</a>
                         <a class="enlace-pildora" href="{% url 'compras:mis_citas' %}">Mis visitas</a>
+                        <a class="enlace-pildora" href="{% url 'tienda:mis_deseos' %}">Deseos{% if deseos_disponibles %} <span class="aviso-pildora" title="Cartas de tu lista con stock">{{ deseos_disponibles }} disponible{{ deseos_disponibles|pluralize }}</span>{% endif %}</a>
                     {% endif %}
                     <a class="enlace-pildora" href="{% url 'cuentas:perfil' %}">Mi perfil</a>
                     {# Cerrar sesión es por POST (Django 5 no acepta GET) #}
@@ -80,9 +81,15 @@
                         <a href="{% url 'inventario:lista_movimientos' %}" {% if pagina_actual == "lista_movimientos" %}aria-current="page"{% endif %}>Movimientos</a>
                         <a href="{% url 'ventas:reembolsos' %}" {% if pagina_actual == "reembolsos" %}aria-current="page"{% endif %}>Reembolsos</a>
                         <a href="{% url 'cuentas:vendedores' %}" {% if pagina_actual == "vendedores" %}aria-current="page"{% endif %}>Vendedores</a>
+                        <a href="{% url 'reportes:panel' %}" {% if app_actual == "reportes" %}aria-current="page"{% endif %}>Reportes</a>
                     {% endif %}
                 </div>
             </nav>
+            {% if request.zona_gestion %}
+                <div class="aviso-gestion no-imprimir">
+                    <div class="contenedor"><strong>Modo gestión</strong> · Página interna de la tienda: los clientes no la ven.</div>
+                </div>
+            {% endif %}
         {% endif %}
     {% endwith %}
 

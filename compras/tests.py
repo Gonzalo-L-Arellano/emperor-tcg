@@ -1,5 +1,6 @@
 from datetime import datetime, time, timedelta
 
+from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -263,3 +264,26 @@ class CompraTests(DatosCompras):
         self.client.force_login(self.cliente)
         self.assertEqual(self.client.get(reverse("compras:tasar", args=[self.cita.pk])).status_code, 403)
         self.assertEqual(self.client.get(reverse("compras:lista_compras")).status_code, 403)
+
+
+class CorreosCitaTests(DatosCompras):
+    def test_correo_al_agendar_y_al_cancelar(self):
+        self.cliente.email = "cliente@correo.cl"
+        self.cliente.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            cita = self.agendar()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("agendada", mail.outbox[0].subject)
+        self.assertIn("2 x", mail.outbox[0].body)
+        self.assertIn(reverse("compras:mis_citas"), mail.outbox[0].body)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            cerrar_cita(cita, Cita.Estado.CANCELADA)
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn("cancelada", mail.outbox[1].subject)
+
+    def test_sin_correo_no_envia_y_atendida_no_avisa(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            cita = self.agendar()
+            cerrar_cita(cita, Cita.Estado.NO_ASISTIO)
+        self.assertEqual(len(mail.outbox), 0)

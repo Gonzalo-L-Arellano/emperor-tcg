@@ -1,6 +1,7 @@
 from datetime import timedelta
 from unittest import mock
 
+from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -8,13 +9,14 @@ from transbank.error.transbank_error import TransbankError
 
 from cuentas.models import Usuario
 from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
-from inventario.stock import registrar_movimiento
+from inventario.stock import cambiar_precio, registrar_movimiento
 from torneos.servicios import crear_torneo
 from ventas.models import Venta
 from ventas.servicios import crear_venta
 
 from . import carrito, webpay
-from .models import ItemCarrito, PagoWebpay
+from .deseos import agregar_deseo
+from .models import Deseo, ItemCarrito, PagoWebpay
 
 ENTRADA = MovimientoStock.Tipo.ENTRADA
 
@@ -393,3 +395,86 @@ class InscripcionWebTests(ConTransbankSimulado):
         self.client.logout()
         respuesta = self.client.get(reverse("torneos:detalle_torneo", args=[self.torneo.pk]))
         self.assertContains(respuesta, "Inicia sesión para inscribirte")
+
+
+# --- Lista de deseos ---
+
+
+class DeseosTests(DatosCatalogo):
+    def setUp(self):
+        super().setUp()
+        self.cliente = Usuario.objects.create_user("cliente1", "cliente@correo.cl", "clave-segura-123")
+        self.agotada = self.crear_carta("GD01-050", "Zeta", [("NM", 9000, 0)])
+        self.nm = self.agotada.stocks.get()
+
+    def entrar(self, cantidad=1):
+        with self.captureOnCommitCallbacks(execute=True):
+            registrar_movimiento(self.nm, ENTRADA, cantidad, self.admin)
+
+    def test_avisa_una_vez_cuando_llega_stock(self):
+        deseo = agregar_deseo(self.cliente, self.agotada)
+        self.assertTrue(deseo.esperando_stock)
+        self.entrar()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Zeta", mail.outbox[0].subject)
+        self.assertIn(reverse("tienda:detalle_carta", args=[self.agotada.pk]), mail.outbox[0].body)
+        self.entrar()  # más stock: no se vuelve a avisar
+        self.assertEqual(len(mail.outbox), 1)
+        deseo.refresh_from_db()
+        self.assertFalse(deseo.esperando_stock)
+        self.assertIsNotNone(deseo.fecha_aviso)
+
+    def test_si_se_agota_y_vuelve_avisa_otra_vez(self):
+        agregar_deseo(self.cliente, self.agotada)
+        self.entrar()
+        crear_venta([(self.nm, 1)], self.admin, canal=Venta.Canal.POS, medio_pago=Venta.MedioPago.EFECTIVO)
+        self.assertTrue(Deseo.objects.get().esperando_stock)
+        self.entrar()
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_carta_con_stock_no_espera_ni_avisa(self):
+        con_stock = self.crear_carta("GD01-051", "Nu", [("NM", 5000, 2)])
+        self.assertFalse(agregar_deseo(self.cliente, con_stock).esperando_stock)
+        with self.captureOnCommitCallbacks(execute=True):
+            registrar_movimiento(con_stock.stocks.get(), ENTRADA, 1, self.admin)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_cambio_de_precio_no_avisa(self):
+        agregar_deseo(self.cliente, self.agotada)
+        with self.captureOnCommitCallbacks(execute=True):
+            cambiar_precio(self.nm, 9500, self.admin)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertTrue(Deseo.objects.get().esperando_stock)
+
+    def test_vistas_agregar_listar_quitar(self):
+        self.client.force_login(self.cliente)
+        url = reverse("tienda:detalle_carta", args=[self.agotada.pk])
+        self.assertContains(self.client.get(url), "Avísame cuando llegue")
+        self.client.post(reverse("tienda:agregar_a_deseos", args=[self.agotada.pk]))
+        self.client.post(reverse("tienda:agregar_a_deseos", args=[self.agotada.pk]))  # no se duplica
+        self.assertEqual(Deseo.objects.filter(cliente=self.cliente).count(), 1)
+        self.assertContains(self.client.get(reverse("tienda:mis_deseos")), "te avisaremos")
+
+        self.entrar()
+        respuesta = self.client.get(reverse("tienda:mis_deseos"))
+        self.assertContains(respuesta, "Disponible")
+        self.assertContains(respuesta, "1 disponible")  # aviso en el menú
+
+        self.client.post(reverse("tienda:quitar_de_deseos", args=[self.agotada.pk]), {"volver": "lista"})
+        self.assertFalse(Deseo.objects.exists())
+
+    def test_cada_cliente_ve_solo_su_lista_y_anonimo_va_al_login(self):
+        otro = Usuario.objects.create_user("cliente2", password="clave-segura-123")
+        agregar_deseo(otro, self.agotada)
+        self.client.force_login(self.cliente)
+        self.assertNotContains(self.client.get(reverse("tienda:mis_deseos")), "Zeta")
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("tienda:mis_deseos")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("tienda:agregar_a_deseos", args=[self.agotada.pk])).status_code, 302)
+
+    def test_catalogo_puede_mostrar_agotadas(self):
+        url = reverse("tienda:catalogo_cartas")
+        self.assertNotContains(self.client.get(url), "Zeta")
+        respuesta = self.client.get(url, {"agotadas": "1"})
+        self.assertContains(respuesta, "Zeta")
+        self.assertContains(respuesta, "Agotada")

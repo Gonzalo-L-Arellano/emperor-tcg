@@ -38,6 +38,9 @@ class Torneo(models.Model):
     premios_apartados = models.PositiveIntegerField(default=0, editable=False)
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.ABIERTO)
     motivo_suspension = models.CharField(max_length=255, blank=True)
+    recordatorio_enviado = models.BooleanField(
+        default=False, editable=False, help_text="Ya se envió el correo del día antes (enviar_recordatorios)"
+    )
     creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
 

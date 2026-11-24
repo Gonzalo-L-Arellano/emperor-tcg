@@ -9,6 +9,10 @@ urlpatterns = [
     path("cartas/<int:pk>/", views.detalle_carta, name="detalle_carta"),
     path("sellado/", views.catalogo_sellado, name="catalogo_sellado"),
     path("sellado/<int:pk>/", views.detalle_producto, name="detalle_producto"),
+    # Lista de deseos
+    path("deseos/", views.mis_deseos, name="mis_deseos"),
+    path("deseos/agregar/<int:pk>/", views.agregar_a_deseos, name="agregar_a_deseos"),
+    path("deseos/quitar/<int:pk>/", views.quitar_de_deseos, name="quitar_de_deseos"),
     # Carrito
     path("carrito/", views.ver_carrito, name="carrito"),
     path("carrito/agregar/carta/<int:pk>/", views.agregar_carta, name="agregar_carta"),

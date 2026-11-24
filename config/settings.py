@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "torneos",
     "tienda",
     "compras",
+    "reportes",
 ]
 
 MIDDLEWARE = [

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block titulo %}Mi lista de deseos · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Mi lista de deseos</h1>
+    <p>Te enviamos un correo{% if user.email %} a {{ user.email }}{% endif %} cuando una carta agotada vuelve a tener stock. Las unidades no se reservan.</p>
+
+    {% if deseos %}
+        <table>
+            <thead><tr><th></th><th>Carta</th><th>Estado</th><th>Agregada</th><th></th></tr></thead>
+            <tbody>
+                {% for deseo in deseos %}
+                    <tr>
+                        <td>{% if deseo.carta.imagen %}<img class="miniatura" src="{{ deseo.carta.imagen.url }}" alt="">{% endif %}</td>
+                        <td><a href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{{ deseo.carta.codigo }} {{ deseo.carta.nombre }}</a></td>
+                        <td>
+                            {% if deseo.disponible %}
+                                <strong class="stock-ok">Disponible</strong> · <a href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">Comprar</a>
+                            {% else %}
+                                Agotada: te avisaremos
+                            {% endif %}
+                        </td>
+                        <td>{{ deseo.fecha|date:"d/m/Y" }}</td>
+                        <td>
+                            <form method="post" action="{% url 'tienda:quitar_de_deseos' deseo.carta.pk %}" class="en-linea">
+                                {% csrf_token %}
+                                <input type="hidden" name="volver" value="lista">
+                                <button type="submit" class="boton-secundario boton-chico">Quitar</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="texto-vacio">Tu lista está vacía. En el <a href="{% url 'tienda:catalogo_cartas' %}?agotadas=1">catálogo</a>, abre una carta y presiona «Avísame cuando llegue».</p>
+    {% endif %}
+{% endblock %}

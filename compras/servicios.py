@@ -6,7 +6,10 @@
 """
 
 from django.db import IntegrityError, transaction
+from django.urls import reverse
 from django.utils import timezone
+
+from config.correos import enviar_correo_al_confirmar, url_absoluta
 
 from inventario.models import MovimientoStock, StockCarta
 from inventario.stock import registrar_movimiento
@@ -60,7 +63,15 @@ def agendar_cita(cliente, fecha_hora, items, comentario=""):
     ItemCita.objects.bulk_create(
         [ItemCita(cita=cita, carta_buscada=buscada, cantidad=cantidad) for buscada, cantidad in items]
     )
+    _avisar_cita(cita, "Visita agendada", "cita_agendada", "compras:mis_citas")
     return cita
+
+
+def _avisar_cita(cita, asunto, plantilla, url):
+    if cita.cliente.email:
+        enviar_correo_al_confirmar(
+            cita.cliente.email, asunto, plantilla, {"cita": cita, "enlace": url_absoluta(reverse(url))}
+        )
 
 
 @transaction.atomic
@@ -73,6 +84,8 @@ def cerrar_cita(cita, estado):
         raise CompraError("Esta visita ya no está agendada.")
     cita.estado = estado
     cita.save(update_fields=["estado"])
+    if estado == Cita.Estado.CANCELADA:
+        _avisar_cita(cita, "Visita cancelada", "cita_cancelada", "compras:se_busca")
     return cita
 
 

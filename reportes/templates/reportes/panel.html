@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Reportes · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Reportes</h1>
+
+    <form method="get" class="filtros no-imprimir">
+        <label>Desde {{ form.desde }}</label>
+        <label>Hasta {{ form.hasta }}</label>
+        <button type="submit">Ver</button>
+        <button type="button" class="boton-secundario" onclick="window.print()">Imprimir</button>
+    </form>
+    {% if form.errors %}<p class="mensaje error">{{ form.non_field_errors|join:" " }} Se muestra el mes actual.</p>{% endif %}
+    <p class="dato">Periodo: {{ desde|date:"d/m/Y" }} al {{ hasta|date:"d/m/Y" }}. Montos con IVA incluido; solo ventas pagadas.</p>
+
+    <div class="resumen">
+        <div class="resumen-tarjeta"><strong>{{ ventas.total|pesos }}</strong><span>Ventas</span><small>{{ ventas.cantidad }} venta{{ ventas.cantidad|pluralize }}</small></div>
+        <div class="resumen-tarjeta"><strong>{{ ventas.ticket_promedio|pesos }}</strong><span>Ticket promedio</span><small>Descuentos: {{ ventas.descuentos|pesos }}</small></div>
+        <div class="resumen-tarjeta"><strong>{{ compras.total|pesos }}</strong><span>Compras a clientes</span><small>{{ compras.unidades }} carta{{ compras.unidades|pluralize }} en {{ compras.cantidad }} compra{{ compras.cantidad|pluralize }}</small></div>
+        <div class="resumen-tarjeta"><strong>{{ ganancia.ganancia|pesos }}</strong><span>Ganancia en cartas compradas</span><small>Margen {{ ganancia.margen }}%</small></div>
+    </div>
+
+    <h2>Ventas por canal y medio de pago</h2>
+    <table>
+        <thead><tr><th>Canal</th><th>Ventas</th><th>Total</th></tr></thead>
+        <tbody>
+            {% for fila in ventas.por_canal %}
+                <tr><td>{% if fila.canal == "POS" %}Local (POS){% else %}Web{% endif %}</td><td>{{ fila.cantidad }}</td><td>{{ fila.total|pesos }}</td></tr>
+            {% empty %}
+                <tr><td colspan="3">Sin ventas en el periodo.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <table>
+        <thead><tr><th>Medio de pago</th><th>Ventas</th><th>Total</th></tr></thead>
+        <tbody>
+            {% for fila in ventas.por_medio %}
+                <tr><td>{{ fila.nombre }}</td><td>{{ fila.cantidad }}</td><td>{{ fila.total|pesos }}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Ventas por día</h2>
+    <table>
+        <thead><tr><th>Día</th><th>Ventas</th><th>Total</th></tr></thead>
+        <tbody>
+            {% for fila in por_dia %}
+                <tr><td>{{ fila.dia|date:"D d/m/Y" }}</td><td>{{ fila.cantidad }}</td><td>{{ fila.total|pesos }}</td></tr>
+            {% empty %}
+                <tr><td colspan="3">Sin ventas en el periodo.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Lo más vendido</h2>
+    <table>
+        <thead><tr><th>#</th><th>Producto o carta</th><th>Unidades</th><th>Total</th></tr></thead>
+        <tbody>
+            {% for fila in mas_vendidos %}
+                <tr><td>{{ forloop.counter }}</td><td>{{ fila.descripcion }}</td><td>{{ fila.unidades }}</td><td>{{ fila.total|pesos }}</td></tr>
+            {% empty %}
+                <tr><td colspan="4">Sin ventas en el periodo.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Ganancia de cartas compradas a clientes</h2>
+    <table>
+        <tbody>
+            <tr><td>Unidades vendidas con costo conocido</td><td>{{ ganancia.unidades }}</td></tr>
+            <tr><td>Ingreso por esas cartas</td><td>{{ ganancia.ingreso|pesos }}</td></tr>
+            <tr><td>Costo (lo que se pagó al cliente, en promedio)</td><td>− {{ ganancia.costo|pesos }}</td></tr>
+            <tr><td><strong>Ganancia</strong></td><td><strong>{{ ganancia.ganancia|pesos }}</strong> ({{ ganancia.margen }}%)</td></tr>
+        </tbody>
+    </table>
+    <p class="dato">Además se vend{{ ganancia.unidades_sin_costo|pluralize:"ió,ieron" }} {{ ganancia.unidades_sin_costo }} carta{{ ganancia.unidades_sin_costo|pluralize }} sin costo registrado (por ejemplo, de sobres abiertos) por {{ ganancia.ingreso_sin_costo|pesos }}. El ingreso no descuenta los descuentos generales de cada venta.</p>
+
+    <h2>Regla 70/30 del producto sellado</h2>
+    <p>De todo lo que ha salido de cada producto (desde que se ingresó): vendido cerrado vs. abierto para cartas sueltas. Meta: 70% / 30%.</p>
+    <table>
+        <thead><tr><th>Expansión</th><th>Producto</th><th>Vendidas</th><th>Abiertas</th><th>% vendido / % abierto</th></tr></thead>
+        <tbody>
+            {% for producto in sellado %}
+                <tr>
+                    <td>{{ producto.expansion.codigo|default:"—" }}</td>
+                    <td>{{ producto.nombre }}</td>
+                    <td>{{ producto.vendidas }}</td>
+                    <td>{{ producto.abiertas }}</td>
+                    <td class="{% if producto.porcentaje_abierto > 30 %}stock-bajo{% endif %}">{{ producto.porcentaje_vendido }}% / {{ producto.porcentaje_abierto }}%</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">Aún no hay ventas ni aperturas de producto sellado.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

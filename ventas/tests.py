@@ -578,6 +578,23 @@ class VistasRetiroReembolsoTests(DatosWeb):
         self.assertIn(venta.folio, correo.subject)
         self.assertIn(reverse("ventas:detalle_compra", args=[venta.pk]), correo.body)
 
+    def test_correo_de_pago_confirmado_y_sin_stock(self):
+        self.cliente.email = "cliente@correo.cl"
+        self.cliente.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            venta = self.compra_web()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(f"{venta.folio} confirmada", mail.outbox[0].subject)
+        self.assertIn("listo para retiro", mail.outbox[0].body)
+
+        pendiente = crear_venta_pendiente([(self.stock_nm, 1)], self.cliente)
+        self.stock_nm.refresh_from_db()
+        registrar_movimiento(self.stock_nm, MovimientoStock.Tipo.SALIDA, self.stock_nm.stock, self.admin)  # se agota
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertFalse(confirmar_pago(pendiente))
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn("devolverá", mail.outbox[1].body)
+
     def test_sin_correo_o_con_falla_igual_queda_lista(self):
         self.cliente.email = ""
         self.cliente.save()

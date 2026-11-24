@@ -1,5 +1,8 @@
 from datetime import timedelta
+from io import StringIO
 
+from django.core import mail
+from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -292,3 +295,43 @@ class VistasTorneoTests(DatosBase):
         self.client.post(reverse("ventas:pos_agregar"),
                          {"tipo": "producto", "item_id": self.torneo.producto_inscripcion.pk, "cantidad": 1})
         self.assertFalse(self.client.session.get("carrito_pos"))
+
+
+class RecordatorioTests(DatosBase):
+    def test_recuerda_una_sola_vez_a_los_inscritos_de_manana(self):
+        manana = timezone.localtime() + timedelta(days=1)
+        Torneo.objects.filter(pk=self.torneo.pk).update(fecha_hora=manana)
+        self.jugadores[0].email = "j1@correo.cl"
+        self.jugadores[0].save()
+        self.inscribir(self.jugadores[0])
+        self.inscribir(self.jugadores[1])  # sin correo
+        anulada = self.inscribir(self.jugadores[2])
+        self.jugadores[2].email = "j3@correo.cl"
+        self.jugadores[2].save()
+        from ventas.servicios import anular_venta
+        anular_venta(anulada.venta, self.admin, "se retiró")
+
+        call_command("enviar_recordatorios", stdout=StringIO())
+        self.assertEqual([correo.to for correo in mail.outbox], [["j1@correo.cl"]])
+        self.assertIn("Torneo semanal", mail.outbox[0].subject)
+
+        call_command("enviar_recordatorios", stdout=StringIO())
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_no_recuerda_torneos_de_otro_dia(self):
+        self.jugadores[0].email = "j1@correo.cl"
+        self.jugadores[0].save()
+        self.inscribir(self.jugadores[0])
+        call_command("enviar_recordatorios", stdout=StringIO())
+        self.assertEqual(len(mail.outbox), 0)
+
+
+class CorreoInscripcionWebTests(DatosBase):
+    def test_correo_de_inscripcion_confirmada(self):
+        self.jugadores[0].email = "j1@correo.cl"
+        self.jugadores[0].save()
+        inscripcion = inscribir_web(self.torneo, self.jugadores[0])
+        with self.captureOnCommitCallbacks(execute=True):
+            confirmar_pago(inscripcion.venta)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("inscripción al torneo «Torneo semanal» está confirmada", mail.outbox[0].body)

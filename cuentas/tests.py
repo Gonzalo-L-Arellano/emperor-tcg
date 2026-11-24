@@ -236,3 +236,33 @@ class PerfilActividadTests(TestCase):
         self.assertNotIn("actividad", respuesta.context)
         resumen = respuesta.context["resumen"]
         self.assertEqual((resumen["compras"], resumen["monto_compras"], resumen["listas_para_retiro"]), (1, 15000, 0))
+
+
+class ModoGestionTests(TestCase):
+    def test_paginas_internas_se_ven_en_modo_gestion(self):
+        vendedor = Usuario.objects.create_user("vendedor1", password="clave-segura-123", rol=Usuario.Rol.VENDEDOR)
+        self.client.force_login(vendedor)
+        interna = self.client.get(reverse("ventas:pos"))
+        self.assertContains(interna, 'class="modo-gestion"')
+        self.assertContains(interna, "Modo gestión")
+        publica = self.client.get(reverse("inicio"))
+        self.assertNotContains(publica, 'class="modo-gestion"')
+        self.assertContains(publica, "&gt;&gt; gestión")  # el menú de gestión sigue a mano
+
+    def test_paginas_del_cliente_no_son_de_gestion(self):
+        cliente = Usuario.objects.create_user("cliente1", password="clave-segura-123")
+        self.client.force_login(cliente)
+        self.assertNotContains(self.client.get(reverse("cuentas:perfil")), "modo-gestion")
+
+
+class DatosDemoTests(TestCase):
+    def test_carga_datos_y_no_se_repite(self):
+        from io import StringIO
+
+        from django.core.management import CommandError, call_command
+
+        call_command("cargar_datos_demo", stdout=StringIO())
+        self.assertTrue(Usuario.objects.filter(username="admin", rol=Usuario.Rol.ADMINISTRADOR).exists())
+        self.assertTrue(Venta.objects.filter(estado=Venta.Estado.PAGADA, canal=Venta.Canal.WEB).exists())
+        with self.assertRaises(CommandError):
+            call_command("cargar_datos_demo", stdout=StringIO())

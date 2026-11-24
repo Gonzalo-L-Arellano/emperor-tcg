@@ -1,35 +1,72 @@
 # Emperor TCG
 
-Sistema web para Emperor TCG, tienda de Gundam Card Game: inventario de cartas sueltas y producto sellado, punto de venta, tienda online con retiro en tienda, compra de cartas a clientes, torneos y armado de mazos.
+Sistema web para Emperor TCG, tienda de Gundam Card Game: inventario de cartas sueltas y producto sellado, punto de venta con cierre de caja, tienda online con pago Webpay y retiro en tienda, compra de cartas a clientes, torneos, lista de deseos, avisos por correo y reportes del dueño.
 
 Proyecto de Título — Ingeniería en Informática, INACAP.
 
 ## Requisitos
 
-- Python 3.12 o superior
+- Python 3.13
 - Git
 
-## Instalación
+## Instalación (Windows, PowerShell)
 
-```bash
+```powershell
 git clone <url-del-repositorio>
 cd emperor-tcg
 python -m venv venv
-venv\Scripts\activate          # Windows
-# source venv/bin/activate     # Mac / Linux
+venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env         # Windows (Mac / Linux: cp .env.example .env)
+copy .env.example .env
 ```
 
-Completa `SECRET_KEY` en `.env` y luego:
+Completa `SECRET_KEY` en `.env` (el archivo explica cómo generarla) y luego:
 
-```bash
+```powershell
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Pruebas: `python manage.py test`
+Si `venv\Scripts\activate` falla: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
+## Datos de demostración
+
+Para probar con datos sin tocar tu base de datos, usa una base aparte:
+
+1. En `.env` agrega `DB_NAME=demo.sqlite3`.
+2. `python manage.py migrate`
+3. `python manage.py cargar_datos_demo`
+
+Usuarios creados (clave `Demo12345`): `admin`, `vendedor` y `cliente1` a `cliente5`. Para volver a tu base, borra la línea `DB_NAME` del `.env`.
+
+## Correos
+
+Sin configuración, los correos se muestran en la consola donde corre el servidor. Para enviarlos por Gmail, agrega al `.env` la cuenta y una contraseña de aplicación (ver `.env.example`).
+
+Recordatorio de torneos (correo a los inscritos el día antes): `python manage.py enviar_recordatorios`. En la tienda se programa una vez al día con el Programador de tareas de Windows.
+
+## Pago con Webpay (ambiente de pruebas)
+
+Tarjeta VISA `4051 8856 0044 6623`, CVV `123`, cualquier fecha futura. Si pide RUT y clave: `11.111.111-1` y `123`.
+
+## Pruebas
+
+```powershell
+python manage.py test
+```
+
+## Módulos
+
+| App | Qué hace |
+|---|---|
+| `cuentas` | Usuarios con roles (administrador, vendedor, cliente), registro, perfil, vendedores |
+| `inventario` | Productos, cartas por estado e idioma, movimientos de stock, QR de precios, aperturas, importación Excel |
+| `ventas` | POS, ventas web, comprobantes, anulaciones, retiros, reembolsos, cierre de caja |
+| `tienda` | Catálogo, carrito, pago Webpay, lista de deseos |
+| `compras` | Cartas que busca la tienda, agenda de visitas y compra a clientes |
+| `torneos` | Torneos con inscripción en tienda y web, premios y resultados |
+| `reportes` | Ventas, más vendidos, compras, ganancia y regla 70/30 (solo administrador) |
 
 ## Ramas
 
