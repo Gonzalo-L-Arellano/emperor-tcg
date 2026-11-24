@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="{% static 'css/estilos.css' %}">
     {% block head_extra %}{% endblock %}
 </head>
-<body>
+<body{% if request.zona_gestion %} class="modo-gestion"{% endif %}>
     <a class="saltar" href="#contenido">Ir al contenido</a>
 
     <div class="barra-superior">
@@ -85,6 +85,11 @@
                     {% endif %}
                 </div>
             </nav>
+            {% if request.zona_gestion %}
+                <div class="aviso-gestion no-imprimir">
+                    <div class="contenedor"><strong>Modo gestión</strong> · Página interna de la tienda: los clientes no la ven.</div>
+                </div>
+            {% endif %}
         {% endif %}
     {% endwith %}
 

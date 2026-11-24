@@ -241,6 +241,40 @@ h3 {
     border-bottom: 1px solid var(--linea);
 }
 
+/* Modo gestión: las páginas internas (solo personal) cambian el acento neón a cian,
+   para no confundirlas con la tienda pública. request.zona_gestion lo marca cuentas/permisos.py */
+body.modo-gestion {
+    --neon: #38e1ff;
+    --neon-suave: #a5f1ff;
+    --neon-brillo: rgba(56, 225, 255, 0.5);
+    --neon-tenue: rgba(56, 225, 255, 0.14);
+    --enlace: #9eeeff;
+}
+
+body.modo-gestion .menu-personal {
+    background: #071a22;
+    border-bottom-color: var(--neon);
+}
+
+.aviso-gestion {
+    background: var(--neon-tenue);
+    border-bottom: 1px solid var(--linea);
+    color: var(--neon-suave);
+    font-family: var(--fuente-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+}
+
+.aviso-gestion .contenedor {
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+}
+
+.aviso-gestion strong {
+    color: var(--neon);
+    text-transform: uppercase;
+}
+
 /* En el celular los menús se desplazan hacia el lado en vez de ocupar varias filas */
 .menu-principal .contenedor,
 .menu-personal .contenedor {
