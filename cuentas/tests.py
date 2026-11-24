@@ -253,3 +253,16 @@ class ModoGestionTests(TestCase):
         cliente = Usuario.objects.create_user("cliente1", password="clave-segura-123")
         self.client.force_login(cliente)
         self.assertNotContains(self.client.get(reverse("cuentas:perfil")), "modo-gestion")
+
+
+class DatosDemoTests(TestCase):
+    def test_carga_datos_y_no_se_repite(self):
+        from io import StringIO
+
+        from django.core.management import CommandError, call_command
+
+        call_command("cargar_datos_demo", stdout=StringIO())
+        self.assertTrue(Usuario.objects.filter(username="admin", rol=Usuario.Rol.ADMINISTRADOR).exists())
+        self.assertTrue(Venta.objects.filter(estado=Venta.Estado.PAGADA, canal=Venta.Canal.WEB).exists())
+        with self.assertRaises(CommandError):
+            call_command("cargar_datos_demo", stdout=StringIO())
