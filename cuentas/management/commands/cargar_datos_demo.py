@@ -62,15 +62,19 @@ class Command(BaseCommand):
                 "La base de datos ya tiene usuarios. Usa una base nueva: en el .env pon DB_NAME=demo.sqlite3, "
                 "corre migrate y vuelve a intentarlo."
             )
-        settings.EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"  # la demo no manda correos
         random.seed(2026)  # siempre los mismos datos
-        with transaction.atomic():
-            self.crear_usuarios()
-            self.crear_inventario()
-            self.crear_torneos()
-            self.crear_compras_a_clientes()
-            self.crear_ventas()
-            self.crear_deseos()
+        backend_original = settings.EMAIL_BACKEND
+        settings.EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"  # la demo no manda correos
+        try:
+            with transaction.atomic():
+                self.crear_usuarios()
+                self.crear_inventario()
+                self.crear_torneos()
+                self.crear_compras_a_clientes()
+                self.crear_ventas()
+                self.crear_deseos()
+        finally:
+            settings.EMAIL_BACKEND = backend_original
         self.stdout.write(self.style.SUCCESS(
             f"Datos de demostración cargados. Usuarios: admin, vendedor, cliente1 a cliente5 (clave {CLAVE})."
         ))
