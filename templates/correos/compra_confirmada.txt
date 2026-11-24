@@ -1,0 +1,20 @@
+{% load precios %}Hola {{ venta.nombre_cliente }}:
+
+{% if inscripcion %}Tu inscripción al torneo «{{ inscripcion.torneo.nombre }}» está confirmada.
+
+Fecha: {{ inscripcion.torneo.fecha_hora|date:"l d/m/Y H:i" }}
+Lugar: Av. Apoquindo 5681, Las Condes.
+Total pagado: {{ venta.total|pesos }} (folio {{ venta.folio }})
+
+Te enviaremos un recordatorio el día antes.{% else %}Recibimos el pago de tu compra {{ venta.folio }}.
+
+{% for detalle in venta.detalles.all %}- {{ detalle.cantidad }} x {{ detalle.descripcion }}
+{% endfor %}
+Total pagado: {{ venta.total|pesos }}
+
+Te avisaremos por correo cuando el pedido esté listo para retiro en Av. Apoquindo 5681, Las Condes.
+Puedes ver tu pedido aquí:
+{{ enlace }}{% endif %}
+
+Emperor TCG
+{{ sitio_url }}

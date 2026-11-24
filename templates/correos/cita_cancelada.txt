@@ -1,0 +1,9 @@
+Hola {{ cita.cliente.get_full_name|default:cita.cliente.username }}:
+
+Tu visita del {{ cita.fecha_hora|date:"l d/m/Y" }} a las {{ cita.fecha_hora|date:"H:i" }} fue cancelada.
+
+Si todavía quieres vender tus cartas, puedes agendar otra visita aquí:
+{{ enlace }}
+
+Emperor TCG
+{{ sitio_url }}

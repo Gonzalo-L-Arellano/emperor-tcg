@@ -150,11 +150,27 @@ def confirmar_pago(venta):
         venta.fecha_anulacion = timezone.now()
         venta.motivo_anulacion = "Sin stock al confirmar el pago"
         venta.save(update_fields=["estado", "requiere_reembolso", "fecha_anulacion", "motivo_anulacion"])
+        _avisar_pago(venta, "No pudimos completar tu compra {folio}", "pago_sin_stock")
         return False
 
     venta.estado = Venta.Estado.PAGADA
     venta.save(update_fields=["estado"])
+    _avisar_pago(venta, "Compra {folio} confirmada", "compra_confirmada")
     return True
+
+
+def _avisar_pago(venta, asunto, plantilla):
+    """Correo al cliente con el resultado de su pago web (compra o inscripción a torneo)."""
+    if not (venta.cliente and venta.cliente.email):
+        return
+    enviar_correo_al_confirmar(
+        venta.cliente.email, asunto.format(folio=venta.folio), plantilla,
+        {
+            "venta": venta,
+            "inscripcion": getattr(venta, "inscripcion", None),
+            "enlace": url_absoluta(reverse("ventas:detalle_compra", args=[venta.pk])),
+        },
+    )
 
 
 @transaction.atomic
