@@ -81,6 +81,7 @@
                         <a href="{% url 'inventario:lista_movimientos' %}" {% if pagina_actual == "lista_movimientos" %}aria-current="page"{% endif %}>Movimientos</a>
                         <a href="{% url 'ventas:reembolsos' %}" {% if pagina_actual == "reembolsos" %}aria-current="page"{% endif %}>Reembolsos</a>
                         <a href="{% url 'cuentas:vendedores' %}" {% if pagina_actual == "vendedores" %}aria-current="page"{% endif %}>Vendedores</a>
+                        <a href="{% url 'reportes:panel' %}" {% if app_actual == "reportes" %}aria-current="page"{% endif %}>Reportes</a>
                     {% endif %}
                 </div>
             </nav>

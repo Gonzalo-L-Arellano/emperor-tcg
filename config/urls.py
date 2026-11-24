@@ -13,6 +13,7 @@ urlpatterns = [
     path("torneos/", include("torneos.urls")),
     path("tienda/", include("tienda.urls")),
     path("compras/", include("compras.urls")),
+    path("reportes/", include("reportes.urls")),
     path("", views.inicio, name="inicio"),
 ]
 
