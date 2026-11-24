@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "tienda",
     "compras",
     "reportes",
+    "gestion",
 ]
 
 MIDDLEWARE = [
@@ -88,6 +89,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "tienda.context_processors.carrito",
+                "gestion.context_processors.panel",
             ],
         },
     },

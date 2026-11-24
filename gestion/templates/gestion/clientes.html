@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Clientes · Gestión{% endblock %}
+
+{% block contenido %}
+    <h1>Clientes</h1>
+
+    <form method="get" class="filtros">
+        <label for="q" class="sr-only">Buscar cliente</label>
+        <input type="search" id="q" name="q" value="{{ texto }}" placeholder="Nombre, usuario, correo o teléfono">
+        <button type="submit">Buscar</button>
+        {% if texto %}<a href="{% url 'gestion:clientes' %}">Limpiar</a>{% endif %}
+    </form>
+
+    <table>
+        <thead>
+            <tr><th>Usuario</th><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Compras</th><th>Total comprado</th><th>Última compra</th><th></th></tr>
+        </thead>
+        <tbody>
+            {% for cliente in clientes %}
+                <tr>
+                    <td><a href="{% url 'gestion:detalle_cliente' cliente.pk %}">{{ cliente.username }}</a>{% if not cliente.is_active %} <span class="estado estado-peligro">Inactivo</span>{% endif %}</td>
+                    <td>{{ cliente.get_full_name|default:"—" }}</td>
+                    <td>{{ cliente.email|default:"—" }}</td>
+                    <td>{{ cliente.telefono|default:"—" }}</td>
+                    <td>{{ cliente.cantidad_compras }}</td>
+                    <td>{{ cliente.total_comprado|pesos }}</td>
+                    <td>{{ cliente.ultima_compra|date:"d/m/Y"|default:"—" }}</td>
+                    <td><a class="boton boton-secundario boton-chico" href="{% url 'gestion:detalle_cliente' cliente.pk %}">Ver ficha</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8">{% if texto %}Ningún cliente coincide con «{{ texto }}».{% else %}Todavía no hay clientes registrados.{% endif %}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <p class="dato">Se muestran hasta 100 clientes, los que compraron más recientemente primero.</p>
+{% endblock %}

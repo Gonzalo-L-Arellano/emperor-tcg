@@ -1,0 +1,511 @@
+/* ==========================================================================
+   Panel de gestión (personal): tema claro sobre los mismos componentes de estilos.css.
+   base_gestion.html carga estilos.css y después este archivo. Solo aplica con body.gestion.
+   Menú lateral oscuro con toques magenta de la tienda; área de trabajo clara.
+   ========================================================================== */
+
+body.gestion {
+    --neon: #a21caf;
+    --neon-suave: #86198f;
+    --neon-brillo: rgba(162, 28, 175, 0.25);
+    --neon-tenue: rgba(162, 28, 175, 0.08);
+    --fondo: #f5f5f8;
+    --fondo-oscuro: #1c1a24;
+    --panel: #ffffff;
+    --panel-2: #f7f5fa;
+    --linea: #e3e1ea;
+    --tinta: #1f1d29;
+    --tinta-suave: #5f5b6e;
+    --enlace: #7e22ce;
+    --exito: #15803d;
+    --aviso: #b45309;
+    --peligro: #b91c1c;
+    --peligro-suave: #b91c1c;
+    --fuente-titulo: "Inter", system-ui, sans-serif;
+    --fuente-texto: "Inter", system-ui, sans-serif;
+    --radio: 10px;
+    --menu: #1c1a24;
+    --menu-tinta: #d9d6e3;
+    --menu-suave: #8b869c;
+    font-size: 0.9375rem;
+}
+
+body.gestion a:hover {
+    color: #581c87;
+}
+
+/* ---------- Estructura: menú lateral + área de trabajo ---------- */
+
+.gestion-marco {
+    display: flex;
+    min-height: 100vh;
+}
+
+.gestion-menu {
+    position: sticky;
+    top: 0;
+    flex: 0 0 236px;
+    height: 100vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.25rem 0.85rem;
+    box-sizing: border-box;
+    background: var(--menu);
+    color: var(--menu-tinta);
+}
+
+.gestion-marca {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0 0.4rem;
+    text-decoration: none;
+}
+
+.gestion-marca img {
+    border-radius: 50%;
+}
+
+.gestion-marca strong {
+    display: block;
+    font-family: "Tektur", sans-serif;
+    font-size: 1rem;
+    color: #ffffff;
+}
+
+.gestion-marca small {
+    display: block;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: #e879f9;
+}
+
+.gestion-menu nav {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.gestion-menu nav a,
+.gestion-cuenta a {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.875rem;
+    border-radius: 8px;
+    color: var(--menu-tinta);
+    text-decoration: none;
+}
+
+.gestion-menu nav a:hover,
+.gestion-cuenta a:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+}
+
+.gestion-menu a[aria-current="page"] {
+    background: rgba(226, 75, 255, 0.18);
+    color: #f5d0fe;
+    font-weight: 600;
+}
+
+.gestion-grupo {
+    padding: 0.65rem 0.65rem 0.15rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--menu-suave);
+}
+
+.gestion-aviso {
+    margin-left: auto;
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: #e24bff;
+    color: var(--menu);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.gestion-cuenta {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid #2f2c3b;
+    font-size: 0.875rem;
+}
+
+.gestion-cuenta small {
+    color: var(--menu-suave);
+}
+
+.gestion-menu .gestion-tienda {
+    color: #e879f9;
+    font-weight: 600;
+}
+
+body.gestion .gestion-salir {
+    min-height: 0;
+    padding: 0.4rem 0.65rem;
+    border: 0;
+    background: none;
+    color: var(--menu-suave);
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+
+body.gestion .gestion-salir:hover {
+    box-shadow: none;
+    transform: none;
+    color: #ffffff;
+}
+
+.gestion-area {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.gestion-cabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 1.75rem;
+    border-bottom: 1px solid var(--linea);
+    background: #ffffff;
+}
+
+.gestion-buscador {
+    flex: 1 1 260px;
+    max-width: 460px;
+}
+
+body.gestion .gestion-buscador input {
+    width: 100%;
+    background: #fafafc;
+}
+
+.gestion-fecha {
+    margin-left: auto;
+    color: var(--tinta-suave);
+    font-size: 0.875rem;
+}
+
+body.gestion .mensajes {
+    margin: 1rem 1.75rem 0;
+}
+
+body.gestion .contenido {
+    max-width: none;
+    margin: 0;
+    padding: 1.5rem 1.75rem 3rem;
+}
+
+/* ---------- Tipografía y componentes en claro ---------- */
+
+body.gestion h1,
+body.gestion h2,
+body.gestion .titulo-neon,
+body.gestion .precio-grande,
+body.gestion .totales .total,
+body.gestion .resumen-tarjeta strong {
+    color: var(--tinta);
+    text-shadow: none;
+    text-transform: none;
+}
+
+body.gestion .contenido h1 {
+    font-size: 1.5rem;
+    text-shadow: none;
+}
+
+body.gestion .contenido h2 {
+    margin: 1.75rem 0 0.75rem;
+    font-size: 1.125rem;
+    text-shadow: none;
+}
+
+body.gestion button,
+body.gestion .boton {
+    min-height: 40px;
+    padding: 0 1.1rem;
+    border-radius: 8px;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+body.gestion button:hover,
+body.gestion .boton:hover {
+    background: #86198f;
+    border-color: #86198f;
+    box-shadow: none;
+    transform: none;
+    color: #ffffff;
+}
+
+body.gestion .boton-secundario,
+body.gestion .filtros button,
+body.gestion td button {
+    border-color: #c9ccd4;
+    background: #ffffff;
+    color: var(--tinta);
+}
+
+body.gestion .boton-secundario:hover,
+body.gestion .filtros button:hover,
+body.gestion td button:hover {
+    border-color: var(--neon);
+    background: var(--neon-tenue);
+    color: var(--tinta);
+}
+
+body.gestion .filtros button {
+    border-color: #6b21a8;
+    background: #6b21a8;
+    color: #ffffff;
+}
+
+body.gestion .boton-peligro {
+    border-color: #fecaca;
+    background: #ffffff;
+    color: var(--peligro);
+}
+
+body.gestion .boton-peligro:hover {
+    border-color: var(--peligro);
+    background: #fef2f2;
+    color: var(--peligro);
+}
+
+body.gestion .boton-chico,
+body.gestion td button,
+body.gestion td .boton {
+    min-height: 32px;
+    padding: 0 0.75rem;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+}
+
+body.gestion input,
+body.gestion select,
+body.gestion textarea {
+    min-height: 40px;
+    border-color: #c9ccd4;
+    border-radius: 6px;
+    background: #ffffff;
+    color: var(--tinta);
+}
+
+body.gestion input:focus,
+body.gestion select:focus,
+body.gestion textarea:focus {
+    box-shadow: 0 0 0 3px rgba(162, 28, 175, 0.18);
+}
+
+body.gestion input[type="file"]::file-selector-button {
+    border-color: #c9ccd4;
+    border-radius: 6px;
+    color: var(--tinta);
+}
+
+body.gestion .filtros {
+    padding: 0.85rem;
+    border: 1px solid #e1e3e8;
+    border-radius: 6px;
+    background: #ffffff;
+}
+
+/* Tablas al estilo Mundo Cartas: encabezado morado y filas alternadas */
+body.gestion table {
+    border-color: #d6d8de;
+    border-radius: 6px;
+    font-size: 0.875rem;
+}
+
+body.gestion thead th {
+    background: linear-gradient(#7e22ce, #6b21a8);
+    color: #ffffff;
+    font-family: var(--fuente-texto);
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+}
+
+body.gestion th,
+body.gestion td {
+    padding: 0.6rem 0.85rem;
+    border-bottom-color: #e5e7eb;
+}
+
+body.gestion tbody tr:nth-child(odd) {
+    background: #faf5ff;
+}
+
+body.gestion tbody tr:hover {
+    background: #f3e8ff;
+}
+
+body.gestion .resumen-tarjeta {
+    border-color: var(--linea);
+    border-radius: 12px;
+}
+
+body.gestion .resumen-tarjeta strong {
+    font-family: var(--fuente-texto);
+    font-size: 1.75rem;
+}
+
+body.gestion .resumen-tarjeta span {
+    font-family: var(--fuente-texto);
+}
+
+body.gestion .resumen-aviso strong {
+    color: var(--aviso);
+}
+
+body.gestion .resumen-peligro strong {
+    color: var(--peligro);
+}
+
+body.gestion .totales,
+body.gestion .imagen-carta,
+body.gestion .precio-publico {
+    box-shadow: none;
+}
+
+body.gestion .insignia {
+    box-shadow: none;
+}
+
+body.gestion .mensaje {
+    background: #ffffff;
+}
+
+/* Etiquetas de estado (pagada, en preparación, etc.) */
+.estado {
+    display: inline-block;
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    background: #ede9fe;
+    color: #5b21b6;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.estado-ok {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.estado-aviso {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.estado-peligro {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+/* Paneles del inicio del panel */
+.panel-columnas {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.panel-caja {
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--linea);
+    border-radius: 12px;
+    background: #ffffff;
+}
+
+body.gestion .panel-caja h2 {
+    margin-top: 0;
+}
+
+.panel-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.panel-lista small {
+    display: block;
+    color: var(--tinta-suave);
+}
+
+.titulo-con-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+body.gestion .titulo-con-acciones h1,
+body.gestion .titulo-con-acciones h2,
+body.gestion .pos h2 {
+    margin: 0;
+}
+
+/* ---------- Celular y tablet: el menú pasa arriba ---------- */
+
+@media (max-width: 900px) {
+    .gestion-marco {
+        flex-direction: column;
+    }
+
+    .gestion-menu {
+        position: static;
+        height: auto;
+        flex-basis: auto;
+    }
+
+    .gestion-menu nav {
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
+    .gestion-grupo {
+        width: 100%;
+    }
+
+    .panel-columnas {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media print {
+    .gestion-marco {
+        display: block;
+    }
+
+    body.gestion .contenido {
+        padding: 0;
+    }
+
+    body.gestion thead th {
+        background: none;
+        color: #000000;
+    }
+
+    body.gestion tbody tr:nth-child(odd) {
+        background: none;
+    }
+}

@@ -1,0 +1,123 @@
+{% load static %}
+{# Diseño de la tienda pública. Las páginas extienden "base.html", que elige este o base_gestion.html #}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}Emperor TCG{% endblock %}</title>
+    <meta name="description" content="Tienda de Gundam Card Game en Las Condes: cartas sueltas, producto sellado y torneos.">
+    <link rel="icon" href="{% static 'img/logo.png' %}">
+    {# Letras: Tektur (títulos), Space Grotesk (textos) y JetBrains Mono (detalles) #}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&family=Tektur:wght@500;700&display=swap">
+    <link rel="stylesheet" href="{% static 'css/estilos.css' %}">
+    {% block head_extra %}{% endblock %}
+</head>
+<body>
+    <a class="saltar" href="#contenido">Ir al contenido</a>
+
+    <div class="barra-superior">
+        <div class="contenedor">
+            <span>Tienda en Av. Apoquindo 5681, Las Condes</span>
+            <span>Especialistas en Gundam Card Game</span>
+            <a href="https://www.instagram.com/emperortcgcl/" rel="noopener">@emperortcgcl</a>
+        </div>
+    </div>
+
+    <header class="encabezado">
+        <div class="contenedor">
+            <a href="{% url 'inicio' %}" class="marca">
+                <img src="{% static 'img/logo.png' %}" alt="" width="56" height="56">
+                <span class="titulo-neon parpadeo">Emperor TCG</span>
+            </a>
+            <nav class="menu-cuenta" aria-label="Tu cuenta">
+                {% if user.is_authenticated %}
+                    <span class="saludo">Hola, {{ user.username }}</span>
+                    <a class="enlace-pildora" href="{% url 'tienda:carrito' %}" {% if request.resolver_match.view_name == "tienda:carrito" %}aria-current="page"{% endif %}>Carrito{% if cantidad_carrito %} ({{ cantidad_carrito }}){% endif %}</a>
+                    {% if user.es_cliente %}
+                        <a class="enlace-pildora" href="{% url 'ventas:mis_compras' %}">Mis compras</a>
+                        <a class="enlace-pildora" href="{% url 'compras:mis_citas' %}">Mis visitas</a>
+                        <a class="enlace-pildora" href="{% url 'tienda:mis_deseos' %}">Deseos{% if deseos_disponibles %} <span class="aviso-pildora" title="Cartas de tu lista con stock">{{ deseos_disponibles }} disponible{{ deseos_disponibles|pluralize }}</span>{% endif %}</a>
+                    {% endif %}
+                    {% if user.es_administrador or user.es_vendedor %}
+                        <a class="boton boton-chico" href="{% url 'gestion:inicio' %}">Panel de gestión</a>
+                    {% endif %}
+                    <a class="enlace-pildora" href="{% url 'cuentas:perfil' %}">Mi perfil</a>
+                    {# Cerrar sesión es por POST (Django 5 no acepta GET) #}
+                    <form method="post" action="{% url 'cuentas:logout' %}" class="en-linea">
+                        {% csrf_token %}
+                        <button type="submit" class="boton-secundario boton-chico">Salir</button>
+                    </form>
+                {% else %}
+                    <a class="enlace-pildora" href="{% url 'cuentas:login' %}">Ingresar</a>
+                    <a class="boton boton-chico" href="{% url 'cuentas:registro' %}">Crear cuenta</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    {% with pagina_actual=request.resolver_match.url_name app_actual=request.resolver_match.app_name %}
+        <nav class="menu-principal" aria-label="Secciones de la tienda">
+            <div class="contenedor">
+                <a href="{% url 'inicio' %}" {% if pagina_actual == "inicio" %}aria-current="page"{% endif %}>Inicio</a>
+                <a href="{% url 'torneos:lista_torneos' %}" {% if app_actual == "torneos" %}aria-current="page"{% endif %}>Torneos</a>
+                <a href="{% url 'tienda:catalogo_cartas' %}" {% if seccion_tienda == "cartas" %}aria-current="page"{% endif %}>Cartas sueltas</a>
+                <a href="{% url 'tienda:catalogo_sellado' %}" {% if seccion_tienda == "sellado" %}aria-current="page"{% endif %}>Producto sellado</a>
+                <a href="{% url 'compras:se_busca' %}" {% if seccion_tienda == "se_busca" %}aria-current="page"{% endif %}>Vende tus cartas</a>
+                {# Cuando exista mazos va aquí: Arma tu mazo #}
+            </div>
+        </nav>
+
+    {% endwith %}
+
+    {% if messages %}
+        <div class="contenedor">
+            <ul class="mensajes">
+                {% for message in messages %}
+                    <li class="mensaje {{ message.tags }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    {# Las páginas internas usan "contenido" (ancho limitado); el inicio lo deja vacío para ocupar todo el ancho #}
+    <main id="contenido" class="{% block clase_main %}contenido{% endblock %}">
+        {% block contenido %}{% endblock %}
+    </main>
+
+    <footer class="pie">
+        <div class="contenedor pie-columnas">
+            <div class="pie-columna">
+                <a href="{% url 'inicio' %}" class="marca">
+                    <img src="{% static 'img/logo.png' %}" alt="" width="48" height="48">
+                    <span class="titulo-neon">Emperor TCG</span>
+                </a>
+                <p>Tienda de cartas coleccionables especializada en Gundam Card Game.</p>
+            </div>
+            <div class="pie-columna">
+                <strong class="pie-titulo">La tienda</strong>
+                <span>Av. Apoquindo 5681, Las Condes, Santiago</span>
+                {# Falta el horario de atención (lo entrega el dueño) #}
+                <a href="https://www.instagram.com/emperortcgcl/" rel="noopener">Instagram @emperortcgcl</a>
+            </div>
+            <div class="pie-columna">
+                <strong class="pie-titulo">Navegar</strong>
+                <a href="{% url 'inicio' %}">Inicio</a>
+                <a href="{% url 'torneos:lista_torneos' %}">Torneos</a>
+                {% if user.is_authenticated %}
+                    <a href="{% url 'cuentas:perfil' %}">Mi perfil</a>
+                {% else %}
+                    <a href="{% url 'cuentas:registro' %}">Crear cuenta</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="contenedor pie-final">
+            <span>© {% now "Y" %} Emperor TCG</span>
+            <span>Tienda especializada en Gundam Card Game</span>
+        </div>
+    </footer>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

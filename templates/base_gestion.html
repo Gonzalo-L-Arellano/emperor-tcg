@@ -1,0 +1,107 @@
+{% load static %}
+{# Diseño del panel de gestión (personal). Mismos bloques que base_publica.html #}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}Gestión · Emperor TCG{% endblock %}</title>
+    <link rel="icon" href="{% static 'img/logo.png' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Tektur:wght@700&display=swap">
+    {# estilos.css trae los componentes; gestion.css los pasa a tema claro #}
+    <link rel="stylesheet" href="{% static 'css/estilos.css' %}">
+    <link rel="stylesheet" href="{% static 'css/gestion.css' %}">
+    {% block head_extra %}{% endblock %}
+</head>
+<body class="gestion">
+    <a class="saltar" href="#contenido">Ir al contenido</a>
+    <div class="gestion-marco">
+        {% with v=request.resolver_match.view_name %}
+        <aside class="gestion-menu no-imprimir">
+            <a href="{% url 'gestion:inicio' %}" class="gestion-marca">
+                <img src="{% static 'img/logo.png' %}" alt="" width="38" height="38">
+                <span><strong>EMPEROR TCG</strong><small>GESTIÓN</small></span>
+            </a>
+            <nav aria-label="Menú de gestión">
+                <a href="{% url 'gestion:inicio' %}" {% if v == "gestion:inicio" %}aria-current="page"{% endif %}>Inicio</a>
+
+                <span class="gestion-grupo">Ventas</span>
+                <a href="{% url 'ventas:pos' %}" {% if v == "ventas:pos" %}aria-current="page"{% endif %}>Punto de venta</a>
+                <a href="{% url 'ventas:lista_ventas' %}" {% if v == "ventas:lista_ventas" or v == "ventas:detalle_venta" or v == "ventas:anular_venta" %}aria-current="page"{% endif %}>Ventas</a>
+                <a href="{% url 'ventas:retiros' %}" {% if v == "ventas:retiros" %}aria-current="page"{% endif %}>Retiros{% if aviso_retiros %} <span class="gestion-aviso" title="Pedidos por preparar">{{ aviso_retiros }}</span>{% endif %}</a>
+                <a href="{% url 'ventas:cierre_caja' %}" {% if v == "ventas:cierre_caja" or v == "ventas:detalle_cierre" or v == "ventas:lista_cierres" %}aria-current="page"{% endif %}>Cierre de caja</a>
+                {% if user.es_administrador %}
+                    <a href="{% url 'ventas:reembolsos' %}" {% if v == "ventas:reembolsos" %}aria-current="page"{% endif %}>Reembolsos{% if aviso_reembolsos %} <span class="gestion-aviso" title="Reembolsos pendientes">{{ aviso_reembolsos }}</span>{% endif %}</a>
+                {% endif %}
+
+                <span class="gestion-grupo">Clientes y compras</span>
+                <a href="{% url 'gestion:clientes' %}" {% if v == "gestion:clientes" or v == "gestion:detalle_cliente" %}aria-current="page"{% endif %}>Clientes</a>
+                <a href="{% url 'compras:agenda' %}" {% if v == "compras:agenda" or v == "compras:tasar" %}aria-current="page"{% endif %}>Agenda de visitas</a>
+                <a href="{% url 'compras:lista_compras' %}" {% if v == "compras:lista_compras" or v == "compras:detalle_compra" %}aria-current="page"{% endif %}>Compras a clientes</a>
+                {% if user.es_administrador %}
+                    <a href="{% url 'compras:lista_buscadas' %}" {% if v == "compras:lista_buscadas" or v == "compras:crear_buscada" or v == "compras:editar_buscada" %}aria-current="page"{% endif %}>Se busca</a>
+                {% endif %}
+
+                <span class="gestion-grupo">Inventario</span>
+                <a href="{% url 'inventario:lista_cartas' %}" {% if v == "inventario:lista_cartas" or v == "inventario:detalle_carta" or v == "inventario:crear_carta" or v == "inventario:editar_carta" %}aria-current="page"{% endif %}>Cartas sueltas</a>
+                <a href="{% url 'inventario:lista_productos' %}" {% if v == "inventario:lista_productos" or v == "inventario:crear_producto" or v == "inventario:editar_producto" %}aria-current="page"{% endif %}>Producto sellado</a>
+                <a href="{% url 'inventario:lista_aperturas' %}" {% if v == "inventario:lista_aperturas" or v == "inventario:crear_apertura" or v == "inventario:detalle_apertura" %}aria-current="page"{% endif %}>Aperturas</a>
+                {% if user.es_administrador %}
+                    <a href="{% url 'inventario:lista_movimientos' %}" {% if v == "inventario:lista_movimientos" %}aria-current="page"{% endif %}>Movimientos</a>
+                    <a href="{% url 'inventario:lista_expansiones' %}" {% if v == "inventario:lista_expansiones" or v == "inventario:crear_expansion" or v == "inventario:editar_expansion" %}aria-current="page"{% endif %}>Expansiones</a>
+                    <a href="{% url 'inventario:lista_categorias' %}" {% if v == "inventario:lista_categorias" or v == "inventario:crear_categoria" or v == "inventario:editar_categoria" %}aria-current="page"{% endif %}>Categorías</a>
+                    <a href="{% url 'inventario:importar_cartas' %}" {% if v == "inventario:importar_cartas" or v == "inventario:importar_productos" %}aria-current="page"{% endif %}>Importar Excel</a>
+                {% endif %}
+                {% if user.es_administrador or perms.inventario.imprimir_qr %}
+                    <a href="{% url 'inventario:seleccionar_qr' %}" {% if v == "inventario:seleccionar_qr" %}aria-current="page"{% endif %}>Etiquetas QR</a>
+                {% endif %}
+
+                <span class="gestion-grupo">Tienda</span>
+                <a href="{% url 'gestion:torneos' %}" {% if v == "gestion:torneos" or v == "torneos:gestionar_torneo" or v == "torneos:crear_torneo" or v == "torneos:editar_torneo" or v == "torneos:registrar_resultados" or v == "torneos:suspender_torneo" %}aria-current="page"{% endif %}>Torneos</a>
+                {# Cuando exista mazos va aquí: Mazos #}
+
+                {% if user.es_administrador %}
+                    <span class="gestion-grupo">Administración</span>
+                    <a href="{% url 'reportes:panel' %}" {% if v == "reportes:panel" %}aria-current="page"{% endif %}>Reportes</a>
+                    <a href="{% url 'cuentas:vendedores' %}" {% if v == "cuentas:vendedores" or v == "cuentas:crear_vendedor" or v == "cuentas:editar_vendedor" %}aria-current="page"{% endif %}>Vendedores</a>
+                {% endif %}
+            </nav>
+            <div class="gestion-cuenta">
+                <a href="{% url 'inicio' %}" class="gestion-tienda">Ver tienda pública ↗</a>
+                <a href="{% url 'cuentas:perfil' %}" {% if v == "cuentas:perfil" %}aria-current="page"{% endif %}>{{ user.get_full_name|default:user.username }} · <small>{{ user.get_rol_display }}</small></a>
+                <form method="post" action="{% url 'cuentas:logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="gestion-salir">Cerrar sesión</button>
+                </form>
+            </div>
+        </aside>
+        {% endwith %}
+
+        <div class="gestion-area">
+            <header class="gestion-cabecera no-imprimir">
+                <form method="get" action="{% url 'gestion:buscar' %}" class="gestion-buscador" role="search">
+                    <label for="buscar-general" class="sr-only">Buscar</label>
+                    <input type="search" id="buscar-general" name="q" value="{{ busqueda_general|default:'' }}" placeholder="Buscar folio, carta, producto o cliente…">
+                </form>
+                <span class="gestion-fecha">{% now "l d/m/Y" %}</span>
+                <a href="{% url 'ventas:pos' %}" class="boton boton-chico">+ Nueva venta</a>
+            </header>
+
+            {% if messages %}
+                <ul class="mensajes">
+                    {% for message in messages %}
+                        <li class="mensaje {{ message.tags }}">{{ message }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+
+            <main id="contenido" class="{% block clase_main %}contenido{% endblock %}">
+                {% block contenido %}{% endblock %}
+            </main>
+        </div>
+    </div>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -82,22 +82,21 @@ class InicioTests(TestCase):
 
 
 class MenuTests(TestCase):
-    """El menú de gestión solo aparece al personal (los permisos reales están en cada vista)."""
+    """En la tienda pública el personal ve un acceso al panel; clientes y visitantes no."""
 
-    def test_vendedor_ve_menu_de_gestion(self):
+    def test_vendedor_ve_acceso_al_panel(self):
         Usuario.objects.create_user("vendedor1", password=CLAVE, rol=Usuario.Rol.VENDEDOR)
         self.client.login(username="vendedor1", password=CLAVE)
         respuesta = self.client.get(reverse("inicio"))
-        self.assertContains(respuesta, 'aria-label="Gestión de la tienda"')
-        self.assertContains(respuesta, reverse("ventas:pos"))
-        self.assertNotContains(respuesta, reverse("cuentas:vendedores"))
+        self.assertContains(respuesta, reverse("gestion:inicio"))
+        self.assertNotContains(respuesta, 'aria-label="Menú de gestión"')  # la tienda no muestra el menú lateral
 
-    def test_cliente_y_anonimo_no_ven_menu_de_gestion(self):
+    def test_cliente_y_anonimo_no_ven_acceso_al_panel(self):
         respuesta = self.client.get(reverse("inicio"))
-        self.assertNotContains(respuesta, 'aria-label="Gestión de la tienda"')
+        self.assertNotContains(respuesta, reverse("gestion:inicio"))
 
         Usuario.objects.create_user("cliente1", password=CLAVE)
         self.client.login(username="cliente1", password=CLAVE)
         respuesta = self.client.get(reverse("inicio"))
-        self.assertNotContains(respuesta, 'aria-label="Gestión de la tienda"')
+        self.assertNotContains(respuesta, reverse("gestion:inicio"))
         self.assertContains(respuesta, reverse("ventas:mis_compras"))
