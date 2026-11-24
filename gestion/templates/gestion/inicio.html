@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Inicio · Gestión{% endblock %}
+
+{% block contenido %}
+    <h1>Hola, {{ user.first_name|default:user.username }}</h1>
+
+    <div class="resumen">
+        <a class="resumen-tarjeta" href="{% url 'ventas:lista_ventas' %}">
+            <strong>{{ hoy.ventas_total|pesos }}</strong>
+            <span>Ventas de hoy · {{ hoy.ventas_cantidad }} ({{ hoy.ventas_web }} web)</span>
+        </a>
+        <a class="resumen-tarjeta" href="{% url 'ventas:cierre_caja' %}">
+            <strong>{{ hoy.efectivo_neto|pesos }}</strong>
+            <span>Efectivo del día (ventas − compras)</span>
+        </a>
+        <a class="resumen-tarjeta{% if hoy.por_preparar %} resumen-aviso{% endif %}" href="{% url 'ventas:retiros' %}">
+            <strong>{{ hoy.por_preparar }}</strong>
+            <span>Pedidos por preparar · {{ hoy.listos }} listo{{ hoy.listos|pluralize }}</span>
+        </a>
+        <a class="resumen-tarjeta{% if hoy.productos_criticos %} resumen-peligro{% endif %}" href="{% url 'inventario:lista_productos' %}?alerta=critico">
+            <strong>{{ hoy.productos_criticos }}</strong>
+            <span>Productos en stock crítico · {{ hoy.cartas_ultima_unidad }} carta{{ hoy.cartas_ultima_unidad|pluralize }} en última unidad</span>
+        </a>
+    </div>
+
+    <div class="panel-columnas">
+        <section>
+            <div class="titulo-con-acciones">
+                <h2>Últimas ventas</h2>
+                <a href="{% url 'ventas:lista_ventas' %}">Ver todas</a>
+            </div>
+            <table>
+                <thead><tr><th>Folio</th><th>Fecha</th><th>Canal</th><th>Cliente</th><th>Medio</th><th>Total</th></tr></thead>
+                <tbody>
+                    {% for venta in ultimas_ventas %}
+                        <tr>
+                            <td><a href="{% url 'ventas:detalle_venta' venta.pk %}">{{ venta.folio }}</a></td>
+                            <td>{{ venta.fecha|date:"d/m H:i" }}</td>
+                            <td>{{ venta.get_canal_display }}</td>
+                            <td>{{ venta.nombre_cliente|default:"—" }}</td>
+                            <td>{{ venta.get_medio_pago_display }}</td>
+                            <td>{{ venta.total|pesos }}</td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="6">Todavía no hay ventas.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <section class="panel-caja">
+            <h2>Hoy y esta semana</h2>
+            <ul class="panel-lista">
+                {% for cita in agenda.citas %}
+                    <li>
+                        <strong>{{ cita.fecha_hora|time:"H:i" }}</strong> Visita de {{ cita.cliente.get_full_name|default:cita.cliente.username }}
+                        <small>{% for item in cita.items.all %}{{ item.cantidad }} x {{ item.carta_buscada.carta.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %} · <a href="{% url 'compras:tasar' cita.pk %}">Tasar</a></small>
+                    </li>
+                {% endfor %}
+                {% for torneo in agenda.torneos %}
+                    <li>
+                        <strong>{{ torneo.fecha_hora|date:"D d/m H:i" }}</strong> {{ torneo.nombre }}
+                        <small>{{ torneo.cupos_ocupados }} de {{ torneo.cupos }} cupos · <a href="{% url 'torneos:gestionar_torneo' torneo.pk %}">Gestionar</a></small>
+                    </li>
+                {% endfor %}
+                {% if reembolsos %}
+                    <li>
+                        <strong>{{ reembolsos }} reembolso{{ reembolsos|pluralize }} pendiente{{ reembolsos|pluralize }}</strong>
+                        <small><a href="{% url 'ventas:reembolsos' %}">Ir a reembolsos</a></small>
+                    </li>
+                {% endif %}
+                {% if not agenda.citas and not agenda.torneos and not reembolsos %}
+                    <li class="texto-vacio">Sin visitas ni torneos próximos.</li>
+                {% endif %}
+            </ul>
+        </section>
+    </div>
+{% endblock %}

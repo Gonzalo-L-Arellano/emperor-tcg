@@ -14,6 +14,7 @@ urlpatterns = [
     path("tienda/", include("tienda.urls")),
     path("compras/", include("compras.urls")),
     path("reportes/", include("reportes.urls")),
+    path("gestion/", include("gestion.urls")),
     path("", views.inicio, name="inicio"),
 ]
 

@@ -1,7 +1,9 @@
 from django.contrib import messages
 from django.contrib.auth import login
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from ventas.actividad import actividad_del_personal, resumen_del_cliente
@@ -11,7 +13,21 @@ from .models import Usuario
 from .permisos import solo_administrador
 
 
-# --- Registro y perfil ---
+# --- Sesión, registro y perfil ---
+
+
+class IngresarView(auth_views.LoginView):
+    """Login de Django. Sin `next`, el personal llega al panel de gestión y el cliente a la tienda."""
+
+    template_name = "cuentas/login.html"
+    redirect_authenticated_user = True
+
+    def get_default_redirect_url(self):
+        usuario = self.request.user
+        if usuario.es_administrador or usuario.es_vendedor:
+            return reverse("gestion:inicio")
+        return super().get_default_redirect_url()
+
 
 
 def registro(request):
