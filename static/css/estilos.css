@@ -1666,6 +1666,28 @@ a.resumen-tarjeta:hover {
     font-weight: 700;
 }
 
+.stock-ok {
+    color: var(--exito);
+    font-weight: 700;
+}
+
+/* Lista de deseos: carta agotada en el catálogo y aviso en el menú */
+.insignia-agotada {
+    border-color: var(--tinta-suave);
+    box-shadow: none;
+    color: var(--tinta-suave);
+}
+
+.aviso-pildora {
+    margin-left: 0.3rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: var(--exito);
+    color: var(--fondo-oscuro);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
 .imagen-carta {
     display: block;
     max-width: 240px;

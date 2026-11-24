@@ -104,3 +104,26 @@ class PagoWebpay(models.Model):
 
     def __str__(self):
         return f"{self.orden_compra} - {self.get_estado_display()}"
+
+
+class Deseo(models.Model):
+    """Carta que un cliente quiere comprar. Se le avisa por correo cuando vuelve a haber stock.
+
+    esperando_stock=True mientras la carta está agotada; al llegar stock se avisa una vez y pasa a False.
+    Si la carta se vuelve a agotar, el deseo vuelve a esperar (tienda/deseos.py).
+    """
+
+    cliente = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="deseos")
+    carta = models.ForeignKey("inventario.Carta", on_delete=models.CASCADE, related_name="deseos")
+    esperando_stock = models.BooleanField(default=True)
+    fecha_aviso = models.DateTimeField(null=True, blank=True, help_text="Último aviso de stock enviado")
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Deseo"
+        verbose_name_plural = "Lista de deseos"
+        ordering = ["-fecha"]
+        constraints = [models.UniqueConstraint(fields=["cliente", "carta"], name="deseo_unico_por_cliente")]
+
+    def __str__(self):
+        return f"{self.cliente} quiere {self.carta}"

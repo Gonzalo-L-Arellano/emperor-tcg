@@ -38,6 +38,7 @@
                     {% if user.es_cliente %}
                         <a class="enlace-pildora" href="{% url 'ventas:mis_compras' %}">Mis compras</a>
                         <a class="enlace-pildora" href="{% url 'compras:mis_citas' %}">Mis visitas</a>
+                        <a class="enlace-pildora" href="{% url 'tienda:mis_deseos' %}">Deseos{% if deseos_disponibles %} <span class="aviso-pildora" title="Cartas de tu lista con stock">{{ deseos_disponibles }} disponible{{ deseos_disponibles|pluralize }}</span>{% endif %}</a>
                     {% endif %}
                     <a class="enlace-pildora" href="{% url 'cuentas:perfil' %}">Mi perfil</a>
                     {# Cerrar sesión es por POST (Django 5 no acepta GET) #}

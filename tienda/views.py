@@ -15,9 +15,10 @@ from torneos.servicios import TorneoError, inscribir_web
 from ventas.servicios import crear_venta_pendiente, describir
 
 from . import carrito, webpay
-from .consultas import cartas_disponibles, estados_con_stock, productos_disponibles
+from .consultas import cartas_del_catalogo, estados_con_stock, productos_disponibles
+from .deseos import agregar_deseo, deseos_con_disponibilidad, quitar_deseo
 from .forms import AgregarForm, CambiarCantidadForm
-from .models import ItemCarrito, PagoWebpay
+from .models import Deseo, ItemCarrito, PagoWebpay
 
 POR_PAGINA = 24
 
@@ -43,7 +44,8 @@ ORDEN_SELLADO = {
 
 
 def catalogo_cartas(request):
-    cartas = cartas_disponibles().select_related("expansion")
+    incluir_agotadas = request.GET.get("agotadas") == "1"
+    cartas = cartas_del_catalogo(incluir_agotadas).select_related("expansion")
 
     busqueda = request.GET.get("q", "").strip()
     if busqueda:
@@ -61,6 +63,7 @@ def catalogo_cartas(request):
         "tipos": Carta.Tipo.choices,
         "colores": Carta.Color.choices,
         "opciones_orden": OPCIONES_ORDEN,
+        "incluir_agotadas": incluir_agotadas,
         "seccion_tienda": "cartas",
     }
     return render(request, "tienda/catalogo_cartas.html", contexto)
@@ -68,8 +71,41 @@ def catalogo_cartas(request):
 
 def detalle_carta(request, pk):
     carta = get_object_or_404(Carta.objects.select_related("expansion"), pk=pk, activo=True)
-    contexto = {"carta": carta, "estados": estados_con_stock(carta), "seccion_tienda": "cartas"}
+    en_deseos = request.user.is_authenticated and Deseo.objects.filter(cliente=request.user, carta=carta).exists()
+    contexto = {"carta": carta, "estados": estados_con_stock(carta), "en_deseos": en_deseos, "seccion_tienda": "cartas"}
     return render(request, "tienda/detalle_carta.html", contexto)
+
+
+# --- Lista de deseos ---
+
+
+@login_required
+def mis_deseos(request):
+    contexto = {"deseos": deseos_con_disponibilidad(request.user)}
+    return render(request, "tienda/mis_deseos.html", contexto)
+
+
+@login_required
+@require_POST
+def agregar_a_deseos(request, pk):
+    carta = get_object_or_404(Carta, pk=pk, activo=True)
+    deseo = agregar_deseo(request.user, carta)
+    if deseo.esperando_stock:
+        messages.success(request, f"{carta.nombre} quedó en tu lista de deseos. Te avisaremos por correo cuando llegue.")
+    else:
+        messages.success(request, f"{carta.nombre} quedó en tu lista de deseos.")
+    return redirect("tienda:detalle_carta", pk=carta.pk)
+
+
+@login_required
+@require_POST
+def quitar_de_deseos(request, pk):
+    carta = get_object_or_404(Carta, pk=pk)
+    quitar_deseo(request.user, carta)
+    messages.success(request, f"{carta.nombre} salió de tu lista de deseos.")
+    if request.POST.get("volver") == "lista":
+        return redirect("tienda:mis_deseos")
+    return redirect("tienda:detalle_carta", pk=carta.pk)
 
 
 # --- Producto sellado ---

@@ -1,6 +1,7 @@
 """Consultas de solo lectura del catálogo público (también las usa el inicio)."""
 
-from django.db.models import Count, Min, Sum
+from django.db.models import Count, Min, Q, Sum
+from django.db.models.functions import Coalesce
 
 from inventario.models import Carta, StockCarta, productos_de_tienda
 
@@ -17,6 +18,19 @@ def cartas_disponibles():
         precio_desde=Min("stocks__precio"),
         stock_total=Sum("stocks__stock"),
         estados_disponibles=Count("stocks"),
+    )
+
+
+def cartas_del_catalogo(incluir_agotadas=False):
+    """Igual que cartas_disponibles(), pero con la opción de mostrar también las agotadas
+    (para que el cliente pueda agregarlas a su lista de deseos). En las agotadas stock_total es 0."""
+    if not incluir_agotadas:
+        return cartas_disponibles()
+    con_stock = Q(stocks__stock__gt=0)
+    return Carta.objects.filter(activo=True).annotate(
+        precio_desde=Min("stocks__precio", filter=con_stock),
+        stock_total=Coalesce(Sum("stocks__stock"), 0),
+        estados_disponibles=Count("stocks", filter=con_stock),
     )
 
 
