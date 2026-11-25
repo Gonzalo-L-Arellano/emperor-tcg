@@ -157,14 +157,14 @@ def importar_productos(archivo, usuario):
 
         categoria = Categoria.objects.filter(nombre__iexact=_texto(datos.get("categoria")), activo=True).first()
         if categoria is None:
-            errores.append(f"Fila {fila}: la categoría '{_texto(datos.get('categoria'))}' no existe (créela en /admin/).")
+            errores.append(f"Fila {fila}: la categoría '{_texto(datos.get('categoria'))}' no existe (créela en el panel: Inventario → Categorías).")
 
         expansion = None
         codigo_expansion = _texto(datos.get("expansion")).upper()
         if codigo_expansion:
             expansion = Expansion.objects.filter(codigo=codigo_expansion).first()
             if expansion is None:
-                errores.append(f"Fila {fila}: la expansión '{codigo_expansion}' no existe (créela en /admin/).")
+                errores.append(f"Fila {fila}: la expansión '{codigo_expansion}' no existe (créela en el panel: Inventario → Expansiones).")
 
         precio = _entero(datos.get("precio"), "precio", errores, fila, obligatorio=True, minimo=1)
         minimo = _entero(datos.get("stock_minimo"), "stock_minimo", errores, fila, por_defecto=5)
@@ -290,7 +290,7 @@ def _validar_carta_nueva(datos, codigo, variante, nombre, errores, fila):
     codigo_expansion = _texto(datos.get("expansion")).upper()
     expansion = Expansion.objects.filter(codigo=codigo_expansion).first()
     if expansion is None:
-        errores.append(f"Fila {fila}: la expansión '{codigo_expansion}' no existe (créela en /admin/).")
+        errores.append(f"Fila {fila}: la expansión '{codigo_expansion}' no existe (créela en el panel: Inventario → Expansiones).")
     rareza = _opcion(datos.get("rareza"), Carta.Rareza.choices, "rareza", errores, fila)
     tipo = _opcion(datos.get("tipo"), Carta.Tipo.choices, "tipo", errores, fila)
     color = _opcion(datos.get("color"), Carta.Color.choices, "color", errores, fila, obligatorio=False)
@@ -333,12 +333,12 @@ def plantilla_productos():
     return _plantilla(
         COLUMNAS_PRODUCTOS,
         [
-            ["", "Booster Box GD01", "Booster Box", "GD01", 89990, 6, 3, 1, "24 sobres"],
-            ["", "Starter Deck ST01", "Starter Deck", "ST01", 12990, 10, 5, 2, ""],
+            ["", "Caja Newtype Rising [GD01] (24 sobres)", "Cajas", "GD01", 84990, 6, 3, 1, "24 sobres"],
+            ["", "Starter Deck Heroic Beginnings [ST01]", "Mazos de inicio", "", 14990, 10, 5, 2, ""],
         ],
         [
             ("sku", "Vacío = producto nuevo. Con SKU (ej. ET-0001) solo se suma el stock a ese producto."),
-            ("categoria", "Nombre de una categoría existente (se crean en /admin/)."),
+            ("categoria", "Nombre de una categoría existente (se crean en el panel: Inventario → Categorías)."),
             ("expansion", "Opcional. Código de una expansión existente (ej. GD01)."),
             ("precio", "Pesos, IVA incluido, sin decimales."),
             ("stock", "Unidades que ENTRAN (se suman al stock actual)."),
@@ -361,7 +361,7 @@ def plantilla_cartas():
         [
             ("Cada fila", "Una carta en un estado e idioma. Si la carta o el estado no existen, se crean."),
             ("variante", "Vacío = Normal. " + lista(Carta.Variante.choices) + ". También acepta + y ++."),
-            ("expansion", "Código de una expansión existente (se crean en /admin/)."),
+            ("expansion", "Código de una expansión existente (se crean en el panel: Inventario → Expansiones)."),
             ("rareza", lista(Carta.Rareza.choices)),
             ("tipo", lista(Carta.Tipo.choices)),
             ("color", "Opcional. " + lista(Carta.Color.choices)),
