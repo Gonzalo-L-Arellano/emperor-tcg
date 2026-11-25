@@ -42,8 +42,8 @@ Usuarios creados (clave `Demo12345`): `admin`, `vendedor` y `cliente1` a `client
 
 ## Catálogo real (GD01 y GD02)
 
-`python manage.py cargar_catalogo` carga las 260 cartas de Newtype Rising [GD01] y Dual Impact [GD02]
-(294 contando arte alternativo), producto sellado y una cuenta de cada rol:
+`python manage.py cargar_catalogo` carga 227 cartas de Newtype Rising [GD01] y Dual Impact [GD02]
+(294 con sus versiones de arte alternativo), producto sellado y una cuenta de cada rol:
 
 | Usuario | Clave | Rol |
 |---|---|---|
