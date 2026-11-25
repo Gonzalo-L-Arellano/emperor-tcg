@@ -8,7 +8,8 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
-from inventario.models import Carta, Expansion, categorias_de_tienda, productos_de_tienda
+from config.filtros import filtrar_ids
+from inventario.models import Carta, Expansion, StockCarta, categorias_de_tienda, productos_de_tienda
 from inventario.stock import StockInsuficiente
 from torneos.models import Inscripcion, Torneo
 from torneos.servicios import TorneoError, inscribir_web
@@ -50,7 +51,8 @@ def catalogo_cartas(request):
     busqueda = request.GET.get("q", "").strip()
     if busqueda:
         cartas = cartas.filter(Q(nombre__icontains=busqueda) | Q(codigo__icontains=busqueda))
-    for campo in ("expansion", "rareza", "tipo", "color"):
+    cartas = filtrar_ids(cartas, request, "expansion")
+    for campo in ("rareza", "tipo", "color"):
         valor = request.GET.get(campo)
         if valor:
             cartas = cartas.filter(**{campo: valor})
@@ -117,10 +119,7 @@ def catalogo_sellado(request):
     busqueda = request.GET.get("q", "").strip()
     if busqueda:
         productos = productos.filter(nombre__icontains=busqueda)
-    for campo in ("categoria", "expansion"):
-        valor = request.GET.get(campo)
-        if valor:
-            productos = productos.filter(**{campo: valor})
+    productos = filtrar_ids(productos, request, "categoria", "expansion")
     productos = productos.order_by(*ORDEN_SELLADO.get(request.GET.get("orden"), ORDEN_SELLADO["nuevas"]))
 
     contexto = {
@@ -165,7 +164,12 @@ def _agregar(request, item):
 @login_required
 @require_POST
 def agregar_carta(request, pk):
-    stock_carta = get_object_or_404(carrito.cartas_vendibles(), pk=pk)
+    stock_carta = carrito.cartas_vendibles().filter(pk=pk).first()
+    if stock_carta is None:
+        # Se dio de baja o se pausó la venta mientras el cliente miraba la página
+        messages.error(request, "Esta carta ya no está a la venta.")
+        carta_id = StockCarta.objects.filter(pk=pk, carta__activo=True).values_list("carta_id", flat=True).first()
+        return redirect("tienda:detalle_carta", carta_id) if carta_id else redirect("tienda:catalogo_cartas")
     _agregar(request, stock_carta)
     return redirect("tienda:detalle_carta", stock_carta.carta_id)
 
@@ -173,7 +177,10 @@ def agregar_carta(request, pk):
 @login_required
 @require_POST
 def agregar_producto(request, pk):
-    producto = get_object_or_404(carrito.productos_vendibles(), pk=pk)
+    producto = carrito.productos_vendibles().filter(pk=pk).first()
+    if producto is None:
+        messages.error(request, "Este producto ya no está a la venta.")
+        return redirect("tienda:catalogo_sellado")
     _agregar(request, producto)
     return redirect("tienda:detalle_producto", producto.pk)
 
@@ -182,7 +189,10 @@ def agregar_producto(request, pk):
 @require_POST
 def cambiar_cantidad(request, pk):
     # Filtrado por dueño: cada cliente solo toca su propio carrito
-    linea = get_object_or_404(ItemCarrito, pk=pk, cliente=request.user)
+    linea = ItemCarrito.objects.filter(pk=pk, cliente=request.user).first()
+    if linea is None:
+        messages.info(request, "Ese producto ya no estaba en tu carrito.")
+        return redirect("tienda:carrito")
     form = CambiarCantidadForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Indica una cantidad válida (entre 0 y 99).")
@@ -197,8 +207,8 @@ def cambiar_cantidad(request, pk):
 @login_required
 @require_POST
 def quitar_del_carrito(request, pk):
-    linea = get_object_or_404(ItemCarrito, pk=pk, cliente=request.user)
-    linea.delete()
+    # filter().delete(): si el botón se presiona dos veces, la segunda no hace nada
+    ItemCarrito.objects.filter(pk=pk, cliente=request.user).delete()
     return redirect("tienda:carrito")
 
 
@@ -273,7 +283,13 @@ def retorno_webpay(request):
     else:
         pago = None
     if pago is None:
-        raise Http404("Pago no encontrado.")
+        # Llegó sin datos del pago o con un pago que no existe (botón «Atrás», recargar, dirección escrita a mano).
+        # No es un error del cliente: se le muestra dónde revisar sus compras.
+        if request.user.is_authenticated:
+            messages.info(request, "No encontramos un pago en curso. Aquí puedes revisar el estado de tus compras.")
+            return redirect("ventas:mis_compras")
+        messages.info(request, "No encontramos un pago en curso. Inicia sesión para revisar tus compras.")
+        return redirect("inicio")
     return redirect("tienda:resultado_pago", pago.pk)
 
 

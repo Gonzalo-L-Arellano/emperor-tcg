@@ -24,6 +24,7 @@
     {% if user.es_administrador and carta.activo %}
         <form method="post" action="{% url 'inventario:pausar_venta_carta' carta.pk %}" class="en-linea">
             {% csrf_token %}
+            <input type="hidden" name="activar" value="{% if carta.en_venta %}0{% else %}1{% endif %}">
             {% if carta.en_venta %}
                 <label for="motivo-pausa" class="sr-only">Motivo</label>
                 <input type="text" id="motivo-pausa" name="motivo" maxlength="200" placeholder="Motivo (opcional): subió de precio, cambio de meta…">

@@ -29,6 +29,7 @@
                         <a href="{% url 'cuentas:editar_vendedor' vendedor.pk %}">Editar</a>
                         <form method="post" action="{% url 'cuentas:cambiar_estado_vendedor' vendedor.pk %}" class="en-linea">
                             {% csrf_token %}
+                            <input type="hidden" name="activar" value="{% if vendedor.is_active %}0{% else %}1{% endif %}">
                             <button type="submit"{% if vendedor.is_active %} class="boton-peligro"{% endif %}>{% if vendedor.is_active %}Desactivar{% else %}Activar{% endif %}</button>
                         </form>
                     </td>

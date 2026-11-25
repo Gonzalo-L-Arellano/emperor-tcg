@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from config.filtros import estado_pedido
 from ventas.actividad import actividad_del_personal, resumen_del_cliente
 
 from .forms import PerfilForm, RegistroClienteForm, VendedorCreacionForm
@@ -117,7 +118,7 @@ def editar_vendedor(request, pk):
 def cambiar_estado_vendedor(request, pk):
     """Activa o desactiva. No se borra para conservar su historial de ventas."""
     vendedor = get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.VENDEDOR)
-    vendedor.is_active = not vendedor.is_active
+    vendedor.is_active = estado_pedido(request, vendedor.is_active)
     vendedor.save(update_fields=["is_active"])
 
     estado = "activado" if vendedor.is_active else "desactivado"
