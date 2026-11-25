@@ -453,7 +453,9 @@ class VistasCierreCajaTests(DatosBase):
         self.assertEqual(self.client.get(reverse("ventas:detalle_cierre", args=[antiguo.pk])).status_code, 403)
         # Un cierre de otro día no se reabre
         self.client.force_login(self.admin)
-        self.assertEqual(self.client.post(reverse("ventas:reabrir_caja", args=[antiguo.pk])).status_code, 404)
+        respuesta = self.client.post(reverse("ventas:reabrir_caja", args=[antiguo.pk]), follow=True)
+        self.assertContains(respuesta, "Solo se puede reabrir la caja de hoy")
+        self.assertTrue(CierreCaja.objects.filter(pk=antiguo.pk).exists())
 
     def test_cliente_no_accede(self):
         self.client.force_login(self.cliente)

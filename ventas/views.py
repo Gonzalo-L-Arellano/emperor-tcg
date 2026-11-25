@@ -349,11 +349,12 @@ def lista_cierres(request):
 @require_POST
 def reabrir_caja(request, pk):
     """Borra el cierre para que se pueda seguir vendiendo y cerrar de nuevo (solo cierres de hoy)."""
-    borrados, _ = CierreCaja.objects.filter(pk=pk, fecha=timezone.localdate()).delete()
-    if borrados:
-        messages.success(request, "Caja reabierta. Recuerda cerrarla de nuevo al terminar el día.")
-    elif caja_cerrada():
+    cierre = CierreCaja.objects.filter(pk=pk).first()
+    if cierre is None:
+        messages.info(request, "La caja ya estaba abierta.")  # por ejemplo, el botón se presionó dos veces
+    elif cierre.fecha != timezone.localdate():
         messages.error(request, "Solo se puede reabrir la caja de hoy.")
     else:
-        messages.info(request, "La caja ya estaba abierta.")
+        cierre.delete()
+        messages.success(request, "Caja reabierta. Recuerda cerrarla de nuevo al terminar el día.")
     return redirect("ventas:pos")
