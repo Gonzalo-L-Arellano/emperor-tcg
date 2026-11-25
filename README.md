@@ -40,6 +40,20 @@ Para probar con datos sin tocar tu base de datos, usa una base aparte:
 
 Usuarios creados (clave `Demo12345`): `admin`, `vendedor` y `cliente1` a `cliente5`. Para volver a tu base, borra la línea `DB_NAME` del `.env`.
 
+## Catálogo real (GD01 y GD02)
+
+`python manage.py cargar_catalogo` carga las 260 cartas de Newtype Rising [GD01] y Dual Impact [GD02]
+(294 contando arte alternativo), producto sellado y una cuenta de cada rol:
+
+| Usuario | Clave | Rol |
+|---|---|---|
+| `admin` | `Emperor-Admin-2026` | Administrador |
+| `vendedor` | `Emperor-Venta-2026` | Vendedor |
+| `cliente` | `Emperor-Cliente-2026` | Cliente |
+
+Los precios en pesos son de referencia (precio de mercado en USD con un mínimo por rareza). Cambia
+estas claves antes de usar el sistema en la tienda real.
+
 ## Correos
 
 Sin configuración, los correos se muestran en la consola donde corre el servidor. Para enviarlos por Gmail, agrega al `.env` la cuenta y una contraseña de aplicación (ver `.env.example`).

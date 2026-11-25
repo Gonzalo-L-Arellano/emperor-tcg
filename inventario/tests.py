@@ -875,3 +875,26 @@ class TopesTests(DatosBase):
         self.assertIsNone(_entero("100000", "stock", errores, 3))
         self.assertEqual(len(errores), 2)
         self.assertEqual(_entero("$15.990", "precio", [], 4, minimo=1), 15990)
+
+
+class CargarCatalogoTests(TestCase):
+    def test_carga_catalogo_y_cuentas_sin_duplicar(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        call_command("cargar_catalogo", stdout=StringIO())
+        self.assertEqual(Carta.objects.count(), 294)
+        self.assertEqual(Carta.objects.filter(expansion__codigo="GD02").values("codigo").distinct().count(), 130)
+        self.assertEqual(
+            sorted(Usuario.objects.values_list("username", "rol")),
+            [("admin", "ADMINISTRADOR"), ("cliente", "CLIENTE"), ("vendedor", "VENDEDOR")],
+        )
+        self.assertTrue(Usuario.objects.get(username="admin").check_password("Emperor-Admin-2026"))
+        gundam = Carta.objects.get(codigo="GD01-001", variante=Carta.Variante.NORMAL)
+        self.assertEqual((gundam.rareza, gundam.tipo, gundam.color), ("LR", "UNIDAD", "AZUL"))
+        self.assertTrue(StockCarta.objects.filter(stock__gt=0).exists())
+
+        call_command("cargar_catalogo", stdout=StringIO())  # segunda vez no duplica
+        self.assertEqual(Carta.objects.count(), 294)
+        self.assertEqual(Usuario.objects.count(), 3)
