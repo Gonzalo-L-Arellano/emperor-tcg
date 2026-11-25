@@ -13,6 +13,7 @@ urlpatterns = [
     path("pos/confirmar/", views.pos_confirmar, name="pos_confirmar"),
     # Ventas
     path("", views.lista_ventas, name="lista_ventas"),
+    path("exportar/", views.exportar_ventas, name="exportar_ventas"),
     path("<int:pk>/", views.detalle_venta, name="detalle_venta"),
     path("<int:pk>/anular/", views.anular, name="anular_venta"),
     # Retiro en tienda y reembolsos (ventas web)

@@ -9,6 +9,7 @@
         {% if user.es_administrador %}
             · <a href="{% url 'inventario:importar_cartas' %}">Importar Excel</a>
             · <a href="{% url 'inventario:lista_expansiones' %}">Expansiones</a>
+            · <a href="{% url 'inventario:exportar_cartas' %}?{{ request.GET.urlencode }}">Exportar a Excel</a>
         {% endif %}
         {% if puede_qr %}· <a href="{% url 'inventario:seleccionar_qr' %}">Imprimir QR</a>{% endif %}
     </p>

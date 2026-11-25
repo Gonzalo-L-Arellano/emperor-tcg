@@ -3,7 +3,8 @@ from django.urls import reverse
 
 from compras.models import Cita
 from cuentas.models import Usuario
-from cuentas.permisos import solo_personal
+from config.excel import Hoja, respuesta_excel
+from cuentas.permisos import solo_administrador, solo_personal
 from torneos.models import Torneo
 from ventas.models import Venta
 
@@ -28,6 +29,22 @@ def clientes(request):
     texto = request.GET.get("q", "").strip()
     contexto = {"clientes": consultas.clientes(texto)[:100], "texto": texto}
     return render(request, "gestion/clientes.html", contexto)
+
+
+@solo_administrador
+def exportar_clientes(request):
+    """Clientes (con la búsqueda aplicada) y su resumen de compras. Datos personales: solo administrador."""
+    lista = consultas.clientes(request.GET.get("q", "").strip())
+    filas = [
+        [c.username, c.get_full_name(), c.email, c.telefono, c.date_joined, "Sí" if c.is_active else "No",
+         c.cantidad_compras, c.total_comprado, c.ultima_compra]
+        for c in lista
+    ]
+    return respuesta_excel("clientes", [Hoja(
+        "Clientes", ["Usuario", "Nombre", "Correo", "Teléfono", "Cliente desde", "Activo",
+                     "Compras pagadas", "Total comprado", "Última compra"],
+        filas, pesos=["Total comprado"],
+    )])
 
 
 @solo_personal
