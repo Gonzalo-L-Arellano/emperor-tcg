@@ -1935,3 +1935,13 @@ a.resumen-tarjeta:hover {
         color: #000000;
     }
 }
+
+/* Textos largos (política de privacidad) */
+.texto-legal {
+    max-width: 760px;
+    line-height: 1.7;
+}
+
+.texto-legal li {
+    margin-bottom: 0.4rem;
+}

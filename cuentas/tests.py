@@ -71,9 +71,20 @@ class RegistroTests(TestCase):
             "telefono": "912345678",
             "password1": "Gundam-clave-2026",
             "password2": "Gundam-clave-2026",
+            "acepta_privacidad": "on",
         }
         datos.update(cambios)
         return datos
+
+    def test_registro_exige_aceptar_la_privacidad_y_guarda_la_fecha(self):
+        datos = self.datos()
+        del datos["acepta_privacidad"]
+        respuesta = self.client.post(reverse("cuentas:registro"), datos)
+        self.assertContains(respuesta, "Debes aceptar la política de privacidad")
+        self.assertFalse(Usuario.objects.filter(username="nuevo").exists())
+
+        self.client.post(reverse("cuentas:registro"), self.datos())
+        self.assertIsNotNone(Usuario.objects.get(username="nuevo").fecha_acepta_privacidad)
 
     def test_registro_crea_cliente_e_inicia_sesion(self):
         respuesta = self.client.post(reverse("cuentas:registro"), self.datos())
@@ -297,3 +308,21 @@ class RecuperarClaveTests(TestCase):
 
     def test_login_tiene_el_enlace(self):
         self.assertContains(self.client.get(reverse("cuentas:login")), self.url)
+
+
+class PrivacidadTests(TestCase):
+    def test_pagina_publica_y_enlazada(self):
+        respuesta = self.client.get(reverse("privacidad"))
+        self.assertContains(respuesta, "Política de privacidad")
+        self.assertContains(respuesta, "Ley N° 21.719")
+        self.assertContains(self.client.get(reverse("inicio")), reverse("privacidad"))
+        self.assertContains(self.client.get(reverse("cuentas:registro")), reverse("privacidad"))
+
+    def test_crear_vendedor_no_pide_aceptar(self):
+        admin = Usuario.objects.create_user("admin1", password=CLAVE, rol=Usuario.Rol.ADMINISTRADOR)
+        self.client.force_login(admin)
+        self.client.post(reverse("cuentas:crear_vendedor"), {
+            "username": "vende2", "first_name": "Vale", "last_name": "Rojas", "email": "vale@correo.cl",
+            "telefono": "", "password1": "Gundam-clave-2026", "password2": "Gundam-clave-2026",
+        })
+        self.assertTrue(Usuario.objects.filter(username="vende2", rol=Usuario.Rol.VENDEDOR).exists())

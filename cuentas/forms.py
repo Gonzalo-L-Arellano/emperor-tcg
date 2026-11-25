@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth.forms import PasswordResetForm, UserCreationForm
+from django.utils import timezone
 
 from config.correos import enviar_correo
 
@@ -17,9 +18,14 @@ def validar_email_unico(email, excluir_pk=None):
 
 
 class RegistroClienteForm(UserCreationForm):
-    """Registro público. El rol NO es un campo: siempre queda como Cliente."""
+    """Registro público. El rol NO es un campo: siempre queda como Cliente.
+    Exige aceptar la política de privacidad y guarda cuándo se aceptó."""
 
     email = forms.EmailField(label="Correo electrónico")
+    acepta_privacidad = forms.BooleanField(
+        label="He leído y acepto la política de privacidad",
+        error_messages={"required": "Debes aceptar la política de privacidad para crear tu cuenta."},
+    )
 
     class Meta:
         model = Usuario
@@ -31,6 +37,8 @@ class RegistroClienteForm(UserCreationForm):
     def save(self, commit=True):
         usuario = super().save(commit=False)
         usuario.rol = Usuario.Rol.CLIENTE
+        if self.cleaned_data.get("acepta_privacidad"):
+            usuario.fecha_acepta_privacidad = timezone.now()
         if commit:
             usuario.save()
         return usuario
@@ -38,6 +46,10 @@ class RegistroClienteForm(UserCreationForm):
 
 class VendedorCreacionForm(RegistroClienteForm):
     """Lo usa el administrador para crear vendedores."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        del self.fields["acepta_privacidad"]  # el vendedor es personal, no se registra solo
 
     def save(self, commit=True):
         usuario = super().save(commit=False)
