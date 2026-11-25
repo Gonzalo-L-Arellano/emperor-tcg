@@ -4,7 +4,10 @@
 {% block titulo %}Clientes · Gestión{% endblock %}
 
 {% block contenido %}
-    <h1>Clientes</h1>
+    <div class="titulo-con-acciones">
+        <h1>Clientes</h1>
+        {% if user.es_administrador %}<a class="boton boton-secundario" href="{% url 'gestion:exportar_clientes' %}?q={{ texto|urlencode }}">Exportar a Excel</a>{% endif %}
+    </div>
 
     <form method="get" class="filtros">
         <label for="q" class="sr-only">Buscar cliente</label>

@@ -19,6 +19,9 @@ class Usuario(AbstractUser):
 
     rol = models.CharField(max_length=20, choices=Rol.choices, default=Rol.CLIENTE)
     telefono = models.CharField(max_length=15, blank=True)
+    fecha_acepta_privacidad = models.DateTimeField(
+        null=True, blank=True, help_text="Cuándo aceptó la política de privacidad al registrarse"
+    )
 
     objects = UsuarioManager()
 

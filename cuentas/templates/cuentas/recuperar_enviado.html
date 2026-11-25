@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block titulo %}Revisa tu correo · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Revisa tu correo</h1>
+    <p>Si el correo que escribiste pertenece a una cuenta, te enviamos un enlace para crear una contraseña nueva. El enlace vence en 24 horas.</p>
+    <p>¿No llegó? Revisa la carpeta de spam o <a href="{% url 'cuentas:recuperar_clave' %}">pídelo de nuevo</a>.</p>
+{% endblock %}

@@ -42,6 +42,7 @@ if EMAIL_HOST_USER:
     EMAIL_USE_TLS = True
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 24  # el enlace para recuperar la contraseña vence en 24 horas
 EMAIL_TIMEOUT = 10  # segundos: si la red bloquea el correo, la página no se queda pegada
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", f"Emperor TCG <{EMAIL_HOST_USER or 'no-responder@localhost'}>")
 

@@ -7,6 +7,7 @@
     <form method="post">
         {% csrf_token %}
         {{ form.as_p }}
+        <div class="dato">Lee la <a href="{% url 'privacidad' %}" target="_blank" rel="noopener">política de privacidad</a>: qué datos guardamos y para qué.</div>
         <button type="submit">Crear cuenta</button>
     </form>
     <p>¿Ya tienes cuenta? <a href="{% url 'cuentas:login' %}">Ingresa</a></p>

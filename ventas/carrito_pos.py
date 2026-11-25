@@ -21,7 +21,7 @@ def obtener_item(tipo, pk):
     if tipo == "producto":
         return productos_de_tienda().filter(pk=pk, activo=True).first()
     if tipo == "carta":
-        return StockCarta.objects.select_related("carta").filter(pk=pk, carta__activo=True).first()
+        return StockCarta.objects.select_related("carta").filter(pk=pk, carta__activo=True, carta__en_venta=True).first()
     return None
 
 

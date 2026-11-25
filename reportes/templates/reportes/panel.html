@@ -11,6 +11,7 @@
         <label>Hasta {{ form.hasta }}</label>
         <button type="submit">Ver</button>
         <button type="button" class="boton-secundario" onclick="window.print()">Imprimir</button>
+        <a class="boton boton-secundario" href="{% url 'reportes:exportar' %}?desde={{ desde|date:'Y-m-d' }}&amp;hasta={{ hasta|date:'Y-m-d' }}">Exportar a Excel</a>
     </form>
     {% if form.errors %}<p class="mensaje error">{{ form.non_field_errors|join:" " }} Se muestra el mes actual.</p>{% endif %}
     <p class="dato">Periodo: {{ desde|date:"d/m/Y" }} al {{ hasta|date:"d/m/Y" }}. Montos con IVA incluido; solo ventas pagadas.</p>

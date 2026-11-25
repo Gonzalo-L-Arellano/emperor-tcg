@@ -9,6 +9,7 @@ errores cuando dos ventas ocurren al mismo tiempo.
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 
 class Expansion(models.Model):
@@ -154,6 +155,14 @@ class Carta(models.Model):
     color = models.CharField(max_length=10, choices=Color.choices, blank=True)
     imagen = models.ImageField(upload_to="cartas/", blank=True)
     activo = models.BooleanField(default=True)
+    # Venta pausada (subió de precio, cambio de meta...): sigue en el inventario y se puede
+    # publicar en «Se busca», pero no se vende en la tienda ni en el POS. Ver pausar_venta().
+    en_venta = models.BooleanField(default=True)
+    motivo_pausa = models.CharField(max_length=200, blank=True)
+    fecha_pausa = models.DateTimeField(null=True, blank=True)
+    pausada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
     fecha_creacion = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -168,6 +177,26 @@ class Carta(models.Model):
     def simbolo_variante(self):
         """Marca corta para etiquetas: "" (normal), "+", "++" o "P" (promo)."""
         return {"PLUS": "+", "PLUS_PLUS": "++", "PROMO": "P"}.get(self.variante, "")
+
+    @property
+    def vendible(self):
+        return self.activo and self.en_venta
+
+    def pausar_venta(self, usuario, motivo=""):
+        """Deja de venderse en la tienda y el POS (solo administrador). La lista de deseos espera."""
+        self.en_venta = False
+        self.motivo_pausa = motivo
+        self.fecha_pausa = timezone.now()
+        self.pausada_por = usuario
+        self.save(update_fields=["en_venta", "motivo_pausa", "fecha_pausa", "pausada_por"])
+
+    def reanudar_venta(self):
+        """Vuelve a venderse. Si tiene stock, se avisa a quienes la tenían en su lista de deseos."""
+        self.en_venta = True
+        self.motivo_pausa = ""
+        self.fecha_pausa = None
+        self.pausada_por = None
+        self.save(update_fields=["en_venta", "motivo_pausa", "fecha_pausa", "pausada_por"])
 
     def __str__(self):
         if self.variante == self.Variante.NORMAL:

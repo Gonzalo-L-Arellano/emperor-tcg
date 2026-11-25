@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+
+{% block titulo %}Contraseña cambiada · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Listo, cambiaste tu contraseña</h1>
+    <p><a class="boton" href="{% url 'cuentas:login' %}">Ingresar</a></p>
+{% endblock %}

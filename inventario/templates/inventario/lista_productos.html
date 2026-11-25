@@ -10,6 +10,7 @@
         <a href="{% url 'inventario:lista_aperturas' %}">Aperturas</a>
         {% if user.es_administrador %}
             · <a href="{% url 'inventario:importar_productos' %}">Importar Excel</a>
+            · <a href="{% url 'inventario:exportar_productos' %}?{{ request.GET.urlencode }}">Exportar a Excel</a>
             · <a href="{% url 'inventario:lista_categorias' %}">Categorías</a>
             · <a href="{% url 'inventario:lista_expansiones' %}">Expansiones</a>
         {% endif %}

@@ -12,6 +12,7 @@
         {% if user.es_administrador %}
             · <a href="{% url 'ventas:reembolsos' %}">Reembolsos</a>
             · <a href="{% url 'ventas:lista_cierres' %}">Historial de cierres</a>
+            · <a href="{% url 'ventas:exportar_ventas' %}?{{ request.GET.urlencode }}">Exportar a Excel</a>
         {% endif %}
     </p>
 

@@ -1,3 +1,7 @@
+import re
+from unittest.mock import patch
+
+from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 
@@ -67,9 +71,20 @@ class RegistroTests(TestCase):
             "telefono": "912345678",
             "password1": "Gundam-clave-2026",
             "password2": "Gundam-clave-2026",
+            "acepta_privacidad": "on",
         }
         datos.update(cambios)
         return datos
+
+    def test_registro_exige_aceptar_la_privacidad_y_guarda_la_fecha(self):
+        datos = self.datos()
+        del datos["acepta_privacidad"]
+        respuesta = self.client.post(reverse("cuentas:registro"), datos)
+        self.assertContains(respuesta, "Debes aceptar la política de privacidad")
+        self.assertFalse(Usuario.objects.filter(username="nuevo").exists())
+
+        self.client.post(reverse("cuentas:registro"), self.datos())
+        self.assertIsNotNone(Usuario.objects.get(username="nuevo").fecha_acepta_privacidad)
 
     def test_registro_crea_cliente_e_inicia_sesion(self):
         respuesta = self.client.post(reverse("cuentas:registro"), self.datos())
@@ -249,3 +264,65 @@ class DatosDemoTests(TestCase):
         self.assertTrue(Venta.objects.filter(estado=Venta.Estado.PAGADA, canal=Venta.Canal.WEB).exists())
         with self.assertRaises(CommandError):
             call_command("cargar_datos_demo", stdout=StringIO())
+
+
+class RecuperarClaveTests(TestCase):
+    def setUp(self):
+        self.usuario = Usuario.objects.create_user("cliente1", "cliente@correo.cl", "clave-antigua-123")
+        self.url = reverse("cuentas:recuperar_clave")
+
+    def test_envia_enlace_y_permite_cambiar_la_clave(self):
+        respuesta = self.client.post(self.url, {"email": "CLIENTE@correo.cl"})
+        self.assertRedirects(respuesta, reverse("cuentas:recuperar_enviado"))
+        self.assertEqual(len(mail.outbox), 1)
+        cuerpo = mail.outbox[0].body
+        self.assertIn("cliente1", cuerpo)
+        enlace = re.search(r"http://testserver(/cuentas/recuperar/\S+/\S+/)", cuerpo).group(1)
+
+        formulario = self.client.get(enlace, follow=True)  # Django redirige a una URL sin el token
+        self.assertContains(formulario, "Crea tu nueva contraseña")
+        respuesta = self.client.post(
+            formulario.redirect_chain[-1][0], {"new_password1": "clave-nueva-456", "new_password2": "clave-nueva-456"}
+        )
+        self.assertRedirects(respuesta, reverse("cuentas:clave_restablecida"))
+        self.assertTrue(self.client.login(username="cliente1", password="clave-nueva-456"))
+
+        self.client.logout()
+        self.assertContains(self.client.get(enlace, follow=True), "El enlace ya no sirve")  # se usa una vez
+
+    def test_no_revela_si_el_correo_existe(self):
+        respuesta = self.client.post(self.url, {"email": "nadie@correo.cl"})
+        self.assertRedirects(respuesta, reverse("cuentas:recuperar_enviado"))
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_usuario_desactivado_no_recibe_enlace(self):
+        self.usuario.is_active = False
+        self.usuario.save()
+        self.client.post(self.url, {"email": "cliente@correo.cl"})
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_si_el_correo_falla_la_pagina_no_se_cae(self):
+        with patch("config.correos.send_mail", side_effect=OSError("sin red")), self.assertLogs("config.correos", "ERROR"):
+            respuesta = self.client.post(self.url, {"email": "cliente@correo.cl"})
+        self.assertRedirects(respuesta, reverse("cuentas:recuperar_enviado"))
+
+    def test_login_tiene_el_enlace(self):
+        self.assertContains(self.client.get(reverse("cuentas:login")), self.url)
+
+
+class PrivacidadTests(TestCase):
+    def test_pagina_publica_y_enlazada(self):
+        respuesta = self.client.get(reverse("privacidad"))
+        self.assertContains(respuesta, "Política de privacidad")
+        self.assertContains(respuesta, "Ley N° 21.719")
+        self.assertContains(self.client.get(reverse("inicio")), reverse("privacidad"))
+        self.assertContains(self.client.get(reverse("cuentas:registro")), reverse("privacidad"))
+
+    def test_crear_vendedor_no_pide_aceptar(self):
+        admin = Usuario.objects.create_user("admin1", password=CLAVE, rol=Usuario.Rol.ADMINISTRADOR)
+        self.client.force_login(admin)
+        self.client.post(reverse("cuentas:crear_vendedor"), {
+            "username": "vende2", "first_name": "Vale", "last_name": "Rojas", "email": "vale@correo.cl",
+            "telefono": "", "password1": "Gundam-clave-2026", "password2": "Gundam-clave-2026",
+        })
+        self.assertTrue(Usuario.objects.filter(username="vende2", rol=Usuario.Rol.VENDEDOR).exists())

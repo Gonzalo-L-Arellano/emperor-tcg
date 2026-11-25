@@ -22,8 +22,8 @@ def productos_vendibles():
 
 
 def cartas_vendibles():
-    """Estados de carta que se pueden agregar (de cartas activas)."""
-    return StockCarta.objects.select_related("carta").filter(carta__activo=True)
+    """Estados de carta que se pueden agregar (cartas activas y con la venta no pausada)."""
+    return StockCarta.objects.select_related("carta").filter(carta__activo=True, carta__en_venta=True)
 
 
 def items_del_cliente(cliente):

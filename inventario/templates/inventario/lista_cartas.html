@@ -9,6 +9,7 @@
         {% if user.es_administrador %}
             · <a href="{% url 'inventario:importar_cartas' %}">Importar Excel</a>
             · <a href="{% url 'inventario:lista_expansiones' %}">Expansiones</a>
+            · <a href="{% url 'inventario:exportar_cartas' %}?{{ request.GET.urlencode }}">Exportar a Excel</a>
         {% endif %}
         {% if puede_qr %}· <a href="{% url 'inventario:seleccionar_qr' %}">Imprimir QR</a>{% endif %}
     </p>
@@ -18,6 +19,9 @@
         <a class="resumen-tarjeta" href="?stock=con"><strong>{{ total_con_stock }}</strong><span>Con stock</span></a>
         <a class="resumen-tarjeta resumen-aviso" href="?stock=sin"><strong>{{ total_sin_stock }}</strong><span>Sin stock</span></a>
         <div class="resumen-tarjeta"><strong>{{ total_unidades }}</strong><span>Unidades en stock</span></div>
+        {% if total_pausadas %}
+            <a class="resumen-tarjeta resumen-aviso" href="?venta=pausada"><strong>{{ total_pausadas }}</strong><span>Venta pausada</span></a>
+        {% endif %}
     </div>
 
     <form method="get" class="filtros">
@@ -51,6 +55,11 @@
             <option value="con" {% if request.GET.stock == "con" %}selected{% endif %}>Con stock</option>
             <option value="sin" {% if request.GET.stock == "sin" %}selected{% endif %}>Sin stock</option>
         </select>
+        <select name="venta">
+            <option value="">Venta</option>
+            <option value="en_venta" {% if request.GET.venta == "en_venta" %}selected{% endif %}>A la venta</option>
+            <option value="pausada" {% if request.GET.venta == "pausada" %}selected{% endif %}>Venta pausada</option>
+        </select>
         <button type="submit">Filtrar</button>
         <a href="{% url 'inventario:lista_cartas' %}">Limpiar</a>
     </form>
@@ -70,7 +79,7 @@
                         {% endif %}
                     </td>
                     <td><a href="{% url 'inventario:detalle_carta' carta.pk %}">{{ carta.codigo }}</a></td>
-                    <td><a href="{% url 'inventario:detalle_carta' carta.pk %}">{{ carta.nombre }}</a></td>
+                    <td><a href="{% url 'inventario:detalle_carta' carta.pk %}">{{ carta.nombre }}</a>{% if not carta.en_venta %} <span class="estado estado-aviso" title="{{ carta.motivo_pausa }}">Venta pausada</span>{% endif %}</td>
                     <td>{{ carta.get_variante_display }}</td>
                     <td>{{ carta.rareza }}</td>
                     <td>{{ carta.get_tipo_display }}</td>

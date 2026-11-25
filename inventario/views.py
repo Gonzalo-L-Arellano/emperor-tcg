@@ -7,6 +7,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from config.excel import Hoja, respuesta_excel
 from cuentas.permisos import administrador_o_permiso, solo_administrador, solo_personal
 
 from . import qr
@@ -33,8 +34,8 @@ def _puede_qr(usuario):
 # --- Productos sellados ---
 
 
-@solo_personal
-def lista_productos(request):
+def _productos_filtrados(request):
+    """Producto activo según los filtros de la lista (los usa también la exportación a Excel)."""
     productos = productos_de_tienda().filter(activo=True).select_related("categoria", "expansion")
 
     busqueda = request.GET.get("busqueda", "").strip()
@@ -52,7 +53,12 @@ def lista_productos(request):
         productos = productos.filter(stock__lte=F("stock_minimo"))
     elif alerta == "critico":
         productos = productos.filter(stock__lte=F("stock_critico"))
+    return productos
 
+
+@solo_personal
+def lista_productos(request):
+    productos = _productos_filtrados(request)
     activos = productos_de_tienda().filter(activo=True)
     resumen = activos.aggregate(productos=Count("pk"), unidades=Sum("stock"))
     contexto = {
@@ -126,8 +132,8 @@ def movimiento_producto(request, pk):
 # --- Cartas sueltas ---
 
 
-@solo_personal
-def lista_cartas(request):
+def _cartas_filtradas(request):
+    """Cartas activas según los filtros de la lista (los usa también la exportación a Excel)."""
     cartas = (
         Carta.objects.filter(activo=True)
         .select_related("expansion")
@@ -142,11 +148,22 @@ def lista_cartas(request):
         valor = request.GET.get(campo)
         if valor:
             cartas = cartas.filter(**{campo: valor})
+    venta = request.GET.get("venta")
+    if venta == "pausada":
+        cartas = cartas.filter(en_venta=False)
+    elif venta == "en_venta":
+        cartas = cartas.filter(en_venta=True)
     stock = request.GET.get("stock")
     if stock == "con":
         cartas = cartas.filter(stock_total__gt=0)
     elif stock == "sin":
         cartas = cartas.filter(Q(stock_total=0) | Q(stock_total__isnull=True))
+    return cartas
+
+
+@solo_personal
+def lista_cartas(request):
+    cartas = _cartas_filtradas(request)
 
     # Resumen de todas las cartas activas (no depende de los filtros)
     total_cartas = Carta.objects.filter(activo=True).count()
@@ -159,6 +176,7 @@ def lista_cartas(request):
         "total_con_stock": con_stock,
         "total_sin_stock": total_cartas - con_stock,
         "total_unidades": unidades or 0,
+        "total_pausadas": Carta.objects.filter(activo=True, en_venta=False).count(),
         "expansiones": Expansion.objects.all(),
         "rarezas": Carta.Rareza.choices,
         "tipos": Carta.Tipo.choices,
@@ -166,6 +184,43 @@ def lista_cartas(request):
         "puede_qr": _puede_qr(request.user),
     }
     return render(request, "inventario/lista_cartas.html", contexto)
+
+
+@solo_administrador
+def exportar_cartas(request):
+    """Cartas filtradas en Excel: una fila por estado e idioma, con su precio, stock y valor."""
+    stocks = (
+        StockCarta.objects.filter(carta__in=_cartas_filtradas(request))
+        .select_related("carta__expansion")
+        .order_by("carta__codigo", "carta__variante", "estado", "idioma")
+    )
+    filas = [
+        [s.carta.codigo, s.carta.nombre, s.carta.get_variante_display(), s.carta.expansion.codigo,
+         s.carta.get_rareza_display(), s.carta.get_tipo_display(), s.carta.get_color_display() if s.carta.color else "",
+         s.get_estado_display(), s.get_idioma_display(), s.precio, s.stock, s.precio * s.stock,
+         "Sí" if s.carta.en_venta else "Pausada"]
+        for s in stocks
+    ]
+    return respuesta_excel("cartas", [Hoja(
+        "Cartas", ["Código", "Nombre", "Variante", "Expansión", "Rareza", "Tipo", "Color", "Estado", "Idioma",
+                   "Precio", "Stock", "Valor en stock", "A la venta"],
+        filas, pesos=["Precio", "Valor en stock"],
+    )])
+
+
+@solo_administrador
+def exportar_productos(request):
+    productos = _productos_filtrados(request).order_by("sku")
+    filas = [
+        [p.sku, p.nombre, p.categoria.nombre, p.expansion.codigo if p.expansion else "", p.precio, p.stock,
+         p.stock_minimo, p.stock_critico, p.precio * p.stock]
+        for p in productos
+    ]
+    return respuesta_excel("productos", [Hoja(
+        "Productos", ["SKU", "Nombre", "Categoría", "Expansión", "Precio", "Stock", "Stock mínimo",
+                      "Stock crítico", "Valor en stock"],
+        filas, pesos=["Precio", "Valor en stock"],
+    )])
 
 
 @solo_personal
@@ -208,6 +263,20 @@ def detalle_carta(request, pk, form_stock=None):
         "puede_qr": _puede_qr(request.user),
     }
     return render(request, "inventario/detalle_carta.html", contexto)
+
+
+@solo_administrador
+@require_POST
+def pausar_venta_carta(request, pk):
+    """Pausa o reanuda la venta de la carta. Sigue en el inventario y se puede publicar en «Se busca»."""
+    carta = get_object_or_404(Carta, pk=pk, activo=True)
+    if carta.en_venta:
+        carta.pausar_venta(request.user, request.POST.get("motivo", "").strip()[:200])
+        messages.success(request, f"Venta de {carta} pausada: ya no aparece en la tienda ni en el POS.")
+    else:
+        carta.reanudar_venta()
+        messages.success(request, f"{carta} vuelve a estar a la venta.")
+    return redirect("inventario:detalle_carta", pk=carta.pk)
 
 
 @solo_personal
@@ -453,6 +522,8 @@ def precio_publico(request, pk):
         StockCarta.objects.select_related("carta__expansion"), pk=pk, carta__activo=True
     )
     otros = stock_carta.carta.stocks.exclude(pk=stock_carta.pk).filter(stock__gt=0)
+    if not stock_carta.carta.en_venta:
+        otros = otros.none()
     return render(request, "inventario/precio_publico.html", {"stock_carta": stock_carta, "otros": otros})
 
 

@@ -1,9 +1,12 @@
 from datetime import date, timedelta
+from io import BytesIO
 
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from openpyxl import load_workbook
 
+from config.excel import TIPO_XLSX, Hoja, libro_excel
 from compras.models import CartaBuscada, Cita, ItemCita
 from compras.servicios import registrar_compra
 from cuentas.models import Usuario
@@ -113,3 +116,66 @@ class VistaReportesTests(DatosReportes):
         self.assertContains(respuesta, "$4.000")
         respuesta = self.client.get(reverse("reportes:panel"), {"desde": self.hoy, "hasta": date(2000, 1, 1)})
         self.assertContains(respuesta, "Se muestra el mes actual")
+
+
+# --- Exportar a Excel ---
+
+
+class ExportarExcelTests(DatosReportes):
+    def libro(self, respuesta):
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta["Content-Type"], TIPO_XLSX)
+        self.assertIn("attachment;", respuesta["Content-Disposition"])
+        return load_workbook(BytesIO(respuesta.content))
+
+    def test_utilidad_guarda_formulas_como_texto_y_da_formato(self):
+        libro = libro_excel([Hoja("Prueba", ["Nombre", "Fecha", "Monto"],
+                                  [["=1+1", timezone.now(), 5000], ["@SUMA(A1)", None, 0]], pesos=["Monto"])])
+        hoja = libro["Prueba"]
+        self.assertEqual(hoja["A2"].data_type, "s")  # texto, no fórmula
+        self.assertEqual(hoja["A3"].data_type, "s")
+        self.assertEqual(hoja["C2"].number_format, '"$"#,##0')
+        self.assertIsNone(hoja["B2"].value.tzinfo)
+        self.assertEqual(hoja.freeze_panes, "A2")
+
+    def test_solo_administrador(self):
+        urls = [reverse("ventas:exportar_ventas"), reverse("inventario:exportar_cartas"),
+                reverse("inventario:exportar_productos"), reverse("gestion:exportar_clientes"), reverse("reportes:exportar")]
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 302, url)
+        self.client.force_login(self.vendedor)
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+        self.client.force_login(self.admin)
+        for url in urls:
+            self.libro(self.client.get(url))
+
+    def test_ventas_respetan_los_filtros_y_traen_el_detalle(self):
+        self.vender([(self.sobre, 2)])
+        self.vender([(self.lp, 1)], medio=Venta.MedioPago.DEBITO)
+        self.client.force_login(self.admin)
+        libro = self.libro(self.client.get(reverse("ventas:exportar_ventas"), {"medio_pago": "DEBITO", "desde": "mal"}))
+        ventas = list(libro["Ventas"].iter_rows(min_row=2, values_only=True))
+        self.assertEqual(len(ventas), 1)
+        self.assertEqual((ventas[0][6], ventas[0][10]), ("Débito", 8000))
+        detalle = list(libro["Detalle"].iter_rows(min_row=2, values_only=True))
+        self.assertEqual([(d[4], d[6]) for d in detalle], [(1, 8000)])
+
+    def test_inventario_y_clientes(self):
+        self.client.force_login(self.admin)
+        cartas = list(self.libro(self.client.get(reverse("inventario:exportar_cartas")))["Cartas"].iter_rows(min_row=2, values_only=True))
+        self.assertEqual({(c[0], c[7], c[10]) for c in cartas}, {("GD01-001", "Near Mint (NM)", 0), ("GD01-001", "Lightly Played (LP)", 3)})
+        productos = list(self.libro(self.client.get(reverse("inventario:exportar_productos")))["Productos"].iter_rows(min_row=2, values_only=True))
+        self.assertEqual((productos[0][1], productos[0][5], productos[0][8]), ("Sobre GD01", 20, 80000))
+        clientes = self.libro(self.client.get(reverse("gestion:exportar_clientes")))["Clientes"]
+        self.assertEqual([c[0] for c in clientes.iter_rows(min_row=2, values_only=True)], ["cliente1"])
+
+    def test_reportes_del_periodo(self):
+        self.vender([(self.sobre, 2)])
+        self.client.force_login(self.admin)
+        libro = self.libro(self.client.get(reverse("reportes:exportar"), {"desde": self.hoy, "hasta": self.hoy}))
+        self.assertEqual(libro.sheetnames, ["Resumen", "Por canal", "Por medio de pago", "Por día", "Más vendidos",
+                                            "Ganancia cartas", "Regla 70-30"])
+        resumen = dict(libro["Resumen"].values)
+        self.assertEqual(resumen["Ventas pagadas (total)"], 8000)
+        self.assertEqual(list(libro["Por canal"].values)[1][0], "Local (POS)")

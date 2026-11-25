@@ -10,5 +10,6 @@
         <input type="hidden" name="next" value="{{ next }}">
         <button type="submit">Ingresar</button>
     </form>
+    <p><a href="{% url 'cuentas:recuperar_clave' %}">¿Olvidaste tu contraseña?</a></p>
     <p>¿No tienes cuenta? <a href="{% url 'cuentas:registro' %}">Regístrate</a></p>
 {% endblock %}

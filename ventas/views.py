@@ -5,8 +5,10 @@ from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
+from config.excel import Hoja, respuesta_excel
 from cuentas.permisos import solo_administrador, solo_personal
 from inventario.models import StockCarta, productos_de_tienda
 from inventario.stock import StockInsuficiente
@@ -14,7 +16,7 @@ from inventario.stock import StockInsuficiente
 from . import carrito_pos
 from .caja import CajaError, caja_cerrada, cerrar_caja, resumen_del_dia
 from .forms import AgregarForm, AnularVentaForm, CierreCajaForm, ConfirmarVentaForm
-from .models import CierreCaja, Venta, ventas_con_retiro
+from .models import CierreCaja, DetalleVenta, Venta, ventas_con_retiro
 from .servicios import (
     VentaError, anular_venta, crear_venta, marcar_entregada, marcar_lista_para_retiro, marcar_reembolsada,
 )
@@ -36,7 +38,7 @@ def pos(request):
         )[:MAX_RESULTADOS]
         cartas = StockCarta.objects.filter(
             Q(carta__nombre__icontains=busqueda) | Q(carta__codigo__icontains=busqueda),
-            carta__activo=True, stock__gt=0,
+            carta__activo=True, carta__en_venta=True, stock__gt=0,
         ).select_related("carta")[:MAX_RESULTADOS]
 
     lineas = [
@@ -123,8 +125,8 @@ def pos_confirmar(request):
 # --- Ventas (personal) ---
 
 
-@solo_personal
-def lista_ventas(request):
+def _ventas_filtradas(request):
+    """Ventas según los filtros de la lista (los usa también la exportación a Excel)."""
     ventas = Venta.objects.select_related("vendedor", "cliente")
 
     busqueda = request.GET.get("busqueda", "").strip()
@@ -137,11 +139,18 @@ def lista_ventas(request):
         valor = request.GET.get(campo)
         if valor:
             ventas = ventas.filter(**{campo: valor})
-    if request.GET.get("desde"):
-        ventas = ventas.filter(fecha__date__gte=request.GET["desde"])
-    if request.GET.get("hasta"):
-        ventas = ventas.filter(fecha__date__lte=request.GET["hasta"])
+    desde = parse_date(request.GET.get("desde", ""))  # fecha mal escrita = sin filtro
+    hasta = parse_date(request.GET.get("hasta", ""))
+    if desde:
+        ventas = ventas.filter(fecha__date__gte=desde)
+    if hasta:
+        ventas = ventas.filter(fecha__date__lte=hasta)
+    return ventas
 
+
+@solo_personal
+def lista_ventas(request):
+    ventas = _ventas_filtradas(request)
     pagadas = ventas.filter(estado=Venta.Estado.PAGADA)
     contexto = {
         "pagina": Paginator(ventas, POR_PAGINA).get_page(request.GET.get("pagina")),
@@ -152,6 +161,28 @@ def lista_ventas(request):
         "medios": Venta.MedioPago.choices,
     }
     return render(request, "ventas/lista_ventas.html", contexto)
+
+
+@solo_administrador
+def exportar_ventas(request):
+    """Las ventas filtradas en Excel: una hoja con las ventas y otra con el detalle de cada una."""
+    ventas = list(_ventas_filtradas(request).order_by("fecha"))
+    filas_ventas = [
+        [v.folio, v.fecha, v.get_canal_display(), v.get_estado_display(), v.nombre_cliente or "",
+         v.vendedor.username if v.vendedor else "", v.get_medio_pago_display(), v.descuento, v.neto, v.iva, v.total]
+        for v in ventas
+    ]
+    detalles = DetalleVenta.objects.filter(venta__in=ventas).select_related("venta").order_by("venta__fecha", "pk")
+    filas_detalle = [
+        [d.venta.folio, d.venta.fecha, d.venta.get_estado_display(), d.descripcion, d.cantidad, d.precio_unitario, d.subtotal]
+        for d in detalles
+    ]
+    return respuesta_excel("ventas", [
+        Hoja("Ventas", ["Folio", "Fecha", "Canal", "Estado", "Cliente", "Vendedor", "Medio de pago",
+                        "Descuento", "Neto", "IVA", "Total"], filas_ventas, pesos=["Descuento", "Neto", "IVA", "Total"]),
+        Hoja("Detalle", ["Folio", "Fecha", "Estado", "Producto o carta", "Cantidad", "Precio unitario", "Subtotal"],
+             filas_detalle, pesos=["Precio unitario", "Subtotal"]),
+    ])
 
 
 @solo_personal
