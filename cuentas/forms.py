@@ -1,5 +1,7 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import PasswordResetForm, UserCreationForm
+
+from config.correos import enviar_correo
 
 from .models import Usuario
 
@@ -56,3 +58,12 @@ class PerfilForm(forms.ModelForm):
 
     def clean_email(self):
         return validar_email_unico(self.cleaned_data["email"], excluir_pk=self.instance.pk)
+
+
+class RecuperarClaveForm(PasswordResetForm):
+    """Recuperar contraseña: igual que el de Django, pero envía con config/correos.py
+    (si el correo falla, la página no se cae; el error queda en el log)."""
+
+    def send_mail(self, subject_template_name, email_template_name, context, from_email, to_email,
+                  html_email_template_name=None):
+        enviar_correo(to_email, "Recupera tu contraseña", "recuperar_clave", context)

@@ -2,6 +2,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
 from . import views
+from .forms import RecuperarClaveForm
 
 app_name = "cuentas"
 
@@ -24,6 +25,34 @@ urlpatterns = [
             success_url=reverse_lazy("cuentas:perfil"),
         ),
         name="cambiar_clave",
+    ),
+    # Recuperar contraseña por correo (vistas de Django; el enlace vence en PASSWORD_RESET_TIMEOUT)
+    path(
+        "recuperar/",
+        auth_views.PasswordResetView.as_view(
+            form_class=RecuperarClaveForm,
+            template_name="cuentas/recuperar_clave.html",
+            success_url=reverse_lazy("cuentas:recuperar_enviado"),
+        ),
+        name="recuperar_clave",
+    ),
+    path(
+        "recuperar/enviado/",
+        auth_views.PasswordResetDoneView.as_view(template_name="cuentas/recuperar_enviado.html"),
+        name="recuperar_enviado",
+    ),
+    path(
+        "recuperar/<uidb64>/<token>/",
+        auth_views.PasswordResetConfirmView.as_view(
+            template_name="cuentas/restablecer_clave.html",
+            success_url=reverse_lazy("cuentas:clave_restablecida"),
+        ),
+        name="restablecer_clave",
+    ),
+    path(
+        "recuperar/listo/",
+        auth_views.PasswordResetCompleteView.as_view(template_name="cuentas/clave_restablecida.html"),
+        name="clave_restablecida",
     ),
     # Vendedores (administrador)
     path("vendedores/", views.vendedores, name="vendedores"),
