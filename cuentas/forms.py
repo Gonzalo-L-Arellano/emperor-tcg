@@ -3,6 +3,7 @@ from django.contrib.auth.forms import PasswordResetForm, UserCreationForm
 from django.utils import timezone
 
 from config.correos import enviar_correo
+from config.validadores import normalizar_celular, validar_nombre_persona
 
 from .models import Usuario
 
@@ -17,7 +18,20 @@ def validar_email_unico(email, excluir_pk=None):
     return email.lower()
 
 
-class RegistroClienteForm(UserCreationForm):
+class DatosPersonalesMixin:
+    """Nombre, apellido y celular con formato válido (registro, perfil y vendedores)."""
+
+    def clean_first_name(self):
+        return validar_nombre_persona(self.cleaned_data.get("first_name"), "El nombre")
+
+    def clean_last_name(self):
+        return validar_nombre_persona(self.cleaned_data.get("last_name"), "El apellido")
+
+    def clean_telefono(self):
+        return normalizar_celular(self.cleaned_data.get("telefono"))
+
+
+class RegistroClienteForm(DatosPersonalesMixin, UserCreationForm):
     """Registro público. El rol NO es un campo: siempre queda como Cliente.
     Exige aceptar la política de privacidad y guarda cuándo se aceptó."""
 
@@ -30,6 +44,8 @@ class RegistroClienteForm(UserCreationForm):
     class Meta:
         model = Usuario
         fields = ("username", "first_name", "last_name", "email", "telefono")
+        labels = {"telefono": "Celular (opcional)"}
+        help_texts = {"telefono": "9 dígitos, ej: 9 1234 5678."}
 
     def clean_email(self):
         return validar_email_unico(self.cleaned_data["email"])
@@ -59,7 +75,7 @@ class VendedorCreacionForm(RegistroClienteForm):
         return usuario
 
 
-class PerfilForm(forms.ModelForm):
+class PerfilForm(DatosPersonalesMixin, forms.ModelForm):
     """Datos personales editables (por el propio usuario o por el administrador para un vendedor)."""
 
     email = forms.EmailField(label="Correo electrónico")
@@ -67,6 +83,8 @@ class PerfilForm(forms.ModelForm):
     class Meta:
         model = Usuario
         fields = ("first_name", "last_name", "email", "telefono")
+        labels = {"telefono": "Celular (opcional)"}
+        help_texts = {"telefono": "9 dígitos, ej: 9 1234 5678."}
 
     def clean_email(self):
         return validar_email_unico(self.cleaned_data["email"], excluir_pk=self.instance.pk)

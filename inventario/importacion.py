@@ -14,6 +14,8 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 from openpyxl.styles import Font, PatternFill
 
+from config.validadores import CANTIDAD_MAXIMA, PRECIO_MAXIMO
+
 from .models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
 from .stock import cambiar_precio, registrar_movimiento
 
@@ -61,6 +63,10 @@ def _entero(valor, nombre, errores, fila, obligatorio=False, por_defecto=None, m
     numero = int(texto)
     if numero < minimo:
         errores.append(f"Fila {fila}: {nombre} debe ser mayor o igual a {minimo}.")
+        return None
+    maximo = PRECIO_MAXIMO if nombre == "precio" else CANTIDAD_MAXIMA
+    if numero > maximo:
+        errores.append(f"Fila {fila}: {nombre} no puede superar {maximo:,}.".replace(",", "."))
         return None
     return numero
 

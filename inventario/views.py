@@ -312,7 +312,7 @@ def cambiar_precio_carta(request, pk):
         if cambiar_precio(stock_carta, form.cleaned_data["precio"], request.user):
             messages.success(request, f"Precio de {stock_carta} actualizado a ${stock_carta.precio}.")
     else:
-        messages.error(request, "El precio debe ser un número mayor a 0.")
+        messages.error(request, "Precio no válido: " + " ".join(form.errors.get("precio", [])))
     return redirect("inventario:detalle_carta", pk=stock_carta.carta_id)
 
 
