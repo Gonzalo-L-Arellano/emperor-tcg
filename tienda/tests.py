@@ -478,3 +478,38 @@ class DeseosTests(DatosCatalogo):
         respuesta = self.client.get(url, {"agotadas": "1"})
         self.assertContains(respuesta, "Zeta")
         self.assertContains(respuesta, "Agotada")
+
+
+# --- Venta pausada ---
+
+
+class VentaPausadaTests(DatosCatalogo):
+    def setUp(self):
+        super().setUp()
+        self.cliente = Usuario.objects.create_user("cliente1", "cliente@correo.cl", "clave-segura-123")
+        self.carta = self.crear_carta("GD01-060", "Sazabi", [("NM", 20000, 2)])
+        self.nm = self.carta.stocks.get()
+
+    def test_no_aparece_en_la_tienda(self):
+        carrito.agregar(self.cliente, self.nm, 1)  # estaba en el carrito antes de pausar
+        self.carta.pausar_venta(self.admin)
+        self.assertNotContains(self.client.get(reverse("tienda:catalogo_cartas")), "Sazabi")
+        self.assertNotContains(self.client.get(reverse("tienda:catalogo_cartas"), {"agotadas": "1"}), "Sazabi")
+        self.assertContains(self.client.get(reverse("tienda:detalle_carta", args=[self.carta.pk])), "no está a la venta")
+        self.assertTrue(carrito.resumen(self.cliente)["falta_stock"])  # no se puede pagar
+        self.assertFalse(carrito.cartas_vendibles().filter(pk=self.nm.pk).exists())
+
+    def test_lista_de_deseos_espera_y_avisa_al_reanudar(self):
+        deseo = agregar_deseo(self.cliente, self.carta)
+        self.assertFalse(deseo.esperando_stock)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.carta.pausar_venta(self.admin)
+        deseo.refresh_from_db()
+        self.assertTrue(deseo.esperando_stock)
+        with self.captureOnCommitCallbacks(execute=True):
+            registrar_movimiento(self.nm, ENTRADA, 1, self.admin)  # entra stock pero sigue pausada
+        self.assertEqual(len(mail.outbox), 0)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.carta.reanudar_venta()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Sazabi", mail.outbox[0].subject)

@@ -16,6 +16,7 @@ urlpatterns = [
     path("cartas/nueva/", views.crear_carta, name="crear_carta"),
     path("cartas/<int:pk>/", views.detalle_carta, name="detalle_carta"),
     path("cartas/<int:pk>/editar/", views.editar_carta, name="editar_carta"),
+    path("cartas/<int:pk>/pausar-venta/", views.pausar_venta_carta, name="pausar_venta_carta"),
     path("cartas/<int:pk>/agregar-estado/", views.agregar_stock_carta, name="agregar_stock_carta"),
     path("cartas/stock/<int:pk>/precio/", views.cambiar_precio_carta, name="cambiar_precio_carta"),
     path("cartas/stock/<int:pk>/movimiento/", views.movimiento_carta, name="movimiento_carta"),

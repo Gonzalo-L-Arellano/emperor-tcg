@@ -17,7 +17,7 @@ from .models import Deseo
 
 
 def tiene_stock(carta):
-    return carta.activo and StockCarta.objects.filter(carta=carta, stock__gt=0).exists()
+    return carta.vendible and StockCarta.objects.filter(carta=carta, stock__gt=0).exists()
 
 
 def agregar_deseo(cliente, carta):
@@ -51,7 +51,7 @@ def revisar_deseos(carta):
 
 def deseos_con_disponibilidad(cliente):
     """Deseos del cliente con `disponible` (True si hoy se puede comprar)."""
-    con_stock = StockCarta.objects.filter(carta=OuterRef("carta"), stock__gt=0, carta__activo=True)
+    con_stock = StockCarta.objects.filter(carta=OuterRef("carta"), stock__gt=0, carta__activo=True, carta__en_venta=True)
     return Deseo.objects.filter(cliente=cliente).select_related("carta", "carta__expansion").annotate(
         disponible=Exists(con_stock)
     )

@@ -799,3 +799,56 @@ class ImagenesTests(DatosBase):
             "precio": 89990, "stock_minimo": 5, "stock_critico": 2,
         }
         self.assertTrue(ProductoForm(datos, instance=self.producto).is_valid())
+
+
+# --- Pausar venta ---
+
+
+class PausarVentaTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        registrar_movimiento(self.stock_nm, MovimientoStock.Tipo.ENTRADA, 3, self.admin)
+        self.url = reverse("inventario:pausar_venta_carta", args=[self.carta.pk])
+
+    def test_solo_admin_y_por_post(self):
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+
+    def test_pausar_y_reanudar(self):
+        self.client.force_login(self.admin)
+        self.client.post(self.url, {"motivo": "Subió de precio"})
+        self.carta.refresh_from_db()
+        self.assertFalse(self.carta.en_venta)
+        self.assertEqual((self.carta.motivo_pausa, self.carta.pausada_por), ("Subió de precio", self.admin))
+        self.assertTrue(self.carta.activo)
+        self.stock_nm.refresh_from_db()
+        self.assertEqual(self.stock_nm.stock, 3)  # el inventario no cambia
+
+        ficha = self.client.get(reverse("inventario:detalle_carta", args=[self.carta.pk]))
+        self.assertContains(ficha, "Venta pausada")
+        self.assertContains(ficha, "Subió de precio")
+        lista = self.client.get(reverse("inventario:lista_cartas"), {"venta": "pausada"})
+        self.assertContains(lista, "Gundam")
+        self.assertNotContains(self.client.get(reverse("inventario:lista_cartas"), {"venta": "en_venta"}), ">Gundam<")
+
+        self.client.post(self.url)
+        self.carta.refresh_from_db()
+        self.assertTrue(self.carta.en_venta)
+        self.assertEqual((self.carta.motivo_pausa, self.carta.fecha_pausa), ("", None))
+
+    def test_no_se_vende_en_el_pos_ni_muestra_precio_en_el_qr(self):
+        self.carta.pausar_venta(self.admin)
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(reverse("ventas:pos"), {"busqueda": "gundam"})
+        self.assertNotIn(self.stock_nm, list(respuesta.context["cartas"]))
+        publica = self.client.get(reverse("inventario:precio_publico", args=[self.stock_nm.pk]))
+        self.assertContains(publica, "no está a la venta")
+        self.assertNotContains(publica, "$15.000")
+
+    def test_se_puede_publicar_en_se_busca(self):
+        from compras.forms import CartaBuscadaForm
+
+        self.carta.pausar_venta(self.admin)
+        self.assertIn(self.carta, CartaBuscadaForm().fields["carta"].queryset)

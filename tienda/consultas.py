@@ -14,7 +14,7 @@ def cartas_disponibles():
     - stock_total: unidades disponibles sumando todos sus estados
     - estados_disponibles: cuántos estados/idiomas tienen stock
     """
-    return Carta.objects.filter(activo=True, stocks__stock__gt=0).annotate(
+    return Carta.objects.filter(activo=True, en_venta=True, stocks__stock__gt=0).annotate(
         precio_desde=Min("stocks__precio"),
         stock_total=Sum("stocks__stock"),
         estados_disponibles=Count("stocks"),
@@ -27,7 +27,7 @@ def cartas_del_catalogo(incluir_agotadas=False):
     if not incluir_agotadas:
         return cartas_disponibles()
     con_stock = Q(stocks__stock__gt=0)
-    return Carta.objects.filter(activo=True).annotate(
+    return Carta.objects.filter(activo=True, en_venta=True).annotate(
         precio_desde=Min("stocks__precio", filter=con_stock),
         stock_total=Coalesce(Sum("stocks__stock"), 0),
         estados_disponibles=Count("stocks", filter=con_stock),
@@ -35,7 +35,10 @@ def cartas_del_catalogo(incluir_agotadas=False):
 
 
 def estados_con_stock(carta):
-    """Estados e idiomas de una carta que se pueden comprar, del más barato al más caro."""
+    """Estados e idiomas de una carta que se pueden comprar, del más barato al más caro.
+    Una carta con la venta pausada no tiene ninguno."""
+    if not carta.en_venta:
+        return StockCarta.objects.none()
     return StockCarta.objects.filter(carta=carta, stock__gt=0).order_by("precio", "estado", "idioma")
 
 

@@ -142,6 +142,11 @@ def lista_cartas(request):
         valor = request.GET.get(campo)
         if valor:
             cartas = cartas.filter(**{campo: valor})
+    venta = request.GET.get("venta")
+    if venta == "pausada":
+        cartas = cartas.filter(en_venta=False)
+    elif venta == "en_venta":
+        cartas = cartas.filter(en_venta=True)
     stock = request.GET.get("stock")
     if stock == "con":
         cartas = cartas.filter(stock_total__gt=0)
@@ -159,6 +164,7 @@ def lista_cartas(request):
         "total_con_stock": con_stock,
         "total_sin_stock": total_cartas - con_stock,
         "total_unidades": unidades or 0,
+        "total_pausadas": Carta.objects.filter(activo=True, en_venta=False).count(),
         "expansiones": Expansion.objects.all(),
         "rarezas": Carta.Rareza.choices,
         "tipos": Carta.Tipo.choices,
@@ -208,6 +214,20 @@ def detalle_carta(request, pk, form_stock=None):
         "puede_qr": _puede_qr(request.user),
     }
     return render(request, "inventario/detalle_carta.html", contexto)
+
+
+@solo_administrador
+@require_POST
+def pausar_venta_carta(request, pk):
+    """Pausa o reanuda la venta de la carta. Sigue en el inventario y se puede publicar en «Se busca»."""
+    carta = get_object_or_404(Carta, pk=pk, activo=True)
+    if carta.en_venta:
+        carta.pausar_venta(request.user, request.POST.get("motivo", "").strip()[:200])
+        messages.success(request, f"Venta de {carta} pausada: ya no aparece en la tienda ni en el POS.")
+    else:
+        carta.reanudar_venta()
+        messages.success(request, f"{carta} vuelve a estar a la venta.")
+    return redirect("inventario:detalle_carta", pk=carta.pk)
 
 
 @solo_personal
@@ -453,6 +473,8 @@ def precio_publico(request, pk):
         StockCarta.objects.select_related("carta__expansion"), pk=pk, carta__activo=True
     )
     otros = stock_carta.carta.stocks.exclude(pk=stock_carta.pk).filter(stock__gt=0)
+    if not stock_carta.carta.en_venta:
+        otros = otros.none()
     return render(request, "inventario/precio_publico.html", {"stock_carta": stock_carta, "otros": otros})
 
 

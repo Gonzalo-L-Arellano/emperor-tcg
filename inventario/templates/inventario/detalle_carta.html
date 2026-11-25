@@ -15,6 +15,25 @@
         {% if user.es_administrador %}· <a href="{% url 'inventario:editar_carta' carta.pk %}">Editar datos</a>{% endif %}
     </p>
 
+    {% if not carta.en_venta %}
+        <p class="mensaje warning">
+            <strong>Venta pausada</strong> desde el {{ carta.fecha_pausa|date:"d/m/Y" }}{% if carta.pausada_por %} por {{ carta.pausada_por.get_full_name|default:carta.pausada_por.username }}{% endif %}{% if carta.motivo_pausa %}: {{ carta.motivo_pausa }}{% endif %}.
+            No aparece en la tienda ni en el POS; sigue en el inventario y se puede publicar en «Se busca».
+        </p>
+    {% endif %}
+    {% if user.es_administrador and carta.activo %}
+        <form method="post" action="{% url 'inventario:pausar_venta_carta' carta.pk %}" class="en-linea">
+            {% csrf_token %}
+            {% if carta.en_venta %}
+                <label for="motivo-pausa" class="sr-only">Motivo</label>
+                <input type="text" id="motivo-pausa" name="motivo" maxlength="200" placeholder="Motivo (opcional): subió de precio, cambio de meta…">
+                <button type="submit" class="boton-secundario">Pausar venta</button>
+            {% else %}
+                <button type="submit">Reanudar venta</button>
+            {% endif %}
+        </form>
+    {% endif %}
+
     <h2>Stock y precios por estado</h2>
     <table>
         <thead>

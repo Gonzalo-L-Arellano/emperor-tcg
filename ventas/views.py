@@ -36,7 +36,7 @@ def pos(request):
         )[:MAX_RESULTADOS]
         cartas = StockCarta.objects.filter(
             Q(carta__nombre__icontains=busqueda) | Q(carta__codigo__icontains=busqueda),
-            carta__activo=True, stock__gt=0,
+            carta__activo=True, carta__en_venta=True, stock__gt=0,
         ).select_related("carta")[:MAX_RESULTADOS]
 
     lineas = [

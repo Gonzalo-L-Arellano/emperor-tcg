@@ -140,6 +140,8 @@ class Command(BaseCommand):
                 carta=Carta.objects.get(codigo=codigo), cantidad=cantidad, porcentaje=porcentaje,
                 vigente_hasta=timezone.now() + timedelta(days=dias), destacada=True, creada_por=self.admin,
             )
+        # Una carta con la venta pausada (sigue en inventario y en «Se busca»)
+        Carta.objects.get(codigo="GD01-021").pausar_venta(self.admin, "Subió de precio tras el último torneo")
 
     # --- Torneos ---
 
