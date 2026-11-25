@@ -30,6 +30,7 @@
                         <a href="{% url 'compras:editar_buscada' buscada.pk %}">Editar</a>
                         <form method="post" action="{% url 'compras:cambiar_estado_buscada' buscada.pk %}" class="en-linea">
                             {% csrf_token %}
+                            <input type="hidden" name="activar" value="{% if buscada.activa %}0{% else %}1{% endif %}">
                             <button type="submit"{% if buscada.activa %} class="boton-peligro"{% endif %}>{% if buscada.activa %}Retirar{% else %}Publicar{% endif %}</button>
                         </form>
                     </td>

@@ -4,6 +4,7 @@ from django import forms
 from django.forms import formset_factory
 from django.utils import timezone
 
+from config.validadores import CANTIDAD_MAXIMA, PRECIO_MAXIMO
 from inventario.models import Carta, StockCarta
 
 from . import horario
@@ -42,6 +43,8 @@ class CartaBuscadaForm(forms.ModelForm):
 
     def clean_cantidad(self):
         cantidad = self.cleaned_data["cantidad"]
+        if cantidad > CANTIDAD_MAXIMA:
+            raise forms.ValidationError(f"Máximo {CANTIDAD_MAXIMA} unidades.")
         if self.instance.pk and cantidad < self.instance.cantidad_comprada:
             raise forms.ValidationError(f"Ya se compraron {self.instance.cantidad_comprada} unidades.")
         return cantidad
@@ -86,8 +89,10 @@ class LineaTasacionForm(forms.Form):
 
     cantidad = forms.IntegerField(min_value=0, max_value=99, label="Compra")
     estado = forms.ChoiceField(choices=StockCarta.Estado.choices, label="Estado real")
-    precio_unitario = forms.IntegerField(min_value=0, required=False, label="Pago por unidad")
-    precio_venta = forms.IntegerField(min_value=1, required=False, label="Precio de venta (solo si el estado es nuevo)")
+    precio_unitario = forms.IntegerField(min_value=0, max_value=PRECIO_MAXIMO, required=False, label="Pago por unidad")
+    precio_venta = forms.IntegerField(
+        min_value=1, max_value=PRECIO_MAXIMO, required=False, label="Precio de venta (solo si el estado es nuevo)"
+    )
 
 
 LineasTasacionFormSet = formset_factory(LineaTasacionForm, extra=0)

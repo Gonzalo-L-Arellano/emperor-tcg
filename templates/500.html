@@ -1,0 +1,20 @@
+{% load static %}
+{# Página de error del servidor: independiente de base.html (si algo falló, mejor no depender de él) #}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Algo salió mal · Emperor TCG</title>
+    <link rel="stylesheet" href="{% static 'css/estilos.css' %}">
+</head>
+<body>
+    <main class="contenido">
+        <img src="{% static 'img/logo.png' %}" alt="Emperor TCG" width="72" height="72">
+        <h1>Algo salió mal</h1>
+        <p>Tuvimos un problema al cargar esta página. Inténtalo de nuevo en unos minutos.</p>
+        <p>Si estabas pagando, revisa el estado de tu compra en «Mis compras» antes de intentarlo otra vez.</p>
+        <p><a class="boton" href="/">Volver al inicio</a></p>
+    </main>
+</body>
+</html>

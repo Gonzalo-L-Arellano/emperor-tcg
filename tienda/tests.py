@@ -178,21 +178,23 @@ class CarritoTests(DatosCatalogo):
     def test_cada_cliente_solo_toca_su_carrito(self):
         ajena = carrito.agregar(self.otro, self.nm, 1)
         for nombre in ("cambiar_cantidad", "quitar_del_carrito"):
-            respuesta = self.client.post(reverse(f"tienda:{nombre}", args=[ajena.pk]), {"cantidad": 0})
-            self.assertEqual(respuesta.status_code, 404)
+            respuesta = self.client.post(reverse(f"tienda:{nombre}", args=[ajena.pk]), {"cantidad": 5})
+            self.assertRedirects(respuesta, reverse("tienda:carrito"))  # no la encuentra en su carrito
         self.client.post(reverse("tienda:vaciar_carrito"))
-        self.assertTrue(ItemCarrito.objects.filter(pk=ajena.pk).exists())
+        ajena.refresh_from_db()  # sigue intacta
+        self.assertEqual(ajena.cantidad, 1)
 
     def test_no_se_agregan_cartas_inactivas_ni_inscripciones(self):
         self.gundam.activo = False
         self.gundam.save()
-        self.assertEqual(self.agregar_carta(self.nm).status_code, 404)
+        self.assertRedirects(self.agregar_carta(self.nm), reverse("tienda:catalogo_cartas"))
         torneo = crear_torneo(
             {"nombre": "Torneo semanal", "fecha_hora": timezone.now() + timedelta(days=3), "cupos": 8},
             precio=5000, usuario=self.admin,
         )
         url = reverse("tienda:agregar_producto", args=[torneo.producto_inscripcion.pk])
-        self.assertEqual(self.client.post(url, {"cantidad": 1}).status_code, 404)
+        self.assertRedirects(self.client.post(url, {"cantidad": 1}), reverse("tienda:catalogo_sellado"))
+        self.assertFalse(ItemCarrito.objects.exists())
 
     def test_avisa_si_el_stock_bajo_despues_de_agregar(self):
         self.agregar_carta(self.nm, 2)
@@ -364,8 +366,8 @@ class WebpayTests(ConTransbankSimulado):
         self.assertEqual(self.client.get(reverse("tienda:resultado_pago", args=[pago.pk])).status_code, 404)
 
     def test_retorno_sin_datos_o_con_token_desconocido(self):
-        self.assertEqual(self.volver().status_code, 404)
-        self.assertEqual(self.volver(token_ws="x" * 64).status_code, 404)
+        self.assertRedirects(self.volver(), reverse("ventas:mis_compras"))  # con aviso, sin error
+        self.assertRedirects(self.volver(token_ws="x" * 64), reverse("ventas:mis_compras"))
 
 
 class InscripcionWebTests(ConTransbankSimulado):

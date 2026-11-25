@@ -1,5 +1,6 @@
 from django import forms
 
+from config.validadores import PRECIO_MAXIMO, validar_fecha_futura, validar_nombre_persona
 from cuentas.models import Usuario
 from inventario.models import productos_de_tienda
 from ventas.models import Venta
@@ -12,7 +13,7 @@ POSICIONES_REPARTO = 8
 class TorneoForm(forms.ModelForm):
     """Datos del torneo + valor de inscripción + reparto de premios (porcentaje por posición)."""
 
-    precio = forms.IntegerField(min_value=1, label="Valor de inscripción ($)")
+    precio = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, label="Valor de inscripción ($)")
 
     class Meta:
         model = Torneo
@@ -41,7 +42,24 @@ class TorneoForm(forms.ModelForm):
         cupos = self.cleaned_data["cupos"]
         if cupos < 1:
             raise forms.ValidationError("Debe haber al menos 1 cupo.")
+        if cupos > 512:
+            raise forms.ValidationError("Máximo 512 cupos.")
         return cupos
+
+    def clean_sobres_por_jugador(self):
+        sobres = self.cleaned_data.get("sobres_por_jugador")
+        if sobres and sobres > 50:
+            raise forms.ValidationError("Máximo 50 sobres por jugador.")
+        return sobres
+
+    def clean_fecha_hora(self):
+        fecha = self.cleaned_data["fecha_hora"]
+        # Al editar solo se exige si se cambió la fecha (un torneo puede editarse el mismo día).
+        # Se compara al minuto: el formulario no muestra segundos.
+        original = self.instance.fecha_hora if self.instance.pk else None
+        if original is None or fecha.replace(second=0, microsecond=0) != original.replace(second=0, microsecond=0):
+            validar_fecha_futura(fecha, "La fecha del torneo debe ser futura.")
+        return fecha
 
     def porcentajes(self):
         return [self.cleaned_data.get(f"reparto_{posicion}") or 0 for posicion in range(1, POSICIONES_REPARTO + 1)]
@@ -71,6 +89,9 @@ class InscribirForm(forms.Form):
     medio_pago = forms.ChoiceField(
         choices=[(valor, nombre) for valor, nombre in Venta.MedioPago.choices if valor != Venta.MedioPago.WEBPAY]
     )
+
+    def clean_nombre_jugador(self):
+        return validar_nombre_persona(self.cleaned_data.get("nombre_jugador"), "El nombre del jugador")
 
     def clean_usuario(self):
         nombre = self.cleaned_data["usuario"].strip()

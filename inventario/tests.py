@@ -852,3 +852,26 @@ class PausarVentaTests(DatosBase):
 
         self.carta.pausar_venta(self.admin)
         self.assertIn(self.carta, CartaBuscadaForm().fields["carta"].queryset)
+
+
+class TopesTests(DatosBase):
+    def test_precio_y_cantidades_con_maximo(self):
+        self.client.force_login(self.admin)
+        respuesta = self.client.post(reverse("inventario:cambiar_precio_carta", args=[self.stock_nm.pk]),
+                                     {"precio": 99_999_999}, follow=True)
+        self.stock_nm.refresh_from_db()
+        self.assertEqual(self.stock_nm.precio, 15000)
+        from .forms import MovimientoForm, StockCartaForm
+
+        self.assertIn("cantidad", MovimientoForm({"tipo": "ENTRADA", "cantidad": 10**9, "motivo": "x"}).errors)
+        form = StockCartaForm({"estado": "LP", "idioma": "EN", "precio": 10**8, "stock_inicial": 10**6}, carta=self.carta)
+        self.assertEqual(set(form.errors), {"precio", "stock_inicial"})
+
+    def test_importacion_rechaza_numeros_gigantes(self):
+        from .importacion import _entero
+
+        errores = []
+        self.assertIsNone(_entero("99999999999", "precio", errores, 2, minimo=1))
+        self.assertIsNone(_entero("100000", "stock", errores, 3))
+        self.assertEqual(len(errores), 2)
+        self.assertEqual(_entero("$15.990", "precio", [], 4, minimo=1), 15990)

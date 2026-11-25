@@ -5,10 +5,10 @@ from django.core.paginator import Paginator
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from config.excel import Hoja, respuesta_excel
+from config.filtros import fecha_valida
 from cuentas.permisos import solo_administrador, solo_personal
 from inventario.models import StockCarta, productos_de_tienda
 from inventario.stock import StockInsuficiente
@@ -139,8 +139,8 @@ def _ventas_filtradas(request):
         valor = request.GET.get(campo)
         if valor:
             ventas = ventas.filter(**{campo: valor})
-    desde = parse_date(request.GET.get("desde", ""))  # fecha mal escrita = sin filtro
-    hasta = parse_date(request.GET.get("hasta", ""))
+    desde = fecha_valida(request.GET.get("desde"))  # fecha mal escrita = sin filtro
+    hasta = fecha_valida(request.GET.get("hasta"))
     if desde:
         ventas = ventas.filter(fecha__date__gte=desde)
     if hasta:
@@ -349,7 +349,12 @@ def lista_cierres(request):
 @require_POST
 def reabrir_caja(request, pk):
     """Borra el cierre para que se pueda seguir vendiendo y cerrar de nuevo (solo cierres de hoy)."""
-    cierre = get_object_or_404(CierreCaja, pk=pk, fecha=timezone.localdate())
-    cierre.delete()
-    messages.success(request, "Caja reabierta. Recuerda cerrarla de nuevo al terminar el día.")
+    cierre = CierreCaja.objects.filter(pk=pk).first()
+    if cierre is None:
+        messages.info(request, "La caja ya estaba abierta.")  # por ejemplo, el botón se presionó dos veces
+    elif cierre.fecha != timezone.localdate():
+        messages.error(request, "Solo se puede reabrir la caja de hoy.")
+    else:
+        cierre.delete()
+        messages.success(request, "Caja reabierta. Recuerda cerrarla de nuevo al terminar el día.")
     return redirect("ventas:pos")

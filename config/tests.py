@@ -100,3 +100,112 @@ class MenuTests(TestCase):
         respuesta = self.client.get(reverse("inicio"))
         self.assertNotContains(respuesta, reverse("gestion:inicio"))
         self.assertContains(respuesta, reverse("ventas:mis_compras"))
+
+
+# --- Sin pantallas de error en usos normales (valores raros en la URL, botones presionados dos veces) ---
+
+
+class ErroresAmigablesTests(TestCase):
+    def setUp(self):
+        from compras.models import CartaBuscada, Cita, ItemCita
+        from inventario.models import Categoria, Producto
+
+        self.admin = Usuario.objects.create_user("admin1", password=CLAVE, rol=Usuario.Rol.ADMINISTRADOR)
+        self.cliente = Usuario.objects.create_user("cliente1", "c@correo.cl", CLAVE)
+        expansion = Expansion.objects.create(codigo="GD01", nombre="Newtype Rising")
+        self.carta = Carta.objects.create(
+            codigo="GD01-001", nombre="Gundam", expansion=expansion, rareza=Carta.Rareza.RARA, tipo=Carta.Tipo.UNIDAD
+        )
+        self.nm = StockCarta.objects.create(carta=self.carta, estado="NM", precio=10000)
+        registrar_movimiento(self.nm, MovimientoStock.Tipo.ENTRADA, 3, self.admin)
+        self.producto = Producto.objects.create(
+            nombre="Sobre GD01", categoria=Categoria.objects.create(nombre="Sobres"), expansion=expansion, precio=4000
+        )
+        buscada = CartaBuscada.objects.create(
+            carta=self.carta, cantidad=2, porcentaje=70, vigente_hasta=timezone.now() + timedelta(days=3), creada_por=self.admin
+        )
+        self.cita = Cita.objects.create(cliente=self.cliente, fecha_hora=timezone.now() + timedelta(days=1))
+        ItemCita.objects.create(cita=self.cita, carta_buscada=buscada, cantidad=1)
+
+    def test_filtros_con_valores_raros_no_rompen_las_listas(self):
+        self.client.force_login(self.admin)
+        urls = [
+            "/inventario/productos/?categoria=abc&expansion=x1",
+            "/inventario/cartas/?expansion=abc",
+            "/inventario/cartas/exportar/?expansion=abc",
+            "/inventario/productos/exportar/?categoria=abc",
+            "/inventario/qr/?expansion=abc",
+            "/tienda/cartas/?expansion=abc&pagina=zz",
+            "/tienda/sellado/?categoria=abc&expansion=abc",
+            "/ventas/?desde=2026-13-45&hasta=abc",
+            "/ventas/exportar/?desde=2026-02-30",
+        ]
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_retorno_de_webpay_sin_datos_redirige(self):
+        url = reverse("tienda:retorno_webpay")
+        self.assertRedirects(self.client.get(url), reverse("inicio"))
+        self.client.force_login(self.cliente)
+        respuesta = self.client.get(url, {"token_ws": "no-existe"}, follow=True)
+        self.assertRedirects(respuesta, reverse("ventas:mis_compras"))
+        self.assertContains(respuesta, "No encontramos un pago en curso")
+        self.assertRedirects(self.client.post(url, {"TBK_ORDEN_COMPRA": "V-999"}), reverse("ventas:mis_compras"))
+
+    def test_carrito_con_botones_repetidos_o_cartas_que_ya_no_se_venden(self):
+        from tienda.models import ItemCarrito
+
+        self.client.force_login(self.cliente)
+        self.client.post(reverse("tienda:agregar_carta", args=[self.nm.pk]), {"cantidad": 1})
+        linea = ItemCarrito.objects.get()
+        quitar = reverse("tienda:quitar_del_carrito", args=[linea.pk])
+        self.assertRedirects(self.client.post(quitar), reverse("tienda:carrito"))
+        self.assertRedirects(self.client.post(quitar), reverse("tienda:carrito"))  # segunda vez: nada que quitar
+        respuesta = self.client.post(reverse("tienda:cambiar_cantidad", args=[linea.pk]), {"cantidad": 2}, follow=True)
+        self.assertContains(respuesta, "ya no estaba en tu carrito")
+
+        self.carta.pausar_venta(self.admin)
+        respuesta = self.client.post(reverse("tienda:agregar_carta", args=[self.nm.pk]), {"cantidad": 1}, follow=True)
+        self.assertRedirects(respuesta, reverse("tienda:detalle_carta", args=[self.carta.pk]))
+        self.assertContains(respuesta, "Esta carta ya no está a la venta")
+        self.producto.activo = False
+        self.producto.save()
+        respuesta = self.client.post(reverse("tienda:agregar_producto", args=[self.producto.pk]), {"cantidad": 1})
+        self.assertRedirects(respuesta, reverse("tienda:catalogo_sellado"))
+
+    def test_activar_y_desactivar_dos_veces_deja_el_estado_pedido(self):
+        self.client.force_login(self.admin)
+        pausar = reverse("inventario:pausar_venta_carta", args=[self.carta.pk])
+        for _ in range(2):
+            self.client.post(pausar, {"activar": "0", "motivo": "Subió de precio"})
+        self.carta.refresh_from_db()
+        self.assertFalse(self.carta.en_venta)
+        baja = reverse("inventario:cambiar_estado_producto", args=[self.producto.pk])
+        for _ in range(2):
+            self.client.post(baja, {"activar": "0"})
+        self.producto.refresh_from_db()
+        self.assertFalse(self.producto.activo)
+
+    def test_tasar_una_visita_ya_cerrada_y_reabrir_caja_dos_veces(self):
+        from ventas.caja import cerrar_caja
+
+        self.client.force_login(self.admin)
+        self.cita.estado = "CANCELADA"
+        self.cita.save()
+        respuesta = self.client.get(reverse("compras:tasar", args=[self.cita.pk]), follow=True)
+        self.assertRedirects(respuesta, reverse("compras:agenda"))
+        self.assertContains(respuesta, "ya se cerró")
+
+        cierre = cerrar_caja(self.admin, efectivo_inicial=0, efectivo_contado=0)
+        reabrir = reverse("ventas:reabrir_caja", args=[cierre.pk])
+        self.assertRedirects(self.client.post(reabrir), reverse("ventas:pos"))
+        respuesta = self.client.post(reabrir, follow=True)
+        self.assertContains(respuesta, "La caja ya estaba abierta")
+
+    def test_paginas_de_error_propias(self):
+        respuesta = self.client.get("/no-existe/")
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertTemplateUsed(respuesta, "404.html")
+        self.assertContains(respuesta, "No encontramos esta página", status_code=404)
+        from django.template.loader import render_to_string
+        self.assertIn("Algo salió mal", render_to_string("500.html"))

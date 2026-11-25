@@ -2,6 +2,7 @@ import re
 from unittest.mock import patch
 
 from django.core import mail
+from django import forms
 from django.test import TestCase
 from django.urls import reverse
 
@@ -115,7 +116,7 @@ class PerfilTests(TestCase):
         self.client.force_login(usuario)
         self.client.post(
             reverse("cuentas:editar_perfil"),
-            {"first_name": "Nuevo", "last_name": "Nombre", "email": "nuevo@correo.cl", "telefono": "1"},
+            {"first_name": "Nuevo", "last_name": "Nombre", "email": "nuevo@correo.cl", "telefono": "9 1234 5678"},
         )
         usuario.refresh_from_db()
         otro.refresh_from_db()
@@ -326,3 +327,45 @@ class PrivacidadTests(TestCase):
             "telefono": "", "password1": "Gundam-clave-2026", "password2": "Gundam-clave-2026",
         })
         self.assertTrue(Usuario.objects.filter(username="vende2", rol=Usuario.Rol.VENDEDOR).exists())
+
+
+class ValidacionesDatosPersonalesTests(TestCase):
+    def test_celular_chileno_se_normaliza(self):
+        from config.validadores import normalizar_celular
+
+        for escrito in ["912345678", "9 1234 5678", "+56 9 1234 5678", "56912345678", "+56-9-1234-5678"]:
+            self.assertEqual(normalizar_celular(escrito), "+56912345678", escrito)
+        self.assertEqual(normalizar_celular(""), "")
+        for malo in ["1", "812345678", "91234567", "9123456789", "+54912345678", "abc123456"]:
+            with self.assertRaises(forms.ValidationError, msg=malo):
+                normalizar_celular(malo)
+
+    def test_nombre_solo_letras(self):
+        from config.validadores import validar_nombre_persona
+
+        for bueno in ["Ñuñoa", "José María", "O'Higgins", "Pérez-Cotapos", "  Ana   Luisa "]:
+            validar_nombre_persona(bueno)
+        self.assertEqual(validar_nombre_persona("  Ana   Luisa "), "Ana Luisa")
+        for malo in ["Juan2", "<script>", "Ana_", "--", "Juan  - "]:
+            with self.assertRaises(forms.ValidationError, msg=malo):
+                validar_nombre_persona(malo)
+
+    def test_registro_y_perfil_aplican_las_reglas(self):
+        datos = {
+            "username": "nuevo", "first_name": "Diego2", "last_name": "Muñoz", "email": "d@correo.cl",
+            "telefono": "12345", "password1": "Gundam-clave-2026", "password2": "Gundam-clave-2026",
+            "acepta_privacidad": "on",
+        }
+        respuesta = self.client.post(reverse("cuentas:registro"), datos)
+        self.assertContains(respuesta, "solo puede tener letras")
+        self.assertContains(respuesta, "celular chileno")
+        datos.update(first_name="Diego", telefono="9 8765 4321")
+        self.client.post(reverse("cuentas:registro"), datos)
+        self.assertEqual(Usuario.objects.get(username="nuevo").telefono, "+56987654321")
+
+        self.client.login(username="nuevo", password="Gundam-clave-2026")
+        respuesta = self.client.post(
+            reverse("cuentas:editar_perfil"),
+            {"first_name": "Diego", "last_name": "M", "email": "d@correo.cl", "telefono": "+56 9 1111 2222"},
+        )
+        self.assertEqual(Usuario.objects.get(username="nuevo").telefono, "+56911112222")

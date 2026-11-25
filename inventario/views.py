@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from config.excel import Hoja, respuesta_excel
+from config.filtros import estado_pedido, filtrar_ids, id_valido
 from cuentas.permisos import administrador_o_permiso, solo_administrador, solo_personal
 
 from . import qr
@@ -39,16 +40,11 @@ def _productos_filtrados(request):
     productos = productos_de_tienda().filter(activo=True).select_related("categoria", "expansion")
 
     busqueda = request.GET.get("busqueda", "").strip()
-    categoria = request.GET.get("categoria")
-    expansion = request.GET.get("expansion")
     alerta = request.GET.get("alerta")
 
     if busqueda:
         productos = productos.filter(Q(nombre__icontains=busqueda) | Q(sku__icontains=busqueda))
-    if categoria:
-        productos = productos.filter(categoria_id=categoria)
-    if expansion:
-        productos = productos.filter(expansion_id=expansion)
+    productos = filtrar_ids(productos, request, "categoria", "expansion")
     if alerta == "bajo":
         productos = productos.filter(stock__lte=F("stock_minimo"))
     elif alerta == "critico":
@@ -116,7 +112,7 @@ def editar_producto(request, pk):
 def cambiar_estado_producto(request, pk):
     """Baja lógica (o reactivación). No se borra para conservar ventas y movimientos."""
     producto = get_object_or_404(Producto, pk=pk)
-    producto.activo = not producto.activo
+    producto.activo = estado_pedido(request, producto.activo)
     producto.save(update_fields=["activo"])
     estado = "reactivado" if producto.activo else "dado de baja"
     messages.success(request, f"Producto {producto.sku} {estado}.")
@@ -144,7 +140,8 @@ def _cartas_filtradas(request):
     busqueda = request.GET.get("busqueda", "").strip()
     if busqueda:
         cartas = cartas.filter(Q(nombre__icontains=busqueda) | Q(codigo__icontains=busqueda))
-    for campo in ("expansion", "rareza", "tipo", "color"):
+    cartas = filtrar_ids(cartas, request, "expansion")
+    for campo in ("rareza", "tipo", "color"):
         valor = request.GET.get(campo)
         if valor:
             cartas = cartas.filter(**{campo: valor})
@@ -270,12 +267,17 @@ def detalle_carta(request, pk, form_stock=None):
 def pausar_venta_carta(request, pk):
     """Pausa o reanuda la venta de la carta. Sigue en el inventario y se puede publicar en «Se busca»."""
     carta = get_object_or_404(Carta, pk=pk, activo=True)
-    if carta.en_venta:
+    a_la_venta = estado_pedido(request, carta.en_venta)
+    if a_la_venta == carta.en_venta:
+        pass  # el botón se presionó dos veces: ya quedó como se pidió
+    elif not a_la_venta:
         carta.pausar_venta(request.user, request.POST.get("motivo", "").strip()[:200])
-        messages.success(request, f"Venta de {carta} pausada: ya no aparece en la tienda ni en el POS.")
     else:
         carta.reanudar_venta()
-        messages.success(request, f"{carta} vuelve a estar a la venta.")
+    if carta.en_venta:
+        messages.success(request, f"{carta} está a la venta.")
+    else:
+        messages.success(request, f"Venta de {carta} pausada: no aparece en la tienda ni en el POS.")
     return redirect("inventario:detalle_carta", pk=carta.pk)
 
 
@@ -310,7 +312,7 @@ def cambiar_precio_carta(request, pk):
         if cambiar_precio(stock_carta, form.cleaned_data["precio"], request.user):
             messages.success(request, f"Precio de {stock_carta} actualizado a ${stock_carta.precio}.")
     else:
-        messages.error(request, "El precio debe ser un número mayor a 0.")
+        messages.error(request, "Precio no válido: " + " ".join(form.errors.get("precio", [])))
     return redirect("inventario:detalle_carta", pk=stock_carta.carta_id)
 
 
@@ -374,7 +376,7 @@ def editar_categoria(request, pk):
 def cambiar_estado_categoria(request, pk):
     """Una categoría desactivada deja de aparecer al crear productos; sus productos no cambian."""
     categoria = get_object_or_404(categorias_de_tienda(), pk=pk)
-    categoria.activo = not categoria.activo
+    categoria.activo = estado_pedido(request, categoria.activo)
     categoria.save(update_fields=["activo"])
     estado = "activada" if categoria.activo else "desactivada"
     messages.success(request, f"Categoría {categoria.nombre} {estado}.")
@@ -535,8 +537,9 @@ def seleccionar_qr(request):
     busqueda = request.GET.get("busqueda", "").strip()
     if busqueda:
         stocks = stocks.filter(Q(carta__nombre__icontains=busqueda) | Q(carta__codigo__icontains=busqueda))
-    if request.GET.get("expansion"):
-        stocks = stocks.filter(carta__expansion_id=request.GET["expansion"])
+    expansion = id_valido(request.GET.get("expansion"))
+    if expansion:
+        stocks = stocks.filter(carta__expansion_id=expansion)
 
     contexto = {
         "pagina": Paginator(stocks, POR_PAGINA).get_page(request.GET.get("pagina")),

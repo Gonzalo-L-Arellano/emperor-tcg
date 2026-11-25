@@ -14,6 +14,7 @@ from ventas.caja import cerrar_caja
 from ventas.models import Venta
 from ventas.servicios import confirmar_pago
 
+from .forms import TorneoForm
 from .models import Inscripcion, Torneo
 from .servicios import (
     TorneoError, actualizar_torneo, calcular_premios, cerrar_inscripciones, crear_torneo, guardar_reparto,
@@ -253,7 +254,8 @@ class VistasTorneoTests(DatosBase):
 
     def test_admin_crea_torneo_desde_la_vista(self):
         self.client.force_login(self.admin)
-        datos = {"nombre": "Liga", "fecha_hora": "2026-12-20T18:00", "formato": "Estándar", "descripcion": "",
+        futura = (timezone.localtime() + timedelta(days=20)).strftime("%Y-%m-%dT18:00")
+        datos = {"nombre": "Liga", "fecha_hora": futura, "formato": "Estándar", "descripcion": "",
                  "cupos": 16, "premio_producto": self.sobre.pk, "sobres_por_jugador": 1, "precio": 3000,
                  "reparto_1": 60, "reparto_2": 40}
         respuesta = self.client.post(reverse("torneos:crear_torneo"), datos)
@@ -335,3 +337,37 @@ class CorreoInscripcionWebTests(DatosBase):
             confirmar_pago(inscripcion.venta)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("inscripción al torneo «Torneo semanal» está confirmada", mail.outbox[0].body)
+
+
+class ValidacionesTorneoTests(DatosBase):
+    def datos(self, **cambios):
+        datos = {"nombre": "Liga", "fecha_hora": (timezone.localtime() + timedelta(days=5)).strftime("%Y-%m-%dT%H:%M"),
+                 "formato": "Estándar", "descripcion": "", "cupos": 16, "premio_producto": "",
+                 "sobres_por_jugador": 0, "precio": 3000}
+        datos.update(cambios)
+        return datos
+
+    def test_fecha_pasada_cupos_y_precio_fuera_de_rango(self):
+        self.client.force_login(self.admin)
+        url = reverse("torneos:crear_torneo")
+        ayer = (timezone.localtime() - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+        self.assertContains(self.client.post(url, self.datos(fecha_hora=ayer)), "La fecha del torneo debe ser futura")
+        self.assertContains(self.client.post(url, self.datos(cupos=1000)), "Máximo 512 cupos")
+        self.assertContains(self.client.post(url, self.datos(precio=99_999_999)), "10000000")
+        self.assertFalse(Torneo.objects.filter(nombre="Liga").exists())
+
+    def test_editar_sin_cambiar_la_fecha_no_la_revalida(self):
+        Torneo.objects.filter(pk=self.torneo.pk).update(fecha_hora=timezone.now() - timedelta(hours=1))
+        self.torneo.refresh_from_db()
+        form = TorneoForm(
+            self.datos(nombre="Torneo semanal (editado)",
+                       fecha_hora=timezone.localtime(self.torneo.fecha_hora).strftime("%Y-%m-%dT%H:%M")),
+            instance=self.torneo,
+        )
+        self.assertNotIn("fecha_hora", form.errors)
+
+    def test_nombre_de_jugador_sin_cuenta(self):
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.post(reverse("torneos:inscribir", args=[self.torneo.pk]),
+                                     {"nombre_jugador": "Juan123", "medio_pago": "EFECTIVO"})
+        self.assertContains(respuesta, "solo puede tener letras")

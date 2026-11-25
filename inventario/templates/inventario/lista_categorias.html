@@ -25,6 +25,7 @@
                         <a href="{% url 'inventario:editar_categoria' categoria.pk %}">Editar</a>
                         <form method="post" action="{% url 'inventario:cambiar_estado_categoria' categoria.pk %}" class="en-linea">
                             {% csrf_token %}
+                            <input type="hidden" name="activar" value="{% if categoria.activo %}0{% else %}1{% endif %}">
                             <button type="submit"{% if categoria.activo %} class="boton-peligro"{% endif %}>{% if categoria.activo %}Desactivar{% else %}Activar{% endif %}</button>
                         </form>
                     </td>

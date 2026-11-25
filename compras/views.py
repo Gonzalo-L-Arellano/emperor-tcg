@@ -5,6 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from config.filtros import estado_pedido
 from cuentas.permisos import solo_administrador, solo_personal
 
 from . import horario
@@ -59,7 +60,7 @@ def editar_buscada(request, pk):
 def cambiar_estado_buscada(request, pk):
     """Retira (o vuelve a publicar) una carta buscada. Las visitas ya agendadas se mantienen."""
     buscada = get_object_or_404(CartaBuscada, pk=pk)
-    buscada.activa = not buscada.activa
+    buscada.activa = estado_pedido(request, buscada.activa)
     buscada.save(update_fields=["activa"])
     messages.success(request, f"{buscada.carta} {'publicada' if buscada.activa else 'retirada'}.")
     return redirect("compras:lista_buscadas")
@@ -140,7 +141,11 @@ def agenda(request):
 @solo_personal
 def tasar(request, pk):
     """Revisión de las cartas en la tienda: qué se compra, en qué estado y a qué precio."""
-    cita = get_object_or_404(Cita.objects.select_related("cliente"), pk=pk, estado=Cita.Estado.AGENDADA)
+    cita = get_object_or_404(Cita.objects.select_related("cliente"), pk=pk)
+    if cita.estado != Cita.Estado.AGENDADA:
+        # Ya se atendió, canceló o marcó como no asistida (por ejemplo, se registró la compra dos veces)
+        messages.info(request, f"La visita de {cita.cliente} ya se cerró ({cita.get_estado_display().lower()}).")
+        return redirect("compras:agenda")
     items = list(cita.items.select_related("carta_buscada__carta"))
     iniciales = [
         {"cantidad": item.cantidad, "estado": item.carta_buscada.estado_minimo, "precio_unitario": item.carta_buscada.monto_maximo}

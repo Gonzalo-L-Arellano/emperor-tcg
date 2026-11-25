@@ -1,6 +1,8 @@
 from django import forms
 from django.core.files.uploadedfile import UploadedFile
 from django.core.validators import FileExtensionValidator
+
+from config.validadores import CANTIDAD_MAXIMA, PRECIO_MAXIMO
 from django.db.models import Q
 
 from .models import (
@@ -48,19 +50,23 @@ class ProductoForm(forms.ModelForm):
         precio = self.cleaned_data["precio"]
         if precio <= 0:
             raise forms.ValidationError("El precio debe ser mayor a 0.")
+        if precio > PRECIO_MAXIMO:
+            raise forms.ValidationError(f"El precio no puede superar ${PRECIO_MAXIMO:,}.".replace(",", "."))
         return precio
 
     def clean(self):
         datos = super().clean()
         minimo = datos.get("stock_minimo")
         critico = datos.get("stock_critico")
+        if minimo is not None and minimo > CANTIDAD_MAXIMA:
+            self.add_error("stock_minimo", f"Máximo {CANTIDAD_MAXIMA} unidades.")
         if minimo is not None and critico is not None and critico > minimo:
             self.add_error("stock_critico", "El stock crítico no puede ser mayor al stock mínimo.")
         return datos
 
 
 class ProductoCrearForm(ProductoForm):
-    stock_inicial = forms.IntegerField(min_value=0, initial=0, label="Stock inicial")
+    stock_inicial = forms.IntegerField(min_value=0, max_value=CANTIDAD_MAXIMA, initial=0, label="Stock inicial")
 
 
 class CartaForm(forms.ModelForm):
@@ -105,8 +111,8 @@ class StockCartaForm(forms.Form):
 
     estado = forms.ChoiceField(choices=StockCarta.Estado.choices)
     idioma = forms.ChoiceField(choices=StockCarta.Idioma.choices, initial=StockCarta.Idioma.INGLES)
-    precio = forms.IntegerField(min_value=1, label="Precio (IVA incluido)")
-    stock_inicial = forms.IntegerField(min_value=0, initial=0, label="Stock inicial")
+    precio = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, label="Precio (IVA incluido)")
+    stock_inicial = forms.IntegerField(min_value=0, max_value=CANTIDAD_MAXIMA, initial=0, label="Stock inicial")
 
     def __init__(self, *args, carta, **kwargs):
         self.carta = carta
@@ -123,7 +129,7 @@ class StockCartaForm(forms.Form):
 
 
 class PrecioForm(forms.Form):
-    precio = forms.IntegerField(min_value=1, label="Precio")
+    precio = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, label="Precio")
 
 
 class AperturaForm(forms.ModelForm):
@@ -140,6 +146,8 @@ class AperturaForm(forms.ModelForm):
         cantidad = self.cleaned_data["cantidad"]
         if cantidad < 1:
             raise forms.ValidationError("La cantidad debe ser mayor a 0.")
+        if cantidad > CANTIDAD_MAXIMA:
+            raise forms.ValidationError(f"Máximo {CANTIDAD_MAXIMA} unidades.")
         return cantidad
 
 
@@ -149,8 +157,8 @@ class CartaAperturaForm(forms.Form):
     codigo = forms.CharField(max_length=20, label="Código")
     variante = forms.ChoiceField(choices=Carta.Variante.choices, initial=Carta.Variante.NORMAL)
     estado = forms.ChoiceField(choices=StockCarta.Estado.choices, initial=StockCarta.Estado.NM)
-    cantidad = forms.IntegerField(min_value=1)
-    precio = forms.IntegerField(min_value=1, required=False, help_text="Solo si el estado aún no existe")
+    cantidad = forms.IntegerField(min_value=1, max_value=CANTIDAD_MAXIMA)
+    precio = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, required=False, help_text="Solo si el estado aún no existe")
 
     def clean(self):
         datos = super().clean()
@@ -192,7 +200,7 @@ class MovimientoForm(forms.Form):
 
     tipo = forms.ChoiceField()
     cantidad = forms.IntegerField(
-        min_value=0, help_text="En un ajuste, escriba el stock real contado."
+        min_value=0, max_value=CANTIDAD_MAXIMA, help_text="En un ajuste, escriba el stock real contado."
     )
     motivo = forms.CharField(max_length=255, help_text="Ej: compra a distribuidor, carta dañada, conteo físico.")
 
