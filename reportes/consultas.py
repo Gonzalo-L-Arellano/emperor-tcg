@@ -5,10 +5,10 @@ Todos los montos en pesos con IVA incluido (como se cobran). Solo cuentan ventas
 """
 
 from django.db.models import Count, F, Q, Sum
-from django.db.models.functions import TruncDate
+from django.db.models.functions import Coalesce, TruncDate
 
 from compras.models import Compra, DetalleCompra
-from inventario.models import CATEGORIA_INSCRIPCIONES, MovimientoStock, productos_de_tienda
+from inventario.models import CATEGORIA_INSCRIPCIONES, MovimientoStock, StockCarta, productos_de_tienda
 from ventas.models import DetalleVenta, Venta
 
 
@@ -66,37 +66,86 @@ def resumen_compras(desde, hasta):
     }
 
 
-def ganancia_cartas(desde, hasta):
-    """Ganancia de las cartas vendidas que la tienda compró a clientes.
+def _ganancia_de(detalles):
+    """Ingreso, costo y ganancia de unas líneas de venta, con el costo guardado al vender.
 
-    El costo de cada estado de carta es el promedio de lo que se pagó por él (todas las compras).
-    Las cartas sin costo conocido (por ejemplo, salidas de abrir sobres) se informan aparte.
-    El ingreso es el precio de la línea, antes del descuento general de la venta.
+    Las líneas sin costo registrado (por ejemplo, cartas salidas de abrir sobres) se informan
+    aparte, para no inflar la ganancia ni el margen.
     """
-    costos = {
-        fila["stock_carta"]: fila["pagado"] / fila["unidades"]
-        for fila in DetalleCompra.objects.values("stock_carta").annotate(
-            unidades=Sum("cantidad"), pagado=Sum(F("cantidad") * F("precio_unitario"))
-        )
-    }
-    vendidas = (
-        DetalleVenta.objects.filter(venta__in=ventas_del_periodo(desde, hasta), stock_carta__isnull=False)
-        .values("stock_carta")
-        .annotate(unidades=Sum("cantidad"), ingreso=Sum("subtotal"))
+    con_costo = detalles.filter(costo_unitario__isnull=False).aggregate(
+        unidades=Sum("cantidad"), ingreso=Sum("subtotal"), costo=Sum(F("cantidad") * F("costo_unitario")),
     )
-    resultado = {"ingreso": 0, "costo": 0, "unidades": 0, "ingreso_sin_costo": 0, "unidades_sin_costo": 0}
-    for fila in vendidas:
-        costo_promedio = costos.get(fila["stock_carta"])
-        if costo_promedio is None:
-            resultado["ingreso_sin_costo"] += fila["ingreso"]
-            resultado["unidades_sin_costo"] += fila["unidades"]
-        else:
-            resultado["ingreso"] += fila["ingreso"]
-            resultado["costo"] += round(costo_promedio * fila["unidades"])
-            resultado["unidades"] += fila["unidades"]
+    sin_costo = detalles.filter(costo_unitario__isnull=True).aggregate(unidades=Sum("cantidad"), ingreso=Sum("subtotal"))
+    resultado = {
+        "unidades": con_costo["unidades"] or 0,
+        "ingreso": con_costo["ingreso"] or 0,
+        "costo": con_costo["costo"] or 0,
+        "unidades_sin_costo": sin_costo["unidades"] or 0,
+        "ingreso_sin_costo": sin_costo["ingreso"] or 0,
+    }
     resultado["ganancia"] = resultado["ingreso"] - resultado["costo"]
     resultado["margen"] = round(100 * resultado["ganancia"] / resultado["ingreso"]) if resultado["ingreso"] else 0
     return resultado
+
+
+def ganancia(desde, hasta):
+    """Ganancia real del periodo: sellado, cartas sueltas y total.
+
+    Cada línea de venta guarda el costo promedio del producto o carta al momento de vender
+    (DetalleVenta.costo_unitario). El ingreso es el precio de la línea, antes del descuento general
+    de la venta. Las inscripciones a torneos no tienen costo y no se cuentan.
+    """
+    detalles = DetalleVenta.objects.filter(venta__in=ventas_del_periodo(desde, hasta))
+    sellado = detalles.filter(producto__isnull=False).exclude(producto__categoria__nombre=CATEGORIA_INSCRIPCIONES)
+    cartas = detalles.filter(stock_carta__isnull=False)
+    return {
+        "sellado": _ganancia_de(sellado),
+        "cartas": _ganancia_de(cartas),
+        "total": _ganancia_de(detalles.exclude(producto__categoria__nombre=CATEGORIA_INSCRIPCIONES)),
+    }
+
+
+def valorizacion_inventario():
+    """Lo que vale hoy el stock: a costo (lo invertido) y a precio de venta (lo que se podría vender)."""
+    resultado = {}
+    for nombre, items in (
+        ("sellado", productos_de_tienda().filter(activo=True, stock__gt=0)),
+        ("cartas", StockCarta.objects.filter(carta__activo=True, stock__gt=0)),
+    ):
+        totales = items.aggregate(
+            unidades=Sum("stock"),
+            a_costo=Sum(F("stock") * F("costo_promedio")),
+            a_precio=Sum(F("stock") * F("precio")),
+            unidades_sin_costo=Sum("stock", filter=Q(costo_promedio=0)),
+            a_precio_sin_costo=Sum(F("stock") * F("precio"), filter=Q(costo_promedio=0)),
+        )
+        resultado[nombre] = {clave: valor or 0 for clave, valor in totales.items()}
+    return resultado
+
+
+def salidas_de_stock(desde, hasta):
+    """Mermas, pérdidas, uso interno y devoluciones (salidas manuales) por causa, con su costo.
+
+    También el sellado abierto en el periodo, que se transforma en cartas sueltas.
+    """
+    Tipo = MovimientoStock.Tipo
+    movimientos = MovimientoStock.objects.filter(fecha__date__gte=desde, fecha__date__lte=hasta)
+    costo = Sum(-F("cantidad") * Coalesce("costo_unitario", 0))
+    por_causa = list(
+        movimientos.filter(tipo=Tipo.SALIDA).values("causa")
+        .annotate(unidades=-Sum("cantidad"), costo=costo, movimientos=Count("id"))
+        .order_by("-costo", "causa")
+    )
+    for fila in por_causa:
+        fila["nombre"] = MovimientoStock.Causa(fila["causa"]).label if fila["causa"] else "Sin causa"
+    abierto = movimientos.filter(tipo=Tipo.APERTURA).aggregate(unidades=-Sum("cantidad"), costo=costo)
+    return {
+        "por_causa": por_causa,
+        "unidades": sum(fila["unidades"] for fila in por_causa),
+        "costo": sum(fila["costo"] for fila in por_causa),
+        "abierto_unidades": abierto["unidades"] or 0,
+        "abierto_costo": abierto["costo"] or 0,
+    }
 
 
 def reparto_sellado():

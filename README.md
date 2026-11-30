@@ -51,8 +51,9 @@ Usuarios creados (clave `Demo12345`): `admin`, `vendedor` y `cliente1` a `client
 | `vendedor` | `Emperor-Venta-2026` | Vendedor |
 | `cliente` | `Emperor-Cliente-2026` | Cliente |
 
-Los precios en pesos son de referencia (precio de mercado en USD con un mínimo por rareza). Cambia
-estas claves antes de usar el sistema en la tienda real.
+Los precios en pesos son de referencia (precio de mercado en USD con un mínimo por rareza). El sellado
+entra con una recepción de un proveedor de ejemplo (costo ≈ 65% del precio), para que los reportes de
+ganancia y valor del inventario tengan datos. Cambia estas claves antes de usar el sistema en la tienda real.
 
 ## Correos
 
@@ -75,12 +76,12 @@ python manage.py test
 | App | Qué hace |
 |---|---|
 | `cuentas` | Usuarios con roles (administrador, vendedor, cliente), registro, perfil, vendedores |
-| `inventario` | Productos, cartas por estado e idioma, movimientos de stock, QR de precios, aperturas, importación Excel |
+| `inventario` | Productos (con código de barras), cartas por estado (solo en inglés), movimientos con causa, costo promedio, kardex, proveedores y recepciones, QR de precios, aperturas, importación Excel |
 | `ventas` | POS, ventas web, comprobantes, anulaciones, retiros, reembolsos, cierre de caja |
 | `tienda` | Catálogo, carrito, pago Webpay, lista de deseos |
 | `compras` | Cartas que busca la tienda, agenda de visitas y compra a clientes |
 | `torneos` | Torneos con inscripción en tienda y web, premios y resultados |
-| `reportes` | Ventas, más vendidos, compras, ganancia y regla 70/30 (solo administrador) |
+| `reportes` | Ventas, más vendidos, compras, ganancia (sellado y cartas), mermas, valor del inventario y regla 70/30 (solo administrador) |
 
 ## Ramas
 

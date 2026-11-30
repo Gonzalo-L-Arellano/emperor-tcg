@@ -145,6 +145,7 @@ def registrar_compra(cita, lineas, medio_pago, usuario, observacion=""):
         registrar_movimiento(
             stock_carta, MovimientoStock.Tipo.COMPRA_CLIENTE, cantidad, usuario,
             motivo=f"Compra {compra.folio} a cliente", referencia=compra.folio,
+            costo_unitario=precio_unitario,  # lo pagado al cliente es el costo de la carta
         )
         total += cantidad * precio_unitario
 

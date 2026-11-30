@@ -58,6 +58,7 @@
                     </td>
                     <td>
                         <a href="{% url 'inventario:movimiento_carta' stock.pk %}">Movimiento</a>
+                        {% if user.es_administrador %}· <a href="{% url 'inventario:kardex_carta' stock.pk %}">Kardex</a>{% endif %}
                         · <a href="{% url 'inventario:precio_publico' stock.pk %}">Ver pública</a>
                         {% if puede_qr %}
                             · <a href="{% url 'inventario:imprimir_qr' %}?s={{ stock.pk }}&amp;c{{ stock.pk }}={{ stock.stock|default:1 }}">QR</a>

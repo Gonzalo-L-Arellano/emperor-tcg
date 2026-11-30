@@ -58,6 +58,12 @@ class Producto(models.Model):
     imagen = models.ImageField(upload_to="productos/", blank=True)
     precio = models.PositiveIntegerField(help_text="Precio en pesos, IVA incluido")
     stock = models.PositiveIntegerField(default=0, editable=False)
+    costo_promedio = models.PositiveIntegerField(
+        default=0, editable=False, help_text="Costo promedio ponderado por unidad (0 = sin costo registrado)"
+    )
+    codigo_barras = models.CharField(
+        max_length=14, unique=True, null=True, blank=True, help_text="EAN/JAN del envase (8, 12, 13 o 14 dígitos)"
+    )
     stock_minimo = models.PositiveIntegerField(default=5, help_text="Bajo este número, alerta de stock bajo")
     stock_critico = models.PositiveIntegerField(default=2, help_text="Bajo este número, alerta crítica")
     activo = models.BooleanField(default=True)
@@ -218,6 +224,9 @@ class StockCarta(models.Model):
     estado = models.CharField(max_length=3, choices=Estado.choices)
     precio = models.PositiveIntegerField(editable=False, help_text="Precio en pesos, IVA incluido")
     stock = models.PositiveIntegerField(default=0, editable=False)
+    costo_promedio = models.PositiveIntegerField(
+        default=0, editable=False, help_text="Costo promedio ponderado por unidad (0 = sin costo registrado)"
+    )
 
     class Meta:
         verbose_name = "Stock de carta"
@@ -270,6 +279,16 @@ class MovimientoStock(models.Model):
         APERTURA = "APERTURA", "Apertura de sellado"
         COMPRA_CLIENTE = "COMPRA_CLIENTE", "Compra a cliente"
         PREMIO_TORNEO = "PREMIO_TORNEO", "Premio de torneo"
+        RECEPCION = "RECEPCION", "Recepción de proveedor"
+
+    class Causa(models.TextChoices):
+        """Por qué sale una unidad en una SALIDA manual (para el reporte de mermas)."""
+
+        MERMA = "MERMA", "Merma o daño"
+        PERDIDA = "PERDIDA", "Pérdida o robo"
+        USO_INTERNO = "USO_INTERNO", "Uso interno o promoción"
+        DEVOLUCION = "DEVOLUCION", "Devolución al proveedor"
+        OTRA = "OTRA", "Otra"
 
     producto = models.ForeignKey(
         Producto, on_delete=models.PROTECT, related_name="movimientos", null=True, blank=True
@@ -282,6 +301,11 @@ class MovimientoStock(models.Model):
     stock_anterior = models.PositiveIntegerField()
     stock_nuevo = models.PositiveIntegerField()
     motivo = models.CharField(max_length=255, blank=True)
+    causa = models.CharField(max_length=20, choices=Causa.choices, blank=True, help_text="Solo en salidas manuales")
+    costo_unitario = models.PositiveIntegerField(
+        null=True, blank=True,
+        help_text="Costo por unidad: el de compra en las entradas con costo, el promedio en las salidas",
+    )
     referencia = models.CharField(max_length=50, blank=True, help_text="Ej: folio de venta o código de torneo")
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     fecha = models.DateTimeField(auto_now_add=True)
@@ -342,3 +366,78 @@ class Apertura(models.Model):
         return MovimientoStock.objects.filter(referencia=self.folio, stock_carta__isnull=False).select_related(
             "stock_carta__carta"
         )
+
+
+# --- Proveedores y recepción de mercadería ---
+
+
+class Proveedor(models.Model):
+    """Distribuidor o tienda a la que se le compra producto sellado. No se borra: se desactiva."""
+
+    nombre = models.CharField(max_length=150)
+    rut = models.CharField(max_length=12, unique=True, help_text="Ej: 76.123.456-0")
+    contacto = models.CharField(max_length=150, blank=True, help_text="Persona de contacto")
+    telefono = models.CharField(max_length=20, blank=True)
+    email = models.EmailField(blank=True)
+    notas = models.TextField(blank=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = "Proveedor"
+        verbose_name_plural = "Proveedores"
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Recepcion(models.Model):
+    """Ingreso de mercadería de un proveedor, respaldado por su factura o guía.
+
+    Se crea con inventario.recepciones.registrar_recepcion(): cada línea entra al stock
+    (movimiento RECEPCION) con su costo, que actualiza el costo promedio del producto.
+    No se edita ni se borra; una devolución se registra como SALIDA con causa «Devolución al proveedor».
+    """
+
+    proveedor = models.ForeignKey(Proveedor, on_delete=models.PROTECT, related_name="recepciones")
+    documento = models.CharField(max_length=50, help_text="Número de factura o guía de despacho")
+    fecha_documento = models.DateField()
+    observacion = models.CharField(max_length=255, blank=True)
+    total = models.PositiveIntegerField(default=0, help_text="Costo total de la recepción")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Recepción de mercadería"
+        verbose_name_plural = "Recepciones de mercadería"
+        ordering = ["-fecha", "-id"]
+        constraints = [
+            # La misma factura de un proveedor no se puede ingresar dos veces
+            models.UniqueConstraint(fields=["proveedor", "documento"], name="recepcion_documento_unico"),
+        ]
+
+    @property
+    def folio(self):
+        return f"R-{self.pk:06d}" if self.pk else ""
+
+    def __str__(self):
+        return f"{self.folio} · {self.proveedor} · {self.documento}"
+
+
+class DetalleRecepcion(models.Model):
+    recepcion = models.ForeignKey(Recepcion, on_delete=models.CASCADE, related_name="detalles")
+    producto = models.ForeignKey(Producto, on_delete=models.PROTECT, related_name="recepciones")
+    cantidad = models.PositiveIntegerField()
+    costo_unitario = models.PositiveIntegerField(help_text="Costo por unidad, como en la factura")
+
+    class Meta:
+        verbose_name = "Detalle de recepción"
+        verbose_name_plural = "Detalles de recepción"
+        constraints = [
+            models.CheckConstraint(condition=Q(cantidad__gt=0), name="detalle_recepcion_cantidad_positiva"),
+            models.UniqueConstraint(fields=["recepcion", "producto"], name="detalle_recepcion_producto_unico"),
+        ]
+
+    @property
+    def subtotal(self):
+        return self.cantidad * self.costo_unitario

@@ -24,8 +24,8 @@ class CategoriaAdmin(admin.ModelAdmin):
 class ProductoAdmin(admin.ModelAdmin):
     list_display = ("sku", "nombre", "categoria", "expansion", "precio", "stock", "activo")
     list_filter = ("categoria", "expansion", "activo")
-    search_fields = ("sku", "nombre")
-    readonly_fields = ("sku", "stock")
+    search_fields = ("sku", "nombre", "codigo_barras")
+    readonly_fields = ("sku", "stock", "costo_promedio")
 
 
 class StockCartaInline(admin.TabularInline):

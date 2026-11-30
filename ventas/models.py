@@ -135,6 +135,9 @@ class DetalleVenta(models.Model):
     cantidad = models.PositiveIntegerField()
     precio_unitario = models.PositiveIntegerField(help_text="Precio al momento de la venta")
     subtotal = models.PositiveIntegerField()
+    costo_unitario = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Costo promedio por unidad al descontar el stock (vacío = sin costo registrado)"
+    )
 
     class Meta:
         verbose_name = "Detalle de venta"

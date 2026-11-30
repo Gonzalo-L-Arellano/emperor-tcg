@@ -9,6 +9,9 @@ producto sellado y una cuenta de cada rol.
   rareza: son una referencia para probar, el dueño los ajusta (o los reemplaza con la importación Excel).
 - Stock inicial aleatorio pero siempre el mismo (semilla fija): más copias de comunes, pocas LR y
   arte alternativo casi siempre agotado.
+- El producto sellado entra con una recepción de un proveedor de ejemplo (factura «CATALOGO-1»),
+  a un costo cercano al 65% del precio de venta: así los reportes de ganancia y valorización
+  tienen datos. Las cartas sueltas quedan sin costo registrado (como las que salen de sobres).
 - Se puede correr sobre una base con datos: no duplica cartas, productos ni usuarios que ya existan.
 """
 
@@ -22,7 +25,8 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from cuentas.models import Usuario
-from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
+from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Producto, Proveedor, StockCarta
+from inventario.recepciones import registrar_recepcion
 from inventario.stock import registrar_movimiento
 
 ARCHIVO = Path(__file__).resolve().parents[2] / "datos" / "catalogo_gundam.csv"
@@ -36,6 +40,9 @@ CUENTAS = [
     ("vendedor", "Emperor-Venta-2026", Usuario.Rol.VENDEDOR, "Valentina", "Rojas", "vendedor@emperortcg.cl"),
     ("cliente", "Emperor-Cliente-2026", Usuario.Rol.CLIENTE, "Gonzalo", "Leyton", "gonzaloleytonhd@gmail.com"),
 ]
+
+PROVEEDOR = {"nombre": "Distribuidora de ejemplo", "rut": "76.086.428-5", "contacto": "Ventas mayoristas"}
+PORCENTAJE_COSTO = 0.65  # costo aproximado del sellado respecto del precio de venta
 
 EXPANSIONES = [("GD01", "Newtype Rising", date(2025, 7, 25)), ("GD02", "Dual Impact", date(2025, 10, 25))]
 
@@ -99,7 +106,7 @@ class Command(BaseCommand):
         return Usuario.objects.filter(rol=Usuario.Rol.ADMINISTRADOR).order_by("pk").first()
 
     def crear_sellado(self, expansiones, admin):
-        nuevos = 0
+        lineas = []
         for nombre, categoria, expansion, precio, stock in SELLADO:
             if Producto.objects.filter(nombre=nombre).exists():
                 continue
@@ -107,9 +114,12 @@ class Command(BaseCommand):
                 nombre=nombre, categoria=Categoria.objects.get_or_create(nombre=categoria)[0],
                 expansion=expansiones.get(expansion), precio=precio,
             )
-            registrar_movimiento(producto, MovimientoStock.Tipo.ENTRADA, stock, admin, "Stock inicial (catálogo)")
-            nuevos += 1
-        return nuevos
+            lineas.append((producto, stock, round(precio * PORCENTAJE_COSTO, -1)))
+        if lineas:
+            proveedor = Proveedor.objects.get_or_create(rut=PROVEEDOR["rut"], defaults=PROVEEDOR)[0]
+            documento = f"CATALOGO-{proveedor.recepciones.count() + 1}"
+            registrar_recepcion(proveedor, documento, date.today(), lineas, admin, "Stock inicial (catálogo)")
+        return len(lineas)
 
     def crear_cartas(self, expansiones, admin, azar):
         nuevas = unidades = 0

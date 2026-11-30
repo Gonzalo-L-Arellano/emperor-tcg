@@ -15,7 +15,7 @@
     <div class="pos">
         <section>
             <form method="get" class="filtros">
-                <input type="text" name="busqueda" value="{{ busqueda }}" placeholder="Nombre, código o SKU" autofocus>
+                <input type="text" name="busqueda" value="{{ busqueda }}" placeholder="Nombre, código, SKU o escanea el código de barras" {% if not escaneado %}autofocus{% endif %}>
                 <button type="submit">Buscar</button>
             </form>
 
@@ -34,7 +34,7 @@
                                         <input type="hidden" name="tipo" value="producto">
                                         <input type="hidden" name="item_id" value="{{ producto.pk }}">
                                         <input type="number" name="cantidad" value="1" min="1" max="{{ producto.stock }}" class="cantidad">
-                                        <button type="submit">Agregar</button>
+                                        <button type="submit" {% if escaneado %}autofocus{% endif %}>Agregar</button>
                                     </form>
                                 </td>
                             </tr>

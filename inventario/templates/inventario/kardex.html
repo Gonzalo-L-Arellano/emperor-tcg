@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Kardex · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Kardex</h1>
+    <p>
+        <strong>{{ nombre }}</strong> · Stock actual: <strong>{{ item.stock }}</strong> ·
+        Costo promedio: <strong>{% if item.costo_promedio %}{{ item.costo_promedio|pesos }}{% else %}sin costo registrado{% endif %}</strong>
+        {% if item.costo_promedio %}· Valor a costo: <strong>{{ valor_costo|pesos }}</strong>{% endif %}
+    </p>
+    <p><a href="{{ url_volver }}">« Volver</a></p>
+
+    <form method="get" class="filtros">
+        <label>Desde <input type="date" name="desde" value="{{ request.GET.desde }}"></label>
+        <label>Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
+        <button type="submit">Filtrar</button>
+        <button type="submit" name="exportar" value="1">Exportar a Excel</button>
+    </form>
+
+    <p>En el periodo: {{ entradas }} unidades entraron y {{ salidas }} salieron.</p>
+
+    <table>
+        <thead>
+            <tr><th>Fecha</th><th>Tipo</th><th>Referencia</th><th>Entrada</th><th>Salida</th><th>Saldo</th><th>Costo unit.</th><th>Detalle</th><th>Usuario</th></tr>
+        </thead>
+        <tbody>
+            {% for m in pagina %}
+                <tr>
+                    <td>{{ m.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ m.get_tipo_display }}{% if m.causa %} ({{ m.get_causa_display }}){% endif %}</td>
+                    <td>{{ m.referencia|default:"—" }}</td>
+                    <td>{% if m.cantidad > 0 %}{{ m.cantidad }}{% endif %}</td>
+                    <td>{% if m.cantidad < 0 %}{{ m.cantidad|stringformat:"d"|slice:"1:" }}{% endif %}</td>
+                    <td><strong>{{ m.stock_nuevo }}</strong></td>
+                    <td>{% if m.costo_unitario %}{{ m.costo_unitario|pesos }}{% else %}—{% endif %}</td>
+                    <td>{{ m.motivo }}</td>
+                    <td>{{ m.usuario.username|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="9">Sin movimientos en el periodo.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include "_paginacion.html" %}
+{% endblock %}
