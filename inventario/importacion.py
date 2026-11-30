@@ -14,7 +14,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 from openpyxl.styles import Font, PatternFill
 
-from config.validadores import CANTIDAD_MAXIMA, PRECIO_MAXIMO
+from config.validadores import CANTIDAD_MAXIMA, CODIGO_CARTA, PRECIO_MAXIMO, TIENE_LETRA_O_NUMERO
 
 from .models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
 from .stock import cambiar_precio, registrar_movimiento
@@ -144,7 +144,7 @@ def importar_productos(archivo, usuario):
             continue
 
         nombre = _texto(datos.get("nombre"))
-        if not nombre:
+        if not nombre or not TIENE_LETRA_O_NUMERO.search(nombre):
             errores.append(f"Fila {fila}: falta nombre.")
             continue
         if nombre.lower() in nombres_vistos:
@@ -210,6 +210,9 @@ def importar_cartas(archivo, usuario):
         codigo = _texto(datos.get("codigo")).upper()
         if not codigo:
             errores.append(f"Fila {fila}: falta codigo.")
+            continue
+        if not CODIGO_CARTA.match(codigo):
+            errores.append(f"Fila {fila}: el código '{codigo}' no tiene el formato de la carta (ej: GD01-001).")
             continue
         variante = _opcion(datos.get("variante"), Carta.Variante.choices, "variante", errores, fila, alias=ALIAS_VARIANTE)
         estado = _opcion(datos.get("estado"), StockCarta.Estado.choices, "estado", errores, fila)

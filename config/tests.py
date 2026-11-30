@@ -267,3 +267,38 @@ class ReducirImagenTests(TestCase):
         from inventario.forms import validar_imagen
 
         self.assertEqual(validar_imagen(self.foto()).name, "foto.jpg")
+
+
+class ValidacionesAuditoriaTests(TestCase):
+    """Validaciones agregadas en la auditoría de campos (30-11)."""
+
+    def test_validadores_comunes(self):
+        from django import forms
+
+        from config import validadores as v
+
+        self.assertEqual(v.validar_codigo_carta(" gd01-001 "), "GD01-001")
+        self.assertEqual(v.validar_codigo_expansion("st01"), "ST01")
+        self.assertEqual(v.normalizar_telefono("2 2345 6789"), "+56223456789")
+        self.assertEqual(v.validar_texto("  Caja   dañada "), "Caja dañada")
+        self.assertEqual(v.validar_documento("F-12345"), "F-12345")
+        for funcion, valor in [
+            (v.validar_codigo_carta, "GD01001"), (v.validar_codigo_expansion, "GD 01!"),
+            (v.normalizar_telefono, "12345"), (v.validar_texto, "--"), (v.validar_documento, "factura"),
+            (v.validar_id_bandai, "abc$%"),
+        ]:
+            with self.assertRaises(forms.ValidationError, msg=valor):
+                funcion(valor)
+
+    def test_formularios(self):
+        from datetime import date
+
+        from inventario.forms import CartaForm, ExpansionForm, ProveedorForm
+        from ventas.forms import ConfirmarVentaForm
+
+        self.assertIn("codigo", CartaForm({"codigo": "hola", "nombre": "Gundam"}).errors)
+        self.assertIn("fecha_lanzamiento", ExpansionForm({"codigo": "GD09", "nombre": "Nueva", "fecha_lanzamiento": date(1999, 1, 1)}).errors)
+        errores = ProveedorForm({"nombre": "Dist", "rut": "11.111.111-1", "contacto": "Juan 123", "telefono": "555"}).errors
+        self.assertIn("contacto", errores)
+        self.assertIn("telefono", errores)
+        self.assertIn("cliente_nombre", ConfirmarVentaForm({"medio_pago": "EFECTIVO", "descuento": 0, "cliente_nombre": "R2-D2"}).errors)

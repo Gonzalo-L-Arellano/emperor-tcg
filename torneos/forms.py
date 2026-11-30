@@ -1,6 +1,8 @@
 from django import forms
 
-from config.validadores import PRECIO_MAXIMO, validar_fecha_futura, validar_nombre_persona
+from config.validadores import (
+    PRECIO_MAXIMO, TEXTO_LARGO_MAXIMO, validar_fecha_futura, validar_id_bandai, validar_nombre_persona, validar_texto,
+)
 from cuentas.models import Usuario
 from inventario.models import productos_de_tienda
 from ventas.models import Venta
@@ -37,6 +39,18 @@ class TorneoForm(forms.ModelForm):
                 min_value=0, max_value=100, required=False, label=f"% para el {posicion}° lugar",
                 initial=reparto.get(posicion),
             )
+
+    def clean_nombre(self):
+        return validar_texto(self.cleaned_data.get("nombre"), "El nombre", minimo=3)
+
+    def clean_formato(self):
+        return validar_texto(self.cleaned_data.get("formato"), "El formato")
+
+    def clean_descripcion(self):
+        descripcion = (self.cleaned_data.get("descripcion") or "").strip()
+        if len(descripcion) > TEXTO_LARGO_MAXIMO:
+            raise forms.ValidationError(f"Máximo {TEXTO_LARGO_MAXIMO} caracteres.")
+        return descripcion
 
     def clean_cupos(self):
         cupos = self.cleaned_data["cupos"]
@@ -85,7 +99,9 @@ class InscribirForm(forms.Form):
         help_text="Si el jugador tiene cuenta. Si no, escriba su nombre abajo.",
     )
     nombre_jugador = forms.CharField(max_length=150, required=False, label="Nombre del jugador (sin cuenta)")
-    id_bandai = forms.CharField(max_length=30, required=False, label="ID de Bandai (opcional)")
+    id_bandai = forms.CharField(
+        max_length=30, required=False, label="ID de Bandai (opcional)", validators=[validar_id_bandai]
+    )
     medio_pago = forms.ChoiceField(
         choices=[(valor, nombre) for valor, nombre in Venta.MedioPago.choices if valor != Venta.MedioPago.WEBPAY]
     )
@@ -111,3 +127,6 @@ class InscribirForm(forms.Form):
 
 class SuspenderForm(forms.Form):
     motivo = forms.CharField(max_length=255, label="Motivo de la suspensión")
+
+    def clean_motivo(self):
+        return validar_texto(self.cleaned_data.get("motivo"), "El motivo", minimo=3)

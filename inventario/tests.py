@@ -319,7 +319,7 @@ class VistasInventarioTests(DatosBase):
         self.client.force_login(self.vendedor)
         respuesta = self.client.post(
             reverse("inventario:movimiento_carta", args=[self.stock_nm.pk]),
-            {"tipo": "SALIDA", "cantidad": 1, "motivo": "x", "causa": "OTRA"},
+            {"tipo": "SALIDA", "cantidad": 1, "motivo": "Revisión", "causa": "OTRA"},
         )
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "Stock insuficiente")
@@ -1072,8 +1072,8 @@ class CodigoBarrasTests(DatosBase):
         form.save()
         otro = Producto.objects.create(nombre="Otro", categoria=self.categoria, precio=1000)
         self.assertIn("ya está asignado", str(ProductoForm(self.datos(self.CODIGO), instance=otro).errors))
-        form = ProductoForm(self.datos(""), instance=otro)
-        self.assertTrue(form.is_valid())
+        form = ProductoForm({**self.datos(""), "nombre": "Otro"}, instance=otro)
+        self.assertTrue(form.is_valid(), form.errors)
         self.assertIsNone(form.cleaned_data["codigo_barras"])  # vacío = NULL, no choca con el UNIQUE
 
     def test_escanear_en_el_pos(self):

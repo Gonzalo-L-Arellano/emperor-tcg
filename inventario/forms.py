@@ -5,7 +5,11 @@ from django.db.models import Q
 from django.utils import timezone
 
 from config.imagenes import reducir_imagen
-from config.validadores import CANTIDAD_MAXIMA, PRECIO_MAXIMO, normalizar_rut, validar_codigo_barras
+from config.validadores import (
+    CANTIDAD_MAXIMA, PRECIO_MAXIMO, TEXTO_LARGO_MAXIMO, normalizar_rut, normalizar_telefono, validar_codigo_barras,
+    validar_codigo_carta, validar_codigo_expansion, validar_documento, validar_fecha_lanzamiento,
+    validar_nombre_persona, validar_texto,
+)
 
 from .models import (
     Apertura, Carta, Categoria, Expansion, MovimientoStock, Producto, Proveedor, StockCarta, categorias_de_tienda,
@@ -40,6 +44,17 @@ class ProductoForm(forms.ModelForm):
         widgets = {"descripcion": forms.Textarea(attrs={"rows": 3})}
         labels = {"codigo_barras": "Código de barras"}
         help_texts = {"imagen": AYUDA_IMAGEN, "codigo_barras": "Opcional. Escanéalo con el lector o escríbelo (EAN/JAN)."}
+
+    descripcion = forms.CharField(
+        required=False, max_length=TEXTO_LARGO_MAXIMO, label="Descripción", widget=forms.Textarea(attrs={"rows": 3})
+    )
+
+    def clean_nombre(self):
+        nombre = validar_texto(self.cleaned_data.get("nombre"), "El nombre", minimo=3)
+        repetido = productos_de_tienda().filter(nombre__iexact=nombre, activo=True).exclude(pk=self.instance.pk)
+        if repetido.exists():
+            raise forms.ValidationError("Ya existe un producto activo con ese nombre.")
+        return nombre
 
     def clean_codigo_barras(self):
         codigo = validar_codigo_barras(self.cleaned_data.get("codigo_barras"))
@@ -84,10 +99,13 @@ class CartaForm(forms.ModelForm):
     class Meta:
         model = Carta
         fields = ("codigo", "variante", "nombre", "expansion", "rareza", "tipo", "color", "imagen")
-        help_texts = {"imagen": AYUDA_IMAGEN}
+        help_texts = {"imagen": AYUDA_IMAGEN, "codigo": "Como aparece en la carta, ej: GD01-001."}
 
     def clean_codigo(self):
-        return self.cleaned_data["codigo"].strip().upper()
+        return validar_codigo_carta(self.cleaned_data["codigo"])
+
+    def clean_nombre(self):
+        return validar_texto(self.cleaned_data.get("nombre"), "El nombre")
 
     def clean_imagen(self):
         return validar_imagen(self.cleaned_data.get("imagen"))
@@ -100,17 +118,26 @@ class ExpansionForm(forms.ModelForm):
         widgets = {"fecha_lanzamiento": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
 
     def clean_codigo(self):
-        return self.cleaned_data["codigo"].strip().upper()
+        return validar_codigo_expansion(self.cleaned_data["codigo"])
+
+    def clean_nombre(self):
+        return validar_texto(self.cleaned_data.get("nombre"), "El nombre")
+
+    def clean_fecha_lanzamiento(self):
+        return validar_fecha_lanzamiento(self.cleaned_data.get("fecha_lanzamiento"))
 
 
 class CategoriaForm(forms.ModelForm):
     class Meta:
         model = Categoria
         fields = ("nombre", "descripcion")
-        widgets = {"descripcion": forms.Textarea(attrs={"rows": 3})}
+
+    descripcion = forms.CharField(
+        required=False, max_length=TEXTO_LARGO_MAXIMO, label="Descripción", widget=forms.Textarea(attrs={"rows": 3})
+    )
 
     def clean_nombre(self):
-        nombre = self.cleaned_data["nombre"].strip()
+        nombre = validar_texto(self.cleaned_data.get("nombre"), "El nombre")
         repetida = Categoria.objects.filter(nombre__iexact=nombre).exclude(pk=self.instance.pk).exists()
         if repetida:
             raise forms.ValidationError("Ya existe una categoría con ese nombre.")
@@ -167,6 +194,9 @@ class CartaAperturaForm(forms.Form):
     cantidad = forms.IntegerField(min_value=1, max_value=CANTIDAD_MAXIMA)
     precio = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, required=False, help_text="Solo si el estado aún no existe")
 
+    def clean_codigo(self):
+        return validar_codigo_carta(self.cleaned_data.get("codigo"))
+
     def clean(self):
         datos = super().clean()
         codigo = datos.get("codigo", "").strip().upper()
@@ -218,6 +248,9 @@ class MovimientoForm(forms.Form):
     )
     motivo = forms.CharField(max_length=255, help_text="Ej: carta dañada al exhibirla, conteo físico, devolución.")
 
+    def clean_motivo(self):
+        return validar_texto(self.cleaned_data.get("motivo"), "El motivo", minimo=3)
+
     def __init__(self, *args, permitir_ajuste=False, **kwargs):
         super().__init__(*args, **kwargs)
         Tipo = MovimientoStock.Tipo
@@ -249,7 +282,17 @@ class ProveedorForm(forms.ModelForm):
     class Meta:
         model = Proveedor
         fields = ("nombre", "rut", "contacto", "telefono", "email", "notas")
-        widgets = {"notas": forms.Textarea(attrs={"rows": 3})}
+
+    notas = forms.CharField(required=False, max_length=TEXTO_LARGO_MAXIMO, widget=forms.Textarea(attrs={"rows": 3}))
+
+    def clean_nombre(self):
+        return validar_texto(self.cleaned_data.get("nombre"), "El nombre")
+
+    def clean_contacto(self):
+        return validar_nombre_persona(self.cleaned_data.get("contacto"), "El nombre del contacto")
+
+    def clean_telefono(self):
+        return normalizar_telefono(self.cleaned_data.get("telefono"))
 
     def clean_rut(self):
         rut = normalizar_rut(self.cleaned_data.get("rut"))
@@ -265,6 +308,9 @@ class RecepcionForm(forms.Form):
         label="Fecha del documento", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
     )
     observacion = forms.CharField(max_length=255, required=False, label="Observación")
+
+    def clean_documento(self):
+        return validar_documento(self.cleaned_data.get("documento"))
 
     def clean_fecha_documento(self):
         fecha = self.cleaned_data["fecha_documento"]
