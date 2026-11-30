@@ -307,8 +307,12 @@ def mis_compras(request):
 
 @login_required
 def detalle_compra(request, pk):
-    # Filtrado por dueño: un cliente solo ve sus propias compras
-    venta = get_object_or_404(Venta, pk=pk, cliente=request.user)
+    # Filtrado por dueño: un cliente solo ve sus propias compras. Si el número no es suyo (o no existe),
+    # se avisa sin revelar si existe y se vuelve a su lista.
+    venta = Venta.objects.filter(pk=pk, cliente=request.user).first()
+    if venta is None:
+        messages.warning(request, "No encontramos esa compra entre las tuyas.")
+        return redirect("ventas:mis_compras")
     return render(request, "ventas/comprobante.html", _contexto_comprobante(venta))
 
 

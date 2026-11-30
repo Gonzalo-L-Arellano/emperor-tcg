@@ -169,7 +169,7 @@ class AgendaTests(DatosCompras):
     def test_cliente_cancela_solo_sus_visitas(self):
         cita = self.agendar()
         self.client.force_login(self.otro)
-        self.assertEqual(self.client.post(reverse("compras:cancelar_mi_cita", args=[cita.pk])).status_code, 404)
+        self.assertRedirects(self.client.post(reverse("compras:cancelar_mi_cita", args=[cita.pk])), reverse("compras:mis_citas"))
         self.client.force_login(self.cliente)
         self.client.post(reverse("compras:cancelar_mi_cita", args=[cita.pk]))
         cita.refresh_from_db()

@@ -38,13 +38,15 @@ SESSION_COOKIE_HTTPONLY = True
 # Producción con HTTPS (USAR_HTTPS=True en el .env del servidor). Se deja apagado en local, también al
 # presentar con DEBUG=False, porque sin certificado el sitio dejaría de abrir.
 USAR_HTTPS = os.environ.get("USAR_HTTPS", "False") == "True"
+# Un proxy (Railway, Render, nginx) recibe las visitas: todas llegan con la IP del proxy
+DETRAS_DE_PROXY = os.environ.get("DETRAS_DE_PROXY", "False") == "True"
 if USAR_HTTPS:
     SECURE_SSL_REDIRECT = True  # http:// se redirige a https://
     SESSION_COOKIE_SECURE = True  # las cookies de sesión y CSRF solo viajan cifradas
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30  # el navegador recuerda usar HTTPS por 30 días
     # En servidores donde un proxy recibe el HTTPS (Railway, Render, nginx) e informa el protocolo original
-    if os.environ.get("DETRAS_DE_PROXY", "False") == "True":
+    if DETRAS_DE_PROXY:
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 CSRF_TRUSTED_ORIGINS = [origen for origen in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if origen]
 

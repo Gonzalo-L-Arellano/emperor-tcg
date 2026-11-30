@@ -312,7 +312,7 @@ class PermisosVentasTests(DatosBase):
         respuesta = self.client.get(reverse("ventas:mis_compras"))
         self.assertEqual(list(respuesta.context["pagina"]), [propia])
         self.assertEqual(self.client.get(reverse("ventas:detalle_compra", args=[propia.pk])).status_code, 200)
-        self.assertEqual(self.client.get(reverse("ventas:detalle_compra", args=[self.venta.pk])).status_code, 404)
+        self.assertRedirects(self.client.get(reverse("ventas:detalle_compra", args=[self.venta.pk])), reverse("ventas:mis_compras"))
 
 
 # --- Etapa 3b: cierre de caja ---

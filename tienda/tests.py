@@ -363,7 +363,7 @@ class WebpayTests(ConTransbankSimulado):
         _, pago = self.pagar_carrito()
         Usuario.objects.create_user("cliente2", password="clave-segura-123", email_verificado=True)
         self.client.login(username="cliente2", password="clave-segura-123")
-        self.assertEqual(self.client.get(reverse("tienda:resultado_pago", args=[pago.pk])).status_code, 404)
+        self.assertRedirects(self.client.get(reverse("tienda:resultado_pago", args=[pago.pk])), reverse("ventas:mis_compras"))
 
     def test_retorno_sin_datos_o_con_token_desconocido(self):
         self.assertRedirects(self.volver(), reverse("ventas:mis_compras"))  # con aviso, sin error

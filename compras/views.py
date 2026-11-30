@@ -139,7 +139,10 @@ def mis_citas(request):
 @require_POST
 def cancelar_mi_cita(request, pk):
     # Filtrado por dueño: cada cliente solo cancela sus propias visitas
-    cita = get_object_or_404(Cita, pk=pk, cliente=request.user)
+    cita = Cita.objects.filter(pk=pk, cliente=request.user).first()
+    if cita is None:
+        messages.warning(request, "No encontramos esa visita entre las tuyas.")
+        return redirect("compras:mis_citas")
     try:
         cerrar_cita(cita, Cita.Estado.CANCELADA)
     except CompraError as error:

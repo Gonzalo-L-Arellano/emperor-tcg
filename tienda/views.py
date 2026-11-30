@@ -299,6 +299,9 @@ def retorno_webpay(request):
 @login_required
 def resultado_pago(request, pk):
     # Filtrado por dueño: cada cliente solo ve sus propios pagos
-    pago = get_object_or_404(PagoWebpay.objects.select_related("venta"), pk=pk, venta__cliente=request.user)
+    pago = PagoWebpay.objects.select_related("venta").filter(pk=pk, venta__cliente=request.user).first()
+    if pago is None:
+        messages.warning(request, "No encontramos ese pago entre los tuyos.")
+        return redirect("ventas:mis_compras")
     inscripcion = Inscripcion.objects.select_related("torneo").filter(venta=pago.venta).first()
     return render(request, "tienda/resultado_pago.html", {"pago": pago, "venta": pago.venta, "inscripcion": inscripcion})

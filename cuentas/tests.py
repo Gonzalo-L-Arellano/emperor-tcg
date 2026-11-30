@@ -473,3 +473,46 @@ class VerificarCorreoTests(TestCase):
     def test_el_personal_queda_confirmado(self):
         self.assertTrue(crear_usuario("vend", rol=Usuario.Rol.VENDEDOR).email_verificado)
         self.assertFalse(crear_usuario("cli").email_verificado)
+
+
+class LimiteIntentosProxyTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_detras_de_un_proxy_no_bloquea_a_todos_por_la_ip(self):
+        crear_usuario("cliente1")
+        url = reverse("cuentas:login")
+        with self.settings(DETRAS_DE_PROXY=True):
+            for i in range(25):
+                self.client.post(url, {"username": f"otro{i}", "password": "x"})
+            self.client.post(url, {"username": "cliente1", "password": CLAVE})
+        self.assertIn("_auth_user_id", self.client.session)
+
+
+class RegistrosAjenosTests(TestCase):
+    """RF-CU-20: un cliente que cambia el número en la dirección ve un aviso, no un error ni datos ajenos."""
+
+    def test_compra_visita_y_pago_ajenos(self):
+        dueno = crear_usuario("cliente1", email_verificado=True)
+        otro = crear_usuario("cliente2", email_verificado=True)
+        vendedor = crear_usuario("vendedor1", rol=Usuario.Rol.VENDEDOR)
+        categoria = Categoria.objects.create(nombre="Sobres")
+        producto = Producto.objects.create(nombre="Sobre", categoria=categoria, precio=4000)
+        registrar_movimiento(producto, MovimientoStock.Tipo.ENTRADA, 5, vendedor)
+        venta = crear_venta([(producto, 1)], vendedor, canal=Venta.Canal.POS,
+                            medio_pago=Venta.MedioPago.EFECTIVO, cliente=dueno)
+        self.client.force_login(otro)
+        respuesta = self.client.get(reverse("ventas:detalle_compra", args=[venta.pk]), follow=True)
+        self.assertRedirects(respuesta, reverse("ventas:mis_compras"))
+        self.assertContains(respuesta, "No encontramos esa compra")
+        self.assertNotContains(respuesta, venta.folio)
+        respuesta = self.client.get(reverse("tienda:resultado_pago", args=[12345]), follow=True)
+        self.assertContains(respuesta, "No encontramos ese pago")
+        respuesta = self.client.post(reverse("compras:cancelar_mi_cita", args=[12345]), follow=True)
+        self.assertRedirects(respuesta, reverse("compras:mis_citas"))
+        self.assertContains(respuesta, "No encontramos esa visita")
+        self.client.force_login(dueno)
+        self.assertContains(self.client.get(reverse("ventas:detalle_compra", args=[venta.pk])), venta.folio)
