@@ -1,11 +1,12 @@
 from django import forms
-from django.contrib.auth.forms import PasswordResetForm, UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, UserCreationForm
 from django.utils import timezone
 
 from config.correos import enviar_correo
 from config.validadores import normalizar_celular, validar_nombre_persona
 
 from .models import Usuario
+from .seguridad import MINUTOS_BLOQUEO, ingreso_bloqueado, limpiar_fallos, registrar_fallo
 
 
 def validar_email_unico(email, excluir_pk=None):
@@ -88,6 +89,25 @@ class PerfilForm(DatosPersonalesMixin, forms.ModelForm):
 
     def clean_email(self):
         return validar_email_unico(self.cleaned_data["email"], excluir_pk=self.instance.pk)
+
+
+class IngresarForm(AuthenticationForm):
+    """Login de Django con límite de intentos fallidos (cuentas/seguridad.py)."""
+
+    def clean(self):
+        username = self.cleaned_data.get("username")
+        if ingreso_bloqueado(self.request, username):
+            raise forms.ValidationError(
+                f"Demasiados intentos fallidos. Espera {MINUTOS_BLOQUEO} minutos o recupera tu contraseña.",
+                code="bloqueado",
+            )
+        try:
+            datos = super().clean()
+        except forms.ValidationError:
+            registrar_fallo(self.request, username)
+            raise
+        limpiar_fallos(self.request, username)
+        return datos
 
 
 class RecuperarClaveForm(PasswordResetForm):

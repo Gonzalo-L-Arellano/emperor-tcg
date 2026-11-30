@@ -2,9 +2,12 @@ import re
 from unittest.mock import patch
 
 from django.core import mail
+from django.core.cache import cache
 from django import forms
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 
 from inventario.models import Categoria, MovimientoStock, Producto
 from inventario.stock import registrar_movimiento
@@ -369,3 +372,104 @@ class ValidacionesDatosPersonalesTests(TestCase):
             {"first_name": "Diego", "last_name": "M", "email": "d@correo.cl", "telefono": "+56 9 1111 2222"},
         )
         self.assertEqual(Usuario.objects.get(username="nuevo").telefono, "+56911112222")
+
+
+class LimiteIntentosTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        crear_usuario("cliente1")
+        self.url = reverse("cuentas:login")
+
+    def tearDown(self):
+        cache.clear()
+
+    def fallar(self, veces, username="cliente1"):
+        for _ in range(veces):
+            self.client.post(self.url, {"username": username, "password": "otra"})
+
+    def test_bloquea_tras_cinco_fallos_aunque_la_clave_sea_correcta(self):
+        self.fallar(5)
+        respuesta = self.client.post(self.url, {"username": "CLIENTE1", "password": CLAVE})
+        self.assertContains(respuesta, "Demasiados intentos fallidos")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        cache.clear()  # pasado el bloqueo
+        self.client.post(self.url, {"username": "cliente1", "password": CLAVE})
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_ingresar_bien_reinicia_la_cuenta(self):
+        self.fallar(4)
+        self.client.post(self.url, {"username": "cliente1", "password": CLAVE})
+        self.client.post(reverse("cuentas:logout"))
+        self.fallar(4)
+        self.client.post(self.url, {"username": "cliente1", "password": CLAVE})
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_bloqueo_por_ip_al_probar_muchos_usuarios(self):
+        for i in range(20):
+            self.fallar(1, username=f"inventado{i}")
+        self.assertContains(self.client.post(self.url, {"username": "cliente1", "password": CLAVE}), "Demasiados intentos")
+
+
+class VerificarCorreoTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def registrar(self):
+        datos = RegistroTests.datos(RegistroTests(), username="nuevo")
+        with patch("config.correos.settings.SITIO_URL", "http://tienda.test"):
+            self.client.post(reverse("cuentas:registro"), datos)
+        return Usuario.objects.get(username="nuevo")
+
+    def enlace(self):
+        return re.search(r"http://tienda\.test(/cuentas/confirmar-correo/\S+/)", mail.outbox[-1].body).group(1)
+
+    def test_registro_envia_enlace_y_al_abrirlo_queda_confirmado(self):
+        usuario = self.registrar()
+        self.assertFalse(usuario.email_verificado)
+        self.assertEqual(mail.outbox[-1].to, ["ana@correo.cl"])
+        enlace = self.enlace()
+        self.client.get(enlace)
+        usuario.refresh_from_db()
+        self.assertTrue(usuario.email_verificado)
+        # Usado una vez, el token deja de servir aunque se vuelva a abrir (no cambia nada)
+        self.assertContains(self.client.get(enlace, follow=True), "ya estaba confirmado")
+
+    def test_token_falso_o_de_otro_usuario_no_sirve(self):
+        self.registrar()
+        otro = crear_usuario("cliente9")
+        enlace = self.enlace()
+        uid_otro = urlsafe_base64_encode(force_bytes(otro.pk))
+        falso = re.sub(r"confirmar-correo/[^/]+/", f"confirmar-correo/{uid_otro}/", enlace)
+        self.client.get(falso)
+        self.client.get("/cuentas/confirmar-correo/xx/yy/")
+        otro.refresh_from_db()
+        self.assertFalse(otro.email_verificado)
+
+    def test_cambiar_el_correo_pide_confirmarlo_de_nuevo(self):
+        usuario = crear_usuario("cliente1", email_verificado=True)
+        self.client.force_login(usuario)
+        datos = {"first_name": "Ana", "last_name": "Pérez", "email": "nuevo@correo.cl", "telefono": ""}
+        self.client.post(reverse("cuentas:editar_perfil"), datos)
+        usuario.refresh_from_db()
+        self.assertFalse(usuario.email_verificado)
+        self.assertEqual(mail.outbox[-1].to, ["nuevo@correo.cl"])
+
+    def test_sin_confirmar_no_paga_ni_agenda_pero_navega(self):
+        usuario = crear_usuario("cliente1")
+        self.client.force_login(usuario)
+        respuesta = self.client.post(reverse("tienda:pagar"))
+        self.assertRedirects(respuesta, reverse("cuentas:verificacion_pendiente"))
+        self.assertRedirects(self.client.get(reverse("compras:agendar")), reverse("cuentas:verificacion_pendiente"))
+        self.assertContains(self.client.get(reverse("inicio")), "Confirma tu correo")
+
+    def test_reenviar_enlace_maximo_uno_por_minuto(self):
+        usuario = crear_usuario("cliente1")
+        self.client.force_login(usuario)
+        url = reverse("cuentas:verificacion_pendiente")
+        self.client.post(url)
+        self.client.post(url)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_el_personal_queda_confirmado(self):
+        self.assertTrue(crear_usuario("vend", rol=Usuario.Rol.VENDEDOR).email_verificado)
+        self.assertFalse(crear_usuario("cli").email_verificado)

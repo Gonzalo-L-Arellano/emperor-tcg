@@ -24,7 +24,7 @@
     </div>
 
     <form method="get" class="filtros">
-        <input type="text" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre o SKU">
+        <input type="text" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre, SKU o código de barras">
         <select name="categoria">
             <option value="">Todas las categorías</option>
             {% for categoria in categorias %}
@@ -66,6 +66,7 @@
                         {% if producto.stock %}· <a href="{% url 'inventario:crear_apertura' %}?producto={{ producto.pk }}">Abrir</a>{% endif %}
                         {% if user.es_administrador %}
                             · <a href="{% url 'inventario:editar_producto' producto.pk %}">Editar</a>
+                            · <a href="{% url 'inventario:kardex_producto' producto.pk %}">Kardex</a>
                             <form method="post" action="{% url 'inventario:cambiar_estado_producto' producto.pk %}" class="en-linea">
                                 {% csrf_token %}
                                 <input type="hidden" name="activar" value="0">

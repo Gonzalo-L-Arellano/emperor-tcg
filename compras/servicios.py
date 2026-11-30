@@ -130,12 +130,12 @@ def registrar_compra(cita, lineas, medio_pago, usuario, observacion=""):
         if not precio_unitario or precio_unitario > buscada.monto_maximo:
             raise CompraError(f"{carta}: el precio por unidad debe estar entre $1 y ${buscada.monto_maximo}.")
 
-        stock_carta = StockCarta.objects.filter(carta=carta, estado=estado, idioma=StockCarta.Idioma.INGLES).first()
+        stock_carta = StockCarta.objects.filter(carta=carta, estado=estado).first()
         if stock_carta is None:
             if not precio_venta:
                 raise CompraError(f"{carta} en estado {estado} aún no está en el inventario: indica su precio de venta.")
             stock_carta = StockCarta.objects.create(
-                carta=carta, estado=estado, idioma=StockCarta.Idioma.INGLES, precio=precio_venta
+                carta=carta, estado=estado, precio=precio_venta
             )
 
         DetalleCompra.objects.create(
@@ -145,6 +145,7 @@ def registrar_compra(cita, lineas, medio_pago, usuario, observacion=""):
         registrar_movimiento(
             stock_carta, MovimientoStock.Tipo.COMPRA_CLIENTE, cantidad, usuario,
             motivo=f"Compra {compra.folio} a cliente", referencia=compra.folio,
+            costo_unitario=precio_unitario,  # lo pagado al cliente es el costo de la carta
         )
         total += cantidad * precio_unitario
 

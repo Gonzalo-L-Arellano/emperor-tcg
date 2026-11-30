@@ -49,6 +49,8 @@
                 <a href="{% url 'inventario:lista_productos' %}" {% if v == "inventario:lista_productos" or v == "inventario:crear_producto" or v == "inventario:editar_producto" %}aria-current="page"{% endif %}>Producto sellado</a>
                 <a href="{% url 'inventario:lista_aperturas' %}" {% if v == "inventario:lista_aperturas" or v == "inventario:crear_apertura" or v == "inventario:detalle_apertura" %}aria-current="page"{% endif %}>Aperturas</a>
                 {% if user.es_administrador %}
+                    <a href="{% url 'inventario:lista_recepciones' %}" {% if v == "inventario:lista_recepciones" or v == "inventario:crear_recepcion" or v == "inventario:detalle_recepcion" %}aria-current="page"{% endif %}>Recepciones</a>
+                    <a href="{% url 'inventario:lista_proveedores' %}" {% if v == "inventario:lista_proveedores" or v == "inventario:crear_proveedor" or v == "inventario:editar_proveedor" %}aria-current="page"{% endif %}>Proveedores</a>
                     <a href="{% url 'inventario:lista_movimientos' %}" {% if v == "inventario:lista_movimientos" %}aria-current="page"{% endif %}>Movimientos</a>
                     <a href="{% url 'inventario:lista_expansiones' %}" {% if v == "inventario:lista_expansiones" or v == "inventario:crear_expansion" or v == "inventario:editar_expansion" %}aria-current="page"{% endif %}>Expansiones</a>
                     <a href="{% url 'inventario:lista_categorias' %}" {% if v == "inventario:lista_categorias" or v == "inventario:crear_categoria" or v == "inventario:editar_categoria" %}aria-current="page"{% endif %}>Categorías</a>

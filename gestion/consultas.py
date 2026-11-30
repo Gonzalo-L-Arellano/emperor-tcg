@@ -95,7 +95,9 @@ def buscar(texto, limite=10):
         .select_related("expansion").annotate(stock_total=Sum("stocks__stock")).order_by("codigo")[:limite]
     )
     resultado["productos"] = list(
-        productos_de_tienda().filter(Q(nombre__icontains=texto) | Q(sku__icontains=texto)).order_by("nombre")[:limite]
+        productos_de_tienda()
+        .filter(Q(nombre__icontains=texto) | Q(sku__icontains=texto) | Q(codigo_barras=texto))
+        .order_by("nombre")[:limite]
     )
     resultado["clientes"] = list(clientes(texto)[:limite])
     resultado["torneos"] = list(Torneo.objects.filter(nombre__icontains=texto).order_by("-fecha_hora")[:limite])

@@ -38,13 +38,12 @@
     <h2>Stock y precios por estado</h2>
     <table>
         <thead>
-            <tr><th>Estado</th><th>Idioma</th><th>Stock</th><th>Precio</th><th>Acciones</th></tr>
+            <tr><th>Estado</th><th>Stock</th><th>Precio</th><th>Acciones</th></tr>
         </thead>
         <tbody>
             {% for stock in stocks %}
                 <tr>
                     <td>{{ stock.get_estado_display }}</td>
-                    <td>{{ stock.get_idioma_display }}</td>
                     <td>{{ stock.stock }}</td>
                     <td>
                         {% if user.es_administrador %}
@@ -59,6 +58,7 @@
                     </td>
                     <td>
                         <a href="{% url 'inventario:movimiento_carta' stock.pk %}">Movimiento</a>
+                        {% if user.es_administrador %}· <a href="{% url 'inventario:kardex_carta' stock.pk %}">Kardex</a>{% endif %}
                         · <a href="{% url 'inventario:precio_publico' stock.pk %}">Ver pública</a>
                         {% if puede_qr %}
                             · <a href="{% url 'inventario:imprimir_qr' %}?s={{ stock.pk }}&amp;c{{ stock.pk }}={{ stock.stock|default:1 }}">QR</a>

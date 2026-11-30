@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block titulo %}Cómo vender tus cartas · Emperor TCG{% endblock %}
+{% block descripcion %}Vende tus cartas de Gundam Card Game a Emperor TCG: revisa las cartas que buscamos, agenda una visita y cobra en el momento.{% endblock %}
+
+{% block contenido %}
+    <section class="seccion">
+        <h1 class="titulo-neon">Cómo vender tus cartas</h1>
+        <p>Compramos cartas sueltas de Gundam Card Game, pero <strong>solo las que publicamos en
+           <a href="{% url 'compras:se_busca' %}">Se busca</a></strong>, con el precio máximo que pagamos por cada una.</p>
+
+        <ol class="pasos pasos-anchos">
+            <li><strong>Revisa lo que buscamos.</strong> En <a href="{% url 'compras:se_busca' %}">Se busca</a> verás cada carta con el estado mínimo que aceptamos, cuánto pagamos como máximo y hasta cuándo la buscamos.</li>
+            <li><strong>Crea tu cuenta y confirma tu correo.</strong> Te avisaremos por correo de tu visita.</li>
+            <li><strong>Agenda una visita.</strong> Elige las cartas que traerás y un horario: {{ dias }}, de {{ hora_inicio|time:"H:i" }} a {{ hora_fin|time:"H:i" }}, en bloques de {{ minutos }} minutos, hasta {{ dias_para_agendar }} días adelante. Atendemos a una persona por bloque, así no esperas.</li>
+            <li><strong>Trae tus cartas.</strong> En Av. Apoquindo 5681, Las Condes. Revisamos autenticidad y estado frente a ti (mira la <a href="{% url 'guia_estados' %}">guía de estados</a>).</li>
+            <li><strong>Recibe la oferta.</strong> Te decimos cuánto pagamos por cada carta según su estado real. Nunca más que el máximo publicado; puedes aceptar todas, algunas o ninguna.</li>
+            <li><strong>Cobra en el momento.</strong> En efectivo o por transferencia. Recibes el comprobante de la compra y puedes revisarla en «Mis visitas».</li>
+        </ol>
+
+        <h2>Preguntas frecuentes</h2>
+        <dl class="preguntas">
+            <dt>¿Compran cartas que no están en Se busca?</dt>
+            <dd>Por ahora no. Publicamos lo que necesitamos para la tienda y lo vamos actualizando; síguenos en
+                <a href="https://www.instagram.com/emperortcgcl/" rel="noopener">Instagram</a> para enterarte.</dd>
+            <dt>¿Compran cartas en japonés u otro idioma?</dt>
+            <dd>No, solo trabajamos cartas en inglés.</dd>
+            <dt>¿Puedo cancelar o cambiar mi visita?</dt>
+            <dd>Sí, desde «Mis visitas» puedes cancelarla y agendar otra.</dd>
+            <dt>¿Y si mi carta está en peor estado que el mínimo?</dt>
+            <dd>No podemos comprarla en esa ocasión. Te la devolvemos en el momento; siempre revisamos frente a ti.</dd>
+            <dt>¿Otra duda?</dt>
+            <dd>Escríbenos por <a href="{{ whatsapp_url }}" rel="noopener">WhatsApp</a>.</dd>
+        </dl>
+
+        <p><a class="boton" href="{% url 'compras:se_busca' %}">Ver las cartas que buscamos</a></p>
+    </section>
+{% endblock %}

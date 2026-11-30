@@ -40,6 +40,21 @@ Para probar con datos sin tocar tu base de datos, usa una base aparte:
 
 Usuarios creados (clave `Demo12345`): `admin`, `vendedor` y `cliente1` a `cliente5`. Para volver a tu base, borra la línea `DB_NAME` del `.env`.
 
+## Catálogo real (GD01 y GD02)
+
+`python manage.py cargar_catalogo` carga 227 cartas de Newtype Rising [GD01] y Dual Impact [GD02]
+(294 con sus versiones de arte alternativo), producto sellado y una cuenta de cada rol:
+
+| Usuario | Clave | Rol |
+|---|---|---|
+| `admin` | `Emperor-Admin-2026` | Administrador |
+| `vendedor` | `Emperor-Venta-2026` | Vendedor |
+| `cliente` | `Emperor-Cliente-2026` | Cliente |
+
+Los precios en pesos son de referencia (precio de mercado en USD con un mínimo por rareza). El sellado
+entra con una recepción de un proveedor de ejemplo (costo ≈ 65% del precio), para que los reportes de
+ganancia y valor del inventario tengan datos. Cambia estas claves antes de usar el sistema en la tienda real.
+
 ## Correos
 
 Sin configuración, los correos se muestran en la consola donde corre el servidor. Para enviarlos por Gmail, agrega al `.env` la cuenta y una contraseña de aplicación (ver `.env.example`).
@@ -60,13 +75,13 @@ python manage.py test
 
 | App | Qué hace |
 |---|---|
-| `cuentas` | Usuarios con roles (administrador, vendedor, cliente), registro, perfil, vendedores |
-| `inventario` | Productos, cartas por estado e idioma, movimientos de stock, QR de precios, aperturas, importación Excel |
+| `cuentas` | Usuarios con roles (administrador, vendedor, cliente), registro con confirmación de correo, límite de intentos de ingreso, perfil, vendedores |
+| `inventario` | Productos (con código de barras), cartas por estado (solo en inglés), movimientos con causa, costo promedio, kardex, proveedores y recepciones, QR de precios, aperturas, importación Excel |
 | `ventas` | POS, ventas web, comprobantes, anulaciones, retiros, reembolsos, cierre de caja |
 | `tienda` | Catálogo, carrito, pago Webpay, lista de deseos |
 | `compras` | Cartas que busca la tienda, agenda de visitas y compra a clientes |
 | `torneos` | Torneos con inscripción en tienda y web, premios y resultados |
-| `reportes` | Ventas, más vendidos, compras, ganancia y regla 70/30 (solo administrador) |
+| `reportes` | Ventas, más vendidos, compras, ganancia (sellado y cartas), mermas, valor del inventario y regla 70/30 (solo administrador) |
 
 ## Ramas
 

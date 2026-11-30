@@ -8,7 +8,7 @@
     <dl>
         <dt>Usuario</dt><dd>{{ user.username }}</dd>
         <dt>Nombre</dt><dd>{{ user.get_full_name|default:"—" }}</dd>
-        <dt>Correo</dt><dd>{{ user.email|default:"—" }}</dd>
+        <dt>Correo</dt><dd>{{ user.email|default:"—" }}{% if user.email and not user.email_verificado %} · <a href="{% url 'cuentas:verificacion_pendiente' %}">sin confirmar</a>{% elif user.email and user.es_cliente %} · confirmado{% endif %}</dd>
         <dt>Teléfono</dt><dd>{{ user.telefono|default:"—" }}</dd>
         <dt>Rol</dt><dd>{{ user.get_rol_display }}</dd>
     </dl>

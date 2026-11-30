@@ -7,6 +7,7 @@ app_name = "compras"
 urlpatterns = [
     # Público y clientes
     path("", views.se_busca, name="se_busca"),
+    path("como-vender/", views.como_vender, name="como_vender"),
     path("agendar/", views.agendar, name="agendar"),
     path("mis-visitas/", views.mis_citas, name="mis_citas"),
     path("mis-visitas/<int:pk>/cancelar/", views.cancelar_mi_cita, name="cancelar_mi_cita"),

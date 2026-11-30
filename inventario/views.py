@@ -5,21 +5,26 @@ from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from config.excel import Hoja, respuesta_excel
-from config.filtros import estado_pedido, filtrar_ids, id_valido
+from config.filtros import estado_pedido, fecha_valida, filtrar_ids, id_valido
 from cuentas.permisos import administrador_o_permiso, solo_administrador, solo_personal
 
 from . import qr
 from .forms import (
-    AperturaForm, CartaForm, CartasAperturaFormSet, CategoriaForm, ExpansionForm, ImportarForm, MovimientoForm,
-    PrecioForm, ProductoCrearForm, ProductoForm, StockCartaForm,
+    AperturaForm, CartaForm, CartasAperturaFormSet, CategoriaForm, ExpansionForm, ImportarForm,
+    LineasRecepcionFormSet, MovimientoForm, PrecioForm, ProductoCrearForm, ProductoForm, ProveedorForm,
+    RecepcionForm, StockCartaForm,
 )
 from .importacion import ErrorImportacion, importar_cartas, importar_productos, plantilla_cartas, plantilla_productos
 from .models import (
-    Apertura, Carta, Expansion, MovimientoStock, Producto, StockCarta, categorias_de_tienda, productos_de_tienda,
+    Apertura, Carta, Expansion, MovimientoStock, Producto, Proveedor, Recepcion, StockCarta, categorias_de_tienda,
+    productos_de_tienda,
 )
+from .recepciones import RecepcionError, registrar_recepcion
 from .stock import StockInsuficiente, ajustar_stock, cambiar_precio, registrar_movimiento
 
 POR_PAGINA = 50
@@ -43,7 +48,9 @@ def _productos_filtrados(request):
     alerta = request.GET.get("alerta")
 
     if busqueda:
-        productos = productos.filter(Q(nombre__icontains=busqueda) | Q(sku__icontains=busqueda))
+        productos = productos.filter(
+            Q(nombre__icontains=busqueda) | Q(sku__icontains=busqueda) | Q(codigo_barras=busqueda)
+        )
     productos = filtrar_ids(productos, request, "categoria", "expansion")
     if alerta == "bajo":
         productos = productos.filter(stock__lte=F("stock_minimo"))
@@ -185,21 +192,21 @@ def lista_cartas(request):
 
 @solo_administrador
 def exportar_cartas(request):
-    """Cartas filtradas en Excel: una fila por estado e idioma, con su precio, stock y valor."""
+    """Cartas filtradas en Excel: una fila por estado, con su precio, stock y valor."""
     stocks = (
         StockCarta.objects.filter(carta__in=_cartas_filtradas(request))
         .select_related("carta__expansion")
-        .order_by("carta__codigo", "carta__variante", "estado", "idioma")
+        .order_by("carta__codigo", "carta__variante", "estado")
     )
     filas = [
         [s.carta.codigo, s.carta.nombre, s.carta.get_variante_display(), s.carta.expansion.codigo,
          s.carta.get_rareza_display(), s.carta.get_tipo_display(), s.carta.get_color_display() if s.carta.color else "",
-         s.get_estado_display(), s.get_idioma_display(), s.precio, s.stock, s.precio * s.stock,
+         s.get_estado_display(), s.precio, s.stock, s.precio * s.stock,
          "Sí" if s.carta.en_venta else "Pausada"]
         for s in stocks
     ]
     return respuesta_excel("cartas", [Hoja(
-        "Cartas", ["Código", "Nombre", "Variante", "Expansión", "Rareza", "Tipo", "Color", "Estado", "Idioma",
+        "Cartas", ["Código", "Nombre", "Variante", "Expansión", "Rareza", "Tipo", "Color", "Estado",
                    "Precio", "Stock", "Valor en stock", "A la venta"],
         filas, pesos=["Precio", "Valor en stock"],
     )])
@@ -284,7 +291,7 @@ def pausar_venta_carta(request, pk):
 @solo_personal
 @require_POST
 def agregar_stock_carta(request, pk):
-    """Agrega un estado/idioma a la carta con su precio y stock inicial."""
+    """Agrega un estado a la carta con su precio y stock inicial."""
     carta = get_object_or_404(Carta, pk=pk)
     form = StockCartaForm(request.POST, carta=carta)
     if not form.is_valid():
@@ -293,13 +300,13 @@ def agregar_stock_carta(request, pk):
     datos = form.cleaned_data
     with transaction.atomic():
         stock_carta = StockCarta.objects.create(
-            carta=carta, estado=datos["estado"], idioma=datos["idioma"], precio=datos["precio"]
+            carta=carta, estado=datos["estado"], precio=datos["precio"]
         )
         if datos["stock_inicial"] > 0:
             registrar_movimiento(
                 stock_carta, MovimientoStock.Tipo.ENTRADA, datos["stock_inicial"], request.user, "Stock inicial"
             )
-    messages.success(request, f"Agregado {stock_carta.get_estado_display()} ({stock_carta.get_idioma_display()}).")
+    messages.success(request, f"Agregado el estado {stock_carta.get_estado_display()}.")
     return redirect("inventario:detalle_carta", pk=carta.pk)
 
 
@@ -414,7 +421,10 @@ def _vista_movimiento(request, item, movimientos, nombre):
                 if tipo == MovimientoStock.Tipo.AJUSTE:
                     ajustar_stock(item, cantidad, request.user, motivo)
                 else:
-                    registrar_movimiento(item, tipo, cantidad, request.user, motivo)
+                    registrar_movimiento(
+                        item, tipo, cantidad, request.user, motivo,
+                        costo_unitario=form.cleaned_data.get("costo_unitario"), causa=form.cleaned_data["causa"],
+                    )
             except StockInsuficiente as error:
                 form.add_error("cantidad", str(error))
             else:
@@ -423,7 +433,11 @@ def _vista_movimiento(request, item, movimientos, nombre):
     else:
         form = MovimientoForm(permitir_ajuste=permitir_ajuste)
 
-    contexto = {"item": item, "nombre": nombre, "form": form, "movimientos": movimientos[:20]}
+    url_kardex = None
+    if permitir_ajuste:
+        nombre_url = "inventario:kardex_producto" if isinstance(item, Producto) else "inventario:kardex_carta"
+        url_kardex = reverse(nombre_url, args=[item.pk])
+    contexto = {"item": item, "nombre": nombre, "form": form, "movimientos": movimientos[:20], "url_kardex": url_kardex}
     return render(request, "inventario/movimiento.html", contexto)
 
 
@@ -492,7 +506,7 @@ def detalle_apertura(request, pk):
             with transaction.atomic():
                 for datos in filas:
                     stock_carta = datos["stock_carta"] or StockCarta.objects.get_or_create(
-                        carta=datos["carta"], estado=datos["estado"], idioma=StockCarta.Idioma.INGLES,
+                        carta=datos["carta"], estado=datos["estado"],
                         defaults={"precio": datos["precio"]},
                     )[0]
                     registrar_movimiento(
@@ -627,3 +641,142 @@ def descargar_plantilla_productos(request):
 @solo_personal
 def descargar_plantilla_cartas(request):
     return _descargar(plantilla_cartas(), "plantilla_cartas.xlsx")
+
+
+# --- Proveedores y recepciones (solo administrador: incluyen costos) ---
+
+
+@solo_administrador
+def lista_proveedores(request):
+    proveedores = Proveedor.objects.annotate(total_recepciones=Count("recepciones")).order_by("-activo", "nombre")
+    return render(request, "inventario/lista_proveedores.html", {"proveedores": proveedores})
+
+
+@solo_administrador
+def crear_proveedor(request):
+    return _guardar_formulario(
+        request, ProveedorForm, None, "Nuevo proveedor", "inventario:lista_proveedores", "Proveedor {} creado."
+    )
+
+
+@solo_administrador
+def editar_proveedor(request, pk):
+    proveedor = get_object_or_404(Proveedor, pk=pk)
+    return _guardar_formulario(
+        request, ProveedorForm, proveedor, f"Editar {proveedor.nombre}", "inventario:lista_proveedores",
+        "Proveedor {} actualizado.",
+    )
+
+
+@solo_administrador
+@require_POST
+def cambiar_estado_proveedor(request, pk):
+    """Un proveedor desactivado no aparece al registrar recepciones; su historial se conserva."""
+    proveedor = get_object_or_404(Proveedor, pk=pk)
+    proveedor.activo = estado_pedido(request, proveedor.activo)
+    proveedor.save(update_fields=["activo"])
+    messages.success(request, f"Proveedor {proveedor.nombre} {'activado' if proveedor.activo else 'desactivado'}.")
+    return redirect("inventario:lista_proveedores")
+
+
+@solo_administrador
+def lista_recepciones(request):
+    recepciones = Recepcion.objects.select_related("proveedor", "usuario")
+    proveedor = id_valido(request.GET.get("proveedor"))
+    if proveedor:
+        recepciones = recepciones.filter(proveedor_id=proveedor)
+    contexto = {
+        "pagina": Paginator(recepciones, 25).get_page(request.GET.get("pagina")),
+        "proveedores": Proveedor.objects.all(),
+    }
+    return render(request, "inventario/lista_recepciones.html", contexto)
+
+
+@solo_administrador
+def crear_recepcion(request):
+    if request.method == "POST":
+        form = RecepcionForm(request.POST)
+        formset = LineasRecepcionFormSet(request.POST, prefix="lineas")
+        if form.is_valid() and formset.is_valid():
+            lineas = [
+                (f.cleaned_data["producto"], f.cleaned_data["cantidad"], f.cleaned_data["costo_unitario"])
+                for f in formset if f.cleaned_data.get("producto")
+            ]
+            datos = form.cleaned_data
+            try:
+                recepcion = registrar_recepcion(
+                    datos["proveedor"], datos["documento"], datos["fecha_documento"], lineas, request.user,
+                    datos["observacion"],
+                )
+            except RecepcionError as error:
+                messages.error(request, str(error))
+            else:
+                messages.success(request, f"Recepción {recepcion.folio} registrada: el stock y los costos quedaron al día.")
+                return redirect("inventario:detalle_recepcion", pk=recepcion.pk)
+    else:
+        form = RecepcionForm(initial={"fecha_documento": timezone.localdate()})
+        formset = LineasRecepcionFormSet(prefix="lineas")
+    return render(request, "inventario/recepcion_form.html", {"form": form, "formset": formset})
+
+
+@solo_administrador
+def detalle_recepcion(request, pk):
+    recepcion = get_object_or_404(Recepcion.objects.select_related("proveedor", "usuario"), pk=pk)
+    detalles = recepcion.detalles.select_related("producto")
+    return render(request, "inventario/detalle_recepcion.html", {"recepcion": recepcion, "detalles": detalles})
+
+
+# --- Kardex (solo administrador: muestra costos) ---
+
+
+def _kardex(request, item, nombre, url_volver):
+    """Tarjeta de existencias: cada entrada y salida con el saldo que dejó y su costo.
+
+    El saldo es el stock_nuevo guardado en cada movimiento (no se recalcula), así el kardex
+    siempre coincide con lo que ocurrió aunque después cambien los datos del producto.
+    """
+    movimientos = item.movimientos.select_related("usuario").order_by("fecha", "id")
+    desde = fecha_valida(request.GET.get("desde"))
+    hasta = fecha_valida(request.GET.get("hasta"))
+    if desde:
+        movimientos = movimientos.filter(fecha__date__gte=desde)
+    if hasta:
+        movimientos = movimientos.filter(fecha__date__lte=hasta)
+
+    if request.GET.get("exportar"):
+        filas = [
+            [
+                m.fecha, m.get_tipo_display(), m.get_causa_display() if m.causa else "", m.referencia,
+                m.cantidad if m.cantidad > 0 else "", -m.cantidad if m.cantidad < 0 else "", m.stock_nuevo,
+                m.costo_unitario, m.motivo, m.usuario.username if m.usuario else "",
+            ]
+            for m in movimientos
+        ]
+        return respuesta_excel("kardex", [Hoja(
+            "Kardex", ["Fecha", "Tipo", "Causa", "Referencia", "Entrada", "Salida", "Saldo", "Costo unitario",
+                       "Motivo", "Usuario"],
+            filas, pesos=["Costo unitario"],
+        )])
+
+    totales = movimientos.aggregate(
+        entradas=Sum("cantidad", filter=Q(cantidad__gt=0)), salidas=Sum("cantidad", filter=Q(cantidad__lt=0)),
+    )
+    contexto = {
+        "item": item, "nombre": nombre, "url_volver": url_volver,
+        "pagina": Paginator(movimientos, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "entradas": totales["entradas"] or 0, "salidas": -(totales["salidas"] or 0),
+        "valor_costo": item.stock * item.costo_promedio,
+    }
+    return render(request, "inventario/kardex.html", contexto)
+
+
+@solo_administrador
+def kardex_producto(request, pk):
+    producto = get_object_or_404(Producto, pk=pk)
+    return _kardex(request, producto, str(producto), reverse("inventario:lista_productos"))
+
+
+@solo_administrador
+def kardex_carta(request, pk):
+    stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk)
+    return _kardex(request, stock_carta, str(stock_carta), reverse("inventario:detalle_carta", args=[stock_carta.carta_id]))

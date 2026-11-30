@@ -2,6 +2,8 @@
 {% load static %}
 
 {% block titulo %}Vende tus cartas · Emperor TCG{% endblock %}
+{% block og_titulo %}Se busca: vende tus cartas a Emperor TCG{% endblock %}
+{% block og_descripcion %}Revisa las cartas de Gundam Card Game que estamos comprando y agenda tu visita.{% endblock %}
 {% block head_extra %}{% include "compras/_fuentes.html" %}{% endblock %}
 {% block clase_main %}{% endblock %}
 
@@ -18,10 +20,12 @@
     <section class="contenedor seccion">
         <div class="seccion-cabeza"><h2>Cómo funciona</h2></div>
         <ol class="pasos">
-            <li><strong>Elige</strong> las cartas buscadas que tienes y agenda una visita (lunes a sábado, de 16:00 a 20:00).</li>
+            <li><strong>Elige</strong> las cartas buscadas que tienes y agenda una visita ({{ dias_visitas }}, de {{ hora_inicio|time:"H:i" }} a {{ hora_fin|time:"H:i" }}).</li>
             <li><strong>Tráelas</strong> a Av. Apoquindo 5681, Las Condes. Revisamos autenticidad y estado frente a ti.</li>
             <li><strong>Cobra</strong> en efectivo o transferencia si aceptas la oferta. Nunca pagamos más que el máximo publicado.</li>
         </ol>
+        <p><a class="boton" href="{% url 'compras:como_vender' %}">Paso a paso y preguntas frecuentes</a>
+           <a class="boton-secundario boton" href="{% url 'guia_estados' %}">Guía de estados</a></p>
         <p>
             {% if user.is_authenticated %}<a href="{% url 'compras:mis_citas' %}">Mis visitas</a>{% endif %}
             {% if user.es_administrador %} · <a href="{% url 'compras:lista_buscadas' %}">Gestionar cartas buscadas</a>{% endif %}

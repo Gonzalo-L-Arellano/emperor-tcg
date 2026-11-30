@@ -15,7 +15,7 @@ from .forms import CartaForm, ProductoForm
 from .importacion import ErrorImportacion, importar_cartas, importar_productos
 from .models import (
     CATEGORIA_INSCRIPCIONES, Apertura, Carta, Categoria, Expansion, HistorialPrecio, MovimientoStock, Producto,
-    StockCarta,
+    Recepcion, StockCarta,
 )
 from .qr import url_publica
 from .stock import StockInsuficiente, ajustar_stock, cambiar_precio, registrar_movimiento
@@ -89,12 +89,10 @@ class ModelosTests(DatosBase):
                 rareza=Carta.Rareza.COMUN, tipo=Carta.Tipo.UNIDAD,
             )
 
-    def test_stock_carta_unico_por_estado_e_idioma(self):
-        StockCarta.objects.create(
-            carta=self.carta, estado=StockCarta.Estado.NM, idioma=StockCarta.Idioma.JAPONES, precio=9000
-        )
+    def test_stock_carta_unico_por_estado(self):
+        StockCarta.objects.create(carta=self.carta, estado=StockCarta.Estado.LP, precio=9000)
         with self.assertRaises(IntegrityError):
-            StockCarta.objects.create(carta=self.carta, estado=StockCarta.Estado.NM, precio=1)
+            StockCarta.objects.create(carta=self.carta, estado=StockCarta.Estado.LP, precio=1)
 
     def test_movimiento_debe_apuntar_a_exactamente_un_item(self):
         datos = dict(tipo=Tipo.ENTRADA, cantidad=1, stock_anterior=0, stock_nuevo=1)
@@ -300,12 +298,12 @@ class VistasInventarioTests(DatosBase):
     def test_agregar_estado_a_carta(self):
         self.client.force_login(self.vendedor)
         url = reverse("inventario:agregar_stock_carta", args=[self.carta.pk])
-        self.client.post(url, {"estado": "LP", "idioma": "EN", "precio": 12000, "stock_inicial": 2})
+        self.client.post(url, {"estado": "LP", "precio": 12000, "stock_inicial": 2})
         stock_lp = StockCarta.objects.get(carta=self.carta, estado="LP")
         self.assertEqual((stock_lp.precio, stock_lp.stock), (12000, 2))
 
-        # El mismo estado e idioma no se puede agregar dos veces
-        respuesta = self.client.post(url, {"estado": "LP", "idioma": "EN", "precio": 1, "stock_inicial": 0})
+        # El mismo estado no se puede agregar dos veces
+        respuesta = self.client.post(url, {"estado": "LP", "precio": 1, "stock_inicial": 0})
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(StockCarta.objects.filter(carta=self.carta, estado="LP").count(), 1)
 
@@ -313,7 +311,7 @@ class VistasInventarioTests(DatosBase):
         self.client.force_login(self.vendedor)
         url = reverse("inventario:movimiento_carta", args=[self.stock_nm.pk])
         self.client.post(url, {"tipo": "ENTRADA", "cantidad": 5, "motivo": "Compra"})
-        self.client.post(url, {"tipo": "SALIDA", "cantidad": 2, "motivo": "Dañada"})
+        self.client.post(url, {"tipo": "SALIDA", "cantidad": 2, "motivo": "Dañada", "causa": "MERMA"})
         self.stock_nm.refresh_from_db()
         self.assertEqual(self.stock_nm.stock, 3)
 
@@ -321,7 +319,7 @@ class VistasInventarioTests(DatosBase):
         self.client.force_login(self.vendedor)
         respuesta = self.client.post(
             reverse("inventario:movimiento_carta", args=[self.stock_nm.pk]),
-            {"tipo": "SALIDA", "cantidad": 1, "motivo": "x"},
+            {"tipo": "SALIDA", "cantidad": 1, "motivo": "x", "causa": "OTRA"},
         )
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "Stock insuficiente")
@@ -512,7 +510,7 @@ def excel(columnas, *filas):
     return SimpleUploadedFile("datos.xlsx", archivo.getvalue())
 
 
-COLUMNAS_CARTAS = ["codigo", "variante", "nombre", "expansion", "rareza", "tipo", "color", "estado", "idioma", "precio", "stock"]
+COLUMNAS_CARTAS = ["codigo", "variante", "nombre", "expansion", "rareza", "tipo", "color", "estado", "precio", "stock"]
 COLUMNAS_PRODUCTOS = ["sku", "nombre", "categoria", "expansion", "precio", "stock", "stock_minimo", "stock_critico"]
 
 
@@ -520,9 +518,9 @@ class ImportarCartasTests(DatosBase):
     def test_crea_cartas_estados_y_stock(self):
         resumen = importar_cartas(excel(
             COLUMNAS_CARTAS,
-            ["GD01-002", "", "Zaku II", "gd01", "c", "Unidad", "verde", "NM", "", "$1.990", 4],
-            ["GD01-002", "", "Zaku II", "GD01", "C", "UNIDAD", "VERDE", "LP", "EN", 1500, 1],
-            ["GD01-001", "+", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", "EN", 45000, 1],
+            ["GD01-002", "", "Zaku II", "gd01", "c", "Unidad", "verde", "NM", "$1.990", 4],
+            ["GD01-002", "", "Zaku II", "GD01", "C", "UNIDAD", "VERDE", "LP", 1500, 1],
+            ["GD01-001", "+", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", 45000, 1],
         ), self.admin)
         self.assertEqual(resumen, {"cartas_creadas": 2, "estados_creados": 3, "precios_cambiados": 0, "con_stock": 3})
         zaku = Carta.objects.get(codigo="GD01-002")
@@ -534,7 +532,7 @@ class ImportarCartasTests(DatosBase):
     def test_actualiza_precio_y_suma_stock_de_existentes(self):
         registrar_movimiento(self.stock_nm, Tipo.ENTRADA, 2, self.admin)
         resumen = importar_cartas(excel(
-            COLUMNAS_CARTAS, ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", "EN", 18000, 3],
+            COLUMNAS_CARTAS, ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", 18000, 3],
         ), self.admin)
         self.stock_nm.refresh_from_db()
         self.assertEqual((self.stock_nm.precio, self.stock_nm.stock), (18000, 5))
@@ -545,9 +543,9 @@ class ImportarCartasTests(DatosBase):
         with self.assertRaises(ErrorImportacion) as error:
             importar_cartas(excel(
                 COLUMNAS_CARTAS,
-                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", "EN", 18000, 3],
-                ["GD01-003", "", "Char", "GD09", "R", "PILOTO", "", "NM", "EN", 5000, 1],
-                ["GD01-004", "", "Amuro", "GD01", "Z", "PILOTO", "", "NM", "EN", 5000, 1],
+                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", 18000, 3],
+                ["GD01-003", "", "Char", "GD09", "R", "PILOTO", "", "NM", 5000, 1],
+                ["GD01-004", "", "Amuro", "GD01", "Z", "PILOTO", "", "NM", 5000, 1],
             ), self.admin)
         errores = " ".join(error.exception.errores)
         self.assertIn("Fila 3", errores)
@@ -560,16 +558,16 @@ class ImportarCartasTests(DatosBase):
     def test_nombre_distinto_de_carta_existente_es_error(self):
         with self.assertRaises(ErrorImportacion):
             importar_cartas(excel(
-                COLUMNAS_CARTAS, ["GD01-001", "", "Otro nombre", "GD01", "LR", "UNIDAD", "", "NM", "EN", 1, 0],
+                COLUMNAS_CARTAS, ["GD01-001", "", "Otro nombre", "GD01", "LR", "UNIDAD", "", "NM", 1, 0],
             ), self.admin)
 
     def test_estado_nuevo_sin_precio_y_fila_repetida(self):
         with self.assertRaises(ErrorImportacion) as error:
             importar_cartas(excel(
                 COLUMNAS_CARTAS,
-                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "LP", "EN", "", 1],
-                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "NM", "EN", 1, 1],
-                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "NM", "EN", 1, 1],
+                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "LP", "", 1],
+                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "NM", 1, 1],
+                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "NM", 1, 1],
             ), self.admin)
         errores = " ".join(error.exception.errores)
         self.assertIn("indique su precio", errores)
@@ -636,7 +634,7 @@ class VistasImportacionTests(DatosBase):
 
     def test_vista_muestra_errores_y_no_importa(self):
         self.client.force_login(self.admin)
-        archivo = excel(COLUMNAS_CARTAS, ["GD01-009", "", "X", "NOPE", "C", "UNIDAD", "", "NM", "EN", 100, 1])
+        archivo = excel(COLUMNAS_CARTAS, ["GD01-009", "", "X", "NOPE", "C", "UNIDAD", "", "NM", 100, 1])
         respuesta = self.client.post(reverse("inventario:importar_cartas"), {"archivo": archivo})
         self.assertContains(respuesta, "No se importó nada")
         self.assertFalse(Carta.objects.filter(codigo="GD01-009").exists())
@@ -649,7 +647,7 @@ class VistasImportacionTests(DatosBase):
 
     def test_vista_importa(self):
         self.client.force_login(self.admin)
-        archivo = excel(COLUMNAS_CARTAS, ["GD01-009", "", "X", "GD01", "C", "UNIDAD", "", "NM", "EN", 100, 1])
+        archivo = excel(COLUMNAS_CARTAS, ["GD01-009", "", "X", "GD01", "C", "UNIDAD", "", "NM", 100, 1])
         respuesta = self.client.post(reverse("inventario:importar_cartas"), {"archivo": archivo})
         self.assertRedirects(respuesta, reverse("inventario:importar_cartas"))
         self.assertTrue(Carta.objects.filter(codigo="GD01-009").exists())
@@ -864,7 +862,7 @@ class TopesTests(DatosBase):
         from .forms import MovimientoForm, StockCartaForm
 
         self.assertIn("cantidad", MovimientoForm({"tipo": "ENTRADA", "cantidad": 10**9, "motivo": "x"}).errors)
-        form = StockCartaForm({"estado": "LP", "idioma": "EN", "precio": 10**8, "stock_inicial": 10**6}, carta=self.carta)
+        form = StockCartaForm({"estado": "LP", "precio": 10**8, "stock_inicial": 10**6}, carta=self.carta)
         self.assertEqual(set(form.errors), {"precio", "stock_inicial"})
 
     def test_importacion_rechaza_numeros_gigantes(self):
@@ -875,3 +873,223 @@ class TopesTests(DatosBase):
         self.assertIsNone(_entero("100000", "stock", errores, 3))
         self.assertEqual(len(errores), 2)
         self.assertEqual(_entero("$15.990", "precio", [], 4, minimo=1), 15990)
+
+
+class CargarCatalogoTests(TestCase):
+    def test_carga_catalogo_y_cuentas_sin_duplicar(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        call_command("cargar_catalogo", stdout=StringIO())
+        self.assertEqual(Carta.objects.count(), 294)
+        self.assertEqual(Carta.objects.filter(expansion__codigo="GD02").values("codigo").distinct().count(), 130)
+        self.assertEqual(
+            sorted(Usuario.objects.values_list("username", "rol")),
+            [("admin", "ADMINISTRADOR"), ("cliente", "CLIENTE"), ("vendedor", "VENDEDOR")],
+        )
+        self.assertTrue(Usuario.objects.get(username="admin").check_password("Emperor-Admin-2026"))
+        gundam = Carta.objects.get(codigo="GD01-001", variante=Carta.Variante.NORMAL)
+        self.assertEqual((gundam.rareza, gundam.tipo, gundam.color), ("LR", "UNIDAD", "AZUL"))
+        self.assertTrue(StockCarta.objects.filter(stock__gt=0).exists())
+        caja = Producto.objects.get(nombre__startswith="Caja Newtype")
+        self.assertEqual((caja.stock, caja.costo_promedio), (4, 55240))  # 65% de 84.990
+        self.assertEqual(caja.movimientos.get().tipo, Tipo.RECEPCION)
+
+        call_command("cargar_catalogo", stdout=StringIO())  # segunda vez no duplica
+        self.assertEqual(Carta.objects.count(), 294)
+        self.assertEqual(Usuario.objects.count(), 3)
+        self.assertEqual(Recepcion.objects.count(), 1)
+
+
+# --- Costos, recepciones, kardex y código de barras ---
+
+
+class CostoPromedioTests(DatosBase):
+    def test_promedio_ponderado(self):
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 10, self.admin, costo_unitario=60000)
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 5, self.admin, costo_unitario=75000)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.costo_promedio, 65000)  # (10×60.000 + 5×75.000) / 15
+
+    def test_sin_costo_previo_toma_el_de_la_entrada(self):
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 4, self.admin)  # stock sin costo
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 2, self.admin, costo_unitario=50000)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.costo_promedio, 50000)
+
+    def test_salida_guarda_el_costo_y_no_cambia_el_promedio(self):
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 10, self.admin, costo_unitario=60000)
+        salida = registrar_movimiento(
+            self.producto, Tipo.SALIDA, 1, self.admin, "Caja dañada", causa=MovimientoStock.Causa.MERMA
+        )
+        self.assertEqual((salida.costo_unitario, salida.causa), (60000, "MERMA"))
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.costo_promedio, 60000)
+
+    def test_costo_solo_en_entradas(self):
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 2, self.admin)
+        with self.assertRaises(ValueError):
+            registrar_movimiento(self.producto, Tipo.SALIDA, 1, self.admin, costo_unitario=1000)
+
+    def test_la_venta_guarda_el_costo_en_el_detalle(self):
+        from ventas.models import Venta
+        from ventas.servicios import crear_venta
+
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 3, self.admin, costo_unitario=60000)
+        venta = crear_venta([(self.producto, 1)], self.vendedor, canal=Venta.Canal.POS,
+                            medio_pago=Venta.MedioPago.EFECTIVO)
+        self.assertEqual(venta.detalles.get().costo_unitario, 60000)
+
+    def test_salida_desde_el_formulario_exige_causa(self):
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 3, self.admin)
+        self.client.force_login(self.vendedor)
+        url = reverse("inventario:movimiento_producto", args=[self.producto.pk])
+        respuesta = self.client.post(url, {"tipo": "SALIDA", "cantidad": 1, "motivo": "Se rompió"})
+        self.assertContains(respuesta, "Indica por qué sale la mercadería")
+        self.client.post(url, {"tipo": "SALIDA", "cantidad": 1, "motivo": "Se rompió", "causa": "MERMA"})
+        self.assertEqual(self.producto.movimientos.filter(tipo=Tipo.SALIDA, causa="MERMA").count(), 1)
+
+    def test_el_vendedor_no_puede_indicar_costo(self):
+        self.client.force_login(self.vendedor)
+        url = reverse("inventario:movimiento_producto", args=[self.producto.pk])
+        self.client.post(url, {"tipo": "ENTRADA", "cantidad": 2, "motivo": "Llegó", "costo_unitario": 1})
+        self.producto.refresh_from_db()
+        self.assertEqual((self.producto.stock, self.producto.costo_promedio), (2, 0))
+
+
+class RecepcionTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        from datetime import date
+        from .models import Proveedor
+        self.hoy = date.today()
+        self.proveedor = Proveedor.objects.create(nombre="Distribuidora", rut="76.086.428-5")
+        self.sobre = Producto.objects.create(nombre="Sobre GD01", categoria=self.categoria, precio=4000)
+
+    def lineas_post(self, lineas, **extra):
+        datos = {"proveedor": self.proveedor.pk, "documento": "F-100", "fecha_documento": self.hoy.isoformat(),
+                 "lineas-TOTAL_FORMS": 8, "lineas-INITIAL_FORMS": 0, **extra}
+        for i, (producto, cantidad, costo) in enumerate(lineas):
+            datos.update({f"lineas-{i}-producto": producto.pk, f"lineas-{i}-cantidad": cantidad,
+                          f"lineas-{i}-costo_unitario": costo})
+        return datos
+
+    def test_recepcion_suma_stock_y_costo(self):
+        from .recepciones import registrar_recepcion
+        recepcion = registrar_recepcion(
+            self.proveedor, "F-1", self.hoy, [(self.producto, 2, 60000), (self.sobre, 24, 2500)], self.admin
+        )
+        self.assertEqual(recepcion.total, 2 * 60000 + 24 * 2500)
+        self.sobre.refresh_from_db()
+        self.assertEqual((self.sobre.stock, self.sobre.costo_promedio), (24, 2500))
+        movimiento = self.sobre.movimientos.get()
+        self.assertEqual((movimiento.tipo, movimiento.referencia), (Tipo.RECEPCION, recepcion.folio))
+
+    def test_no_se_ingresa_dos_veces_la_misma_factura(self):
+        from .recepciones import RecepcionError, registrar_recepcion
+        registrar_recepcion(self.proveedor, "F-1", self.hoy, [(self.sobre, 1, 2500)], self.admin)
+        with self.assertRaises(RecepcionError):
+            registrar_recepcion(self.proveedor, "f-1", self.hoy, [(self.sobre, 1, 2500)], self.admin)
+        self.sobre.refresh_from_db()
+        self.assertEqual(self.sobre.stock, 1)
+
+    def test_todo_o_nada(self):
+        from .recepciones import RecepcionError, registrar_recepcion
+        self.sobre.activo = False
+        self.sobre.save()
+        with self.assertRaises(RecepcionError):
+            registrar_recepcion(self.proveedor, "F-2", self.hoy, [(self.producto, 1, 5), (self.sobre, 1, 5)], self.admin)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 0)
+
+    def test_vista_crea_recepcion_y_es_solo_del_administrador(self):
+        url = reverse("inventario:crear_recepcion")
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.admin)
+        respuesta = self.client.post(url, self.lineas_post([(self.sobre, 12, 2500)]))
+        self.assertEqual(respuesta.status_code, 302)
+        self.sobre.refresh_from_db()
+        self.assertEqual(self.sobre.stock, 12)
+        self.assertContains(self.client.get(respuesta.url), "F-100")
+
+    def test_vista_rechaza_linea_incompleta_y_fecha_futura(self):
+        from datetime import timedelta
+        self.client.force_login(self.admin)
+        datos = self.lineas_post([(self.sobre, 12, 2500)], **{"lineas-1-producto": self.producto.pk})
+        datos["fecha_documento"] = (self.hoy + timedelta(days=3)).isoformat()
+        respuesta = self.client.post(reverse("inventario:crear_recepcion"), datos)
+        self.assertContains(respuesta, "Completa producto, cantidad y costo")
+        self.assertContains(respuesta, "no puede ser futura")
+        self.assertEqual(self.sobre.movimientos.count(), 0)
+
+    def test_rut_de_proveedor(self):
+        from .forms import ProveedorForm
+        form = ProveedorForm({"nombre": "Otra", "rut": "76086428-5"})
+        self.assertFalse(form.is_valid())  # ya existe (se normaliza a 76.086.428-5)
+        form = ProveedorForm({"nombre": "Otra", "rut": "12.345.678-9"})
+        self.assertIn("dígito verificador", str(form.errors))
+        form = ProveedorForm({"nombre": "Otra", "rut": "11111111-1"})
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data["rut"], "11.111.111-1")
+
+
+class KardexTests(DatosBase):
+    def test_saldo_y_exportacion(self):
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 5, self.admin, costo_unitario=60000)
+        registrar_movimiento(self.producto, Tipo.SALIDA, 2, self.admin, "Golpe", causa=MovimientoStock.Causa.MERMA)
+        url = reverse("inventario:kardex_producto", args=[self.producto.pk])
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(url)
+        self.assertContains(respuesta, "Merma o daño")
+        self.assertEqual((respuesta.context["entradas"], respuesta.context["salidas"]), (5, 2))
+        libro = load_workbook(BytesIO(self.client.get(url, {"exportar": 1}).content))
+        filas = list(libro["Kardex"].iter_rows(min_row=2, values_only=True))
+        self.assertEqual([(f[4], f[5], f[6]) for f in filas], [(5, None, 5), (None, 2, 3)])
+
+    def test_kardex_de_carta(self):
+        registrar_movimiento(self.stock_nm, Tipo.ENTRADA, 1, self.admin)
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(reverse("inventario:kardex_carta", args=[self.stock_nm.pk]))
+        self.assertContains(respuesta, "sin costo registrado")
+
+
+class CodigoBarrasTests(DatosBase):
+    CODIGO = "4549660894254"
+
+    def datos(self, codigo):
+        return {"nombre": "Booster Box GD01", "categoria": self.categoria.pk, "expansion": self.expansion.pk,
+                "codigo_barras": codigo, "precio": 89990, "stock_minimo": 2, "stock_critico": 1}
+
+    def test_valida_digito_de_control_y_unico(self):
+        self.assertFalse(ProductoForm(self.datos("4549660894255"), instance=self.producto).is_valid())
+        self.assertFalse(ProductoForm(self.datos("12345"), instance=self.producto).is_valid())
+        form = ProductoForm(self.datos(self.CODIGO), instance=self.producto)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        otro = Producto.objects.create(nombre="Otro", categoria=self.categoria, precio=1000)
+        self.assertIn("ya está asignado", str(ProductoForm(self.datos(self.CODIGO), instance=otro).errors))
+        form = ProductoForm(self.datos(""), instance=otro)
+        self.assertTrue(form.is_valid())
+        self.assertIsNone(form.cleaned_data["codigo_barras"])  # vacío = NULL, no choca con el UNIQUE
+
+    def test_escanear_en_el_pos(self):
+        self.producto.codigo_barras = self.CODIGO
+        self.producto.save()
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 2, self.admin)
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(reverse("ventas:pos"), {"busqueda": self.CODIGO})
+        self.assertEqual(respuesta.context["escaneado"], self.producto)
+        self.assertEqual(list(respuesta.context["productos"]), [self.producto])
+
+    def test_buscar_por_codigo_en_inventario_y_panel(self):
+        self.producto.codigo_barras = self.CODIGO
+        self.producto.save()
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(reverse("inventario:lista_productos"), {"busqueda": self.CODIGO})
+        self.assertContains(respuesta, "Booster Box GD01")
+        respuesta = self.client.get(reverse("gestion:buscar"), {"q": self.CODIGO})
+        self.assertEqual(respuesta.context["productos"], [self.producto])

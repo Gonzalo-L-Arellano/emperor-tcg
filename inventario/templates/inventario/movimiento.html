@@ -13,6 +13,7 @@
     </form>
 
     <h2>Últimos movimientos</h2>
+    {% if url_kardex %}<p><a href="{{ url_kardex }}">Ver kardex completo (con costos y exportación)</a></p>{% endif %}
     <table>
         <thead>
             <tr><th>Fecha</th><th>Tipo</th><th>Cambio</th><th>Stock</th><th>Motivo</th><th>Usuario</th></tr>
@@ -24,7 +25,7 @@
                     <td>{{ movimiento.get_tipo_display }}</td>
                     <td>{{ movimiento.cantidad|stringformat:"+d" }}</td>
                     <td>{{ movimiento.stock_anterior }} → {{ movimiento.stock_nuevo }}</td>
-                    <td>{{ movimiento.motivo }}</td>
+                    <td>{% if movimiento.causa %}{{ movimiento.get_causa_display }}: {% endif %}{{ movimiento.motivo }}</td>
                     <td>{{ movimiento.usuario.username|default:"—" }}</td>
                 </tr>
             {% empty %}

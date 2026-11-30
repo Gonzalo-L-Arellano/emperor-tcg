@@ -1,12 +1,14 @@
 from django import forms
 from django.core.files.uploadedfile import UploadedFile
 from django.core.validators import FileExtensionValidator
-
-from config.validadores import CANTIDAD_MAXIMA, PRECIO_MAXIMO
 from django.db.models import Q
+from django.utils import timezone
+
+from config.imagenes import reducir_imagen
+from config.validadores import CANTIDAD_MAXIMA, PRECIO_MAXIMO, normalizar_rut, validar_codigo_barras
 
 from .models import (
-    Apertura, Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta, categorias_de_tienda,
+    Apertura, Carta, Categoria, Expansion, MovimientoStock, Producto, Proveedor, StockCarta, categorias_de_tienda,
     productos_de_tienda,
 )
 
@@ -16,11 +18,13 @@ AYUDA_IMAGEN = "JPG, PNG o WEBP, máximo 5 MB."
 
 
 def validar_imagen(imagen):
-    """Revisa solo archivos recién subidos (al editar sin cambiar la imagen llega la ya guardada)."""
+    """Revisa solo archivos recién subidos (al editar sin cambiar la imagen llega la ya guardada)
+    y los achica (config/imagenes.py)."""
     if isinstance(imagen, UploadedFile):
         FileExtensionValidator(FORMATOS_IMAGEN, "Solo se aceptan imágenes JPG, PNG o WEBP.")(imagen)
         if imagen.size > MAX_IMAGEN_BYTES:
             raise forms.ValidationError("La imagen no puede superar los 5 MB.")
+        return reducir_imagen(imagen)
     return imagen
 
 
@@ -30,11 +34,18 @@ class ProductoForm(forms.ModelForm):
     class Meta:
         model = Producto
         fields = (
-            "nombre", "categoria", "expansion", "descripcion", "imagen",
+            "nombre", "categoria", "expansion", "codigo_barras", "descripcion", "imagen",
             "precio", "stock_minimo", "stock_critico",
         )
         widgets = {"descripcion": forms.Textarea(attrs={"rows": 3})}
-        help_texts = {"imagen": AYUDA_IMAGEN}
+        labels = {"codigo_barras": "Código de barras"}
+        help_texts = {"imagen": AYUDA_IMAGEN, "codigo_barras": "Opcional. Escanéalo con el lector o escríbelo (EAN/JAN)."}
+
+    def clean_codigo_barras(self):
+        codigo = validar_codigo_barras(self.cleaned_data.get("codigo_barras"))
+        if codigo and Producto.objects.filter(codigo_barras=codigo).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Ese código de barras ya está asignado a otro producto.")
+        return codigo
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -107,10 +118,9 @@ class CategoriaForm(forms.ModelForm):
 
 
 class StockCartaForm(forms.Form):
-    """Agrega un estado/idioma nuevo a una carta, con su precio y stock inicial."""
+    """Agrega un estado nuevo a una carta, con su precio y stock inicial."""
 
     estado = forms.ChoiceField(choices=StockCarta.Estado.choices)
-    idioma = forms.ChoiceField(choices=StockCarta.Idioma.choices, initial=StockCarta.Idioma.INGLES)
     precio = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, label="Precio (IVA incluido)")
     stock_inicial = forms.IntegerField(min_value=0, max_value=CANTIDAD_MAXIMA, initial=0, label="Stock inicial")
 
@@ -120,11 +130,8 @@ class StockCartaForm(forms.Form):
 
     def clean(self):
         datos = super().clean()
-        existe = StockCarta.objects.filter(
-            carta=self.carta, estado=datos.get("estado"), idioma=datos.get("idioma")
-        ).exists()
-        if existe:
-            raise forms.ValidationError("Esta carta ya tiene ese estado e idioma registrado.")
+        if StockCarta.objects.filter(carta=self.carta, estado=datos.get("estado")).exists():
+            raise forms.ValidationError("Esta carta ya tiene ese estado registrado.")
         return datos
 
 
@@ -171,9 +178,7 @@ class CartaAperturaForm(forms.Form):
             raise forms.ValidationError(f"La carta {codigo} ({datos['variante']}) no existe. Créela primero.")
 
         datos["carta"] = carta
-        datos["stock_carta"] = StockCarta.objects.filter(
-            carta=carta, estado=datos["estado"], idioma=StockCarta.Idioma.INGLES
-        ).first()
+        datos["stock_carta"] = StockCarta.objects.filter(carta=carta, estado=datos["estado"]).first()
         if datos["stock_carta"] is None and not datos.get("precio"):
             self.add_error("precio", f"{codigo} no tiene el estado {datos['estado']}: indique su precio.")
         return datos
@@ -202,7 +207,16 @@ class MovimientoForm(forms.Form):
     cantidad = forms.IntegerField(
         min_value=0, max_value=CANTIDAD_MAXIMA, help_text="En un ajuste, escriba el stock real contado."
     )
-    motivo = forms.CharField(max_length=255, help_text="Ej: compra a distribuidor, carta dañada, conteo físico.")
+    causa = forms.ChoiceField(
+        choices=[("", "—")] + MovimientoStock.Causa.choices, required=False,
+        label="Causa de la salida", help_text="Obligatoria en las salidas (para el reporte de mermas).",
+    )
+    costo_unitario = forms.IntegerField(
+        min_value=1, max_value=PRECIO_MAXIMO, required=False, label="Costo por unidad ($)",
+        help_text="Opcional, solo en entradas: actualiza el costo promedio. La mercadería de proveedores "
+                  "se ingresa mejor con una recepción.",
+    )
+    motivo = forms.CharField(max_length=255, help_text="Ej: carta dañada al exhibirla, conteo físico, devolución.")
 
     def __init__(self, *args, permitir_ajuste=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -210,10 +224,70 @@ class MovimientoForm(forms.Form):
         opciones = [(Tipo.ENTRADA, Tipo.ENTRADA.label), (Tipo.SALIDA, Tipo.SALIDA.label)]
         if permitir_ajuste:
             opciones.append((Tipo.AJUSTE, Tipo.AJUSTE.label))
+        else:
+            del self.fields["costo_unitario"]  # los costos los maneja el administrador
         self.fields["tipo"].choices = opciones
 
     def clean(self):
         datos = super().clean()
-        if datos.get("tipo") != MovimientoStock.Tipo.AJUSTE and datos.get("cantidad") == 0:
+        tipo = datos.get("tipo")
+        if tipo != MovimientoStock.Tipo.AJUSTE and datos.get("cantidad") == 0:
             self.add_error("cantidad", "La cantidad debe ser mayor a 0.")
+        if tipo == MovimientoStock.Tipo.SALIDA and not datos.get("causa"):
+            self.add_error("causa", "Indica por qué sale la mercadería.")
+        if tipo != MovimientoStock.Tipo.SALIDA:
+            datos["causa"] = ""
+        if tipo != MovimientoStock.Tipo.ENTRADA:
+            datos["costo_unitario"] = None
         return datos
+
+
+# --- Proveedores y recepciones ---
+
+
+class ProveedorForm(forms.ModelForm):
+    class Meta:
+        model = Proveedor
+        fields = ("nombre", "rut", "contacto", "telefono", "email", "notas")
+        widgets = {"notas": forms.Textarea(attrs={"rows": 3})}
+
+    def clean_rut(self):
+        rut = normalizar_rut(self.cleaned_data.get("rut"))
+        if Proveedor.objects.filter(rut=rut).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Ya existe un proveedor con ese RUT.")
+        return rut
+
+
+class RecepcionForm(forms.Form):
+    proveedor = forms.ModelChoiceField(queryset=Proveedor.objects.filter(activo=True))
+    documento = forms.CharField(max_length=50, label="N° de factura o guía")
+    fecha_documento = forms.DateField(
+        label="Fecha del documento", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+    )
+    observacion = forms.CharField(max_length=255, required=False, label="Observación")
+
+    def clean_fecha_documento(self):
+        fecha = self.cleaned_data["fecha_documento"]
+        if fecha > timezone.localdate():
+            raise forms.ValidationError("La fecha del documento no puede ser futura.")
+        return fecha
+
+
+class LineaRecepcionForm(forms.Form):
+    producto = forms.ModelChoiceField(queryset=Producto.objects.none(), required=False)
+    cantidad = forms.IntegerField(min_value=1, max_value=CANTIDAD_MAXIMA, required=False)
+    costo_unitario = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, required=False, label="Costo por unidad ($)")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["producto"].queryset = productos_de_tienda().filter(activo=True).order_by("nombre")
+
+    def clean(self):
+        datos = super().clean()
+        llenos = [datos.get(campo) not in (None, "") for campo in ("producto", "cantidad", "costo_unitario")]
+        if any(llenos) and not all(llenos):
+            raise forms.ValidationError("Completa producto, cantidad y costo en cada línea que uses.")
+        return datos
+
+
+LineasRecepcionFormSet = forms.formset_factory(LineaRecepcionForm, extra=8)

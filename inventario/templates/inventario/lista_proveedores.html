@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block titulo %}Proveedores · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Proveedores</h1>
+    <p>
+        <a href="{% url 'inventario:crear_proveedor' %}">+ Nuevo proveedor</a> ·
+        <a href="{% url 'inventario:lista_recepciones' %}">Recepciones de mercadería</a>
+    </p>
+    <p>Un proveedor desactivado no aparece al registrar recepciones; su historial se conserva.</p>
+
+    <table>
+        <thead>
+            <tr><th>Nombre</th><th>RUT</th><th>Contacto</th><th>Teléfono</th><th>Correo</th><th>Recepciones</th><th>Estado</th><th>Acciones</th></tr>
+        </thead>
+        <tbody>
+            {% for proveedor in proveedores %}
+                <tr>
+                    <td>{{ proveedor.nombre }}</td>
+                    <td>{{ proveedor.rut }}</td>
+                    <td>{{ proveedor.contacto|default:"—" }}</td>
+                    <td>{{ proveedor.telefono|default:"—" }}</td>
+                    <td>{{ proveedor.email|default:"—" }}</td>
+                    <td><a href="{% url 'inventario:lista_recepciones' %}?proveedor={{ proveedor.pk }}">{{ proveedor.total_recepciones }}</a></td>
+                    <td>{% if proveedor.activo %}Activo{% else %}Inactivo{% endif %}</td>
+                    <td>
+                        <a href="{% url 'inventario:editar_proveedor' proveedor.pk %}">Editar</a>
+                        <form method="post" action="{% url 'inventario:cambiar_estado_proveedor' proveedor.pk %}" class="en-linea">
+                            {% csrf_token %}
+                            <input type="hidden" name="activar" value="{% if proveedor.activo %}0{% else %}1{% endif %}">
+                            <button type="submit"{% if proveedor.activo %} class="boton-peligro"{% endif %}>{% if proveedor.activo %}Desactivar{% else %}Activar{% endif %}</button>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8">Aún no hay proveedores.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

@@ -2,6 +2,10 @@
 {% load precios %}
 
 {% block titulo %}{{ carta.nombre }} ({{ carta.codigo }}) · Emperor TCG{% endblock %}
+{% block descripcion %}{{ carta.nombre }} ({{ carta.codigo }}){% if estados %} desde {{ estados.0.precio|pesos }}{% endif %} en Emperor TCG, Las Condes.{% endblock %}
+{% block og_titulo %}{{ carta.nombre }} · {{ carta.codigo }}{% endblock %}
+{% block og_descripcion %}{% if estados %}Disponible desde {{ estados.0.precio|pesos }} en Emperor TCG.{% else %}Agotada por ahora: agrégala a tu lista de deseos y te avisamos.{% endif %}{% endblock %}
+{% block og_imagen %}{% if carta.imagen %}{{ url_sitio }}{{ carta.imagen.url }}{% else %}{{ block.super }}{% endif %}{% endblock %}
 
 {% block contenido %}
     <p><a href="{% url 'tienda:catalogo_cartas' %}">« Cartas sueltas</a></p>
@@ -28,12 +32,11 @@
             <h2>Disponible en</h2>
             {% if estados %}
                 <table>
-                    <thead><tr><th>Estado</th><th>Idioma</th><th>Precio</th><th>Disponibles</th>{% if user.is_authenticated %}<th>Comprar</th>{% endif %}</tr></thead>
+                    <thead><tr><th>Estado <a href="{% url 'guia_estados' %}" title="Qué significa cada estado">(?)</a></th><th>Precio</th><th>Disponibles</th>{% if user.is_authenticated %}<th>Comprar</th>{% endif %}</tr></thead>
                     <tbody>
                         {% for estado in estados %}
                             <tr>
                                 <td>{{ estado.get_estado_display }}</td>
-                                <td>{{ estado.get_idioma_display }}</td>
                                 <td><strong class="precio">{{ estado.precio|pesos }}</strong></td>
                                 <td>{{ estado.stock }}</td>
                                 {% if user.is_authenticated %}

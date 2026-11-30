@@ -209,3 +209,61 @@ class ErroresAmigablesTests(TestCase):
         self.assertContains(respuesta, "No encontramos esta página", status_code=404)
         from django.template.loader import render_to_string
         self.assertIn("Algo salió mal", render_to_string("500.html"))
+
+
+class PaginasInformativasTests(TestCase):
+    def test_guia_de_estados_y_como_vender(self):
+        guia = self.client.get(reverse("guia_estados"))
+        self.assertContains(guia, "Lightly Played (LP)")
+        como = self.client.get(reverse("compras:como_vender"))
+        self.assertContains(como, "lunes a sábado, de 16:00 a 20:00")
+        self.assertContains(como, "https://wa.me/56982653616")
+        self.assertContains(self.client.get(reverse("compras:se_busca")), reverse("compras:como_vender"))
+
+    def test_pie_con_horario_y_whatsapp(self):
+        respuesta = self.client.get(reverse("inicio"))
+        self.assertContains(respuesta, "Horario: 14:00 a 22:00")
+        self.assertContains(respuesta, "WhatsApp +56 9 8265 3616")
+
+    def test_vista_previa_al_compartir_una_carta(self):
+        expansion = Expansion.objects.create(codigo="GD01", nombre="Newtype Rising")
+        carta = Carta.objects.create(codigo="GD01-001", nombre="Gundam", expansion=expansion,
+                                     rareza="LR", tipo="UNIDAD", color="AZUL", imagen="cartas/gundam.jpg")
+        admin = Usuario.objects.create_user("admin1", password=CLAVE, rol=Usuario.Rol.ADMINISTRADOR)
+        registrar_movimiento(StockCarta.objects.create(carta=carta, estado="NM", precio=9990), ENTRADA, 1, admin)
+        with self.settings(SITIO_URL="https://emperortcg.cl"):
+            respuesta = self.client.get(reverse("tienda:detalle_carta", args=[carta.pk]))
+        self.assertContains(respuesta, '<meta property="og:title" content="Gundam · GD01-001">')
+        self.assertContains(respuesta, '<meta property="og:image" content="https://emperortcg.cl/media/cartas/gundam.jpg">')
+        self.assertContains(respuesta, "Disponible desde $9.990")
+
+
+class ReducirImagenTests(TestCase):
+    def foto(self, modo="RGB", formato="PNG", tamano=(2400, 3300)):
+        from io import BytesIO
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        salida = BytesIO()
+        Image.new(modo, tamano, "red").save(salida, formato)
+        return SimpleUploadedFile(f"foto.{formato.lower()}", salida.getvalue(), f"image/{formato.lower()}")
+
+    def test_achica_y_convierte_a_jpg(self):
+        from PIL import Image
+
+        from config.imagenes import reducir_imagen
+
+        reducida = reducir_imagen(self.foto())
+        self.assertEqual(reducida.name, "foto.jpg")
+        self.assertEqual(Image.open(reducida).size, (582, 800))
+
+    def test_mantiene_la_transparencia_en_png(self):
+        from config.imagenes import reducir_imagen
+
+        self.assertEqual(reducir_imagen(self.foto(modo="RGBA", tamano=(100, 100))).name, "foto.png")
+
+    def test_el_formulario_de_carta_guarda_la_imagen_reducida(self):
+        from inventario.forms import validar_imagen
+
+        self.assertEqual(validar_imagen(self.foto()).name, "foto.jpg")

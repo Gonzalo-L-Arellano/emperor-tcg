@@ -17,6 +17,11 @@ def _periodo(request):
     return form, desde, hasta
 
 
+def _filas_valorizacion():
+    valor = consultas.valorizacion_inventario()
+    return [("Sellado", valor["sellado"]), ("Cartas sueltas", valor["cartas"])]
+
+
 @solo_administrador
 def panel(request):
     """Reportes del dueño para un periodo (por defecto, el mes actual)."""
@@ -30,7 +35,9 @@ def panel(request):
         "por_dia": consultas.ventas_por_dia(desde, hasta),
         "mas_vendidos": consultas.mas_vendidos(desde, hasta),
         "compras": consultas.resumen_compras(desde, hasta),
-        "ganancia": consultas.ganancia_cartas(desde, hasta),
+        "ganancia": consultas.ganancia(desde, hasta),
+        "salidas": consultas.salidas_de_stock(desde, hasta),
+        "valorizacion_filas": _filas_valorizacion(),
         "sellado": consultas.reparto_sellado(),
     }
     return render(request, "reportes/panel.html", contexto)
@@ -42,7 +49,8 @@ def exportar(request):
     _, desde, hasta = _periodo(request)
     ventas = consultas.resumen_ventas(desde, hasta)
     compras = consultas.resumen_compras(desde, hasta)
-    ganancia = consultas.ganancia_cartas(desde, hasta)
+    ganancia = consultas.ganancia(desde, hasta)
+    salidas = consultas.salidas_de_stock(desde, hasta)
     resumen = [
         ["Periodo", f"{desde:%d/%m/%Y} al {hasta:%d/%m/%Y}"],
         ["Ventas pagadas (cantidad)", ventas["cantidad"]],
@@ -64,15 +72,24 @@ def exportar(request):
         Hoja("Más vendidos", ["Producto o carta", "Unidades", "Total"],
              [[f["descripcion"], f["unidades"], f["total"]] for f in consultas.mas_vendidos(desde, hasta, limite=50)],
              pesos=["Total"]),
-        Hoja("Ganancia cartas", ["Dato", "Valor"], [
-            ["Unidades vendidas con costo conocido", ganancia["unidades"]],
-            ["Ingreso", ganancia["ingreso"]],
-            ["Costo (promedio pagado a clientes)", ganancia["costo"]],
-            ["Ganancia", ganancia["ganancia"]],
-            ["Margen (%)", ganancia["margen"]],
-            ["Unidades vendidas sin costo registrado", ganancia["unidades_sin_costo"]],
-            ["Ingreso sin costo registrado", ganancia["ingreso_sin_costo"]],
+        Hoja("Ganancia", ["Dato", "Sellado", "Cartas sueltas", "Total"], [
+            [titulo] + [ganancia[parte][clave] for parte in ("sellado", "cartas", "total")]
+            for titulo, clave in (
+                ("Unidades vendidas con costo", "unidades"), ("Ingreso", "ingreso"), ("Costo", "costo"),
+                ("Ganancia", "ganancia"), ("Margen (%)", "margen"),
+                ("Unidades vendidas sin costo registrado", "unidades_sin_costo"),
+                ("Ingreso sin costo registrado", "ingreso_sin_costo"),
+            )
         ]),
+        Hoja("Mermas y salidas", ["Causa", "Movimientos", "Unidades", "Costo"],
+             [[f["nombre"], f["movimientos"], f["unidades"], f["costo"]] for f in salidas["por_causa"]]
+             + [["Sellado abierto (para cartas sueltas)", "", salidas["abierto_unidades"], salidas["abierto_costo"]]],
+             pesos=["Costo"]),
+        Hoja("Valor del inventario", ["Inventario", "Unidades", "A costo", "A precio de venta",
+                                      "Unidades sin costo", "Sin costo a precio de venta"],
+             [[nombre, f["unidades"], f["a_costo"], f["a_precio"], f["unidades_sin_costo"], f["a_precio_sin_costo"]]
+              for nombre, f in _filas_valorizacion()],
+             pesos=["A costo", "A precio de venta", "Sin costo a precio de venta"]),
         Hoja("Regla 70-30", ["Expansión", "Producto", "Vendidas", "Abiertas", "% vendido", "% abierto"],
              [[p.expansion.codigo if p.expansion else "", p.nombre, p.vendidas, p.abiertas,
                p.porcentaje_vendido, p.porcentaje_abierto] for p in consultas.reparto_sellado()]),

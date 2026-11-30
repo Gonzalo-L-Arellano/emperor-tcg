@@ -22,7 +22,7 @@ def estados_aceptados(estado_minimo):
 def precio_referencia(carta):
     """Precio de venta NM en inglés: es la base de la oferta. None si la carta no lo tiene."""
     return (
-        StockCarta.objects.filter(carta=carta, estado=StockCarta.Estado.NM, idioma=StockCarta.Idioma.INGLES)
+        StockCarta.objects.filter(carta=carta, estado=StockCarta.Estado.NM)
         .values_list("precio", flat=True)
         .first()
     )

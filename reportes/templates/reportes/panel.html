@@ -20,7 +20,7 @@
         <div class="resumen-tarjeta"><strong>{{ ventas.total|pesos }}</strong><span>Ventas</span><small>{{ ventas.cantidad }} venta{{ ventas.cantidad|pluralize }}</small></div>
         <div class="resumen-tarjeta"><strong>{{ ventas.ticket_promedio|pesos }}</strong><span>Ticket promedio</span><small>Descuentos: {{ ventas.descuentos|pesos }}</small></div>
         <div class="resumen-tarjeta"><strong>{{ compras.total|pesos }}</strong><span>Compras a clientes</span><small>{{ compras.unidades }} carta{{ compras.unidades|pluralize }} en {{ compras.cantidad }} compra{{ compras.cantidad|pluralize }}</small></div>
-        <div class="resumen-tarjeta"><strong>{{ ganancia.ganancia|pesos }}</strong><span>Ganancia en cartas compradas</span><small>Margen {{ ganancia.margen }}%</small></div>
+        <div class="resumen-tarjeta"><strong>{{ ganancia.total.ganancia|pesos }}</strong><span>Ganancia</span><small>Margen {{ ganancia.total.margen }}%</small></div>
     </div>
 
     <h2>Ventas por canal y medio de pago</h2>
@@ -67,16 +67,52 @@
         </tbody>
     </table>
 
-    <h2>Ganancia de cartas compradas a clientes</h2>
+    <h2>Ganancia del periodo</h2>
+    <p>El costo de cada venta es el costo promedio del producto o carta al momento de venderlo
+       (recepciones de proveedores y compras a clientes).</p>
     <table>
+        <thead><tr><th></th><th>Sellado</th><th>Cartas sueltas</th><th>Total</th></tr></thead>
         <tbody>
-            <tr><td>Unidades vendidas con costo conocido</td><td>{{ ganancia.unidades }}</td></tr>
-            <tr><td>Ingreso por esas cartas</td><td>{{ ganancia.ingreso|pesos }}</td></tr>
-            <tr><td>Costo (lo que se pagó al cliente, en promedio)</td><td>− {{ ganancia.costo|pesos }}</td></tr>
-            <tr><td><strong>Ganancia</strong></td><td><strong>{{ ganancia.ganancia|pesos }}</strong> ({{ ganancia.margen }}%)</td></tr>
+            <tr><td>Unidades vendidas con costo</td><td>{{ ganancia.sellado.unidades }}</td><td>{{ ganancia.cartas.unidades }}</td><td>{{ ganancia.total.unidades }}</td></tr>
+            <tr><td>Ingreso</td><td>{{ ganancia.sellado.ingreso|pesos }}</td><td>{{ ganancia.cartas.ingreso|pesos }}</td><td>{{ ganancia.total.ingreso|pesos }}</td></tr>
+            <tr><td>Costo</td><td>− {{ ganancia.sellado.costo|pesos }}</td><td>− {{ ganancia.cartas.costo|pesos }}</td><td>− {{ ganancia.total.costo|pesos }}</td></tr>
+            <tr><td><strong>Ganancia</strong></td>
+                <td><strong>{{ ganancia.sellado.ganancia|pesos }}</strong> ({{ ganancia.sellado.margen }}%)</td>
+                <td><strong>{{ ganancia.cartas.ganancia|pesos }}</strong> ({{ ganancia.cartas.margen }}%)</td>
+                <td><strong>{{ ganancia.total.ganancia|pesos }}</strong> ({{ ganancia.total.margen }}%)</td></tr>
+            <tr><td>Vendido sin costo registrado</td>
+                <td>{{ ganancia.sellado.unidades_sin_costo }} u. · {{ ganancia.sellado.ingreso_sin_costo|pesos }}</td>
+                <td>{{ ganancia.cartas.unidades_sin_costo }} u. · {{ ganancia.cartas.ingreso_sin_costo|pesos }}</td>
+                <td>{{ ganancia.total.unidades_sin_costo }} u. · {{ ganancia.total.ingreso_sin_costo|pesos }}</td></tr>
         </tbody>
     </table>
-    <p class="dato">Además se vend{{ ganancia.unidades_sin_costo|pluralize:"ió,ieron" }} {{ ganancia.unidades_sin_costo }} carta{{ ganancia.unidades_sin_costo|pluralize }} sin costo registrado (por ejemplo, de sobres abiertos) por {{ ganancia.ingreso_sin_costo|pesos }}. El ingreso no descuenta los descuentos generales de cada venta.</p>
+    <p class="dato">Lo vendido sin costo registrado (por ejemplo, cartas de sobres abiertos) no se incluye en la ganancia ni en el margen.
+       El ingreso no descuenta los descuentos generales de cada venta.</p>
+
+    <h2>Mermas y otras salidas del periodo</h2>
+    <table>
+        <thead><tr><th>Causa</th><th>Movimientos</th><th>Unidades</th><th>Costo</th></tr></thead>
+        <tbody>
+            {% for fila in salidas.por_causa %}
+                <tr><td>{{ fila.nombre }}</td><td>{{ fila.movimientos }}</td><td>{{ fila.unidades }}</td><td>{{ fila.costo|pesos }}</td></tr>
+            {% empty %}
+                <tr><td colspan="4">Sin salidas manuales en el periodo.</td></tr>
+            {% endfor %}
+        </tbody>
+        {% if salidas.por_causa %}<tfoot><tr><th>Total</th><th></th><th>{{ salidas.unidades }}</th><th>{{ salidas.costo|pesos }}</th></tr></tfoot>{% endif %}
+    </table>
+    <p class="dato">Sellado abierto para cartas sueltas en el periodo: {{ salidas.abierto_unidades }} unidad{{ salidas.abierto_unidades|pluralize:"es" }}, costo {{ salidas.abierto_costo|pesos }}.</p>
+
+    <h2>Valor del inventario hoy</h2>
+    <table>
+        <thead><tr><th></th><th>Unidades</th><th>A costo</th><th>A precio de venta</th><th>Sin costo registrado</th></tr></thead>
+        <tbody>
+            {% for nombre, fila in valorizacion_filas %}
+                <tr><td>{{ nombre }}</td><td>{{ fila.unidades }}</td><td>{{ fila.a_costo|pesos }}</td><td>{{ fila.a_precio|pesos }}</td>
+                    <td>{{ fila.unidades_sin_costo }} u. (valen {{ fila.a_precio_sin_costo|pesos }} a precio de venta)</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
 
     <h2>Regla 70/30 del producto sellado</h2>
     <p>De todo lo que ha salido de cada producto (desde que se ingresó): vendido cerrado vs. abierto para cartas sueltas. Meta: 70% / 30%.</p>

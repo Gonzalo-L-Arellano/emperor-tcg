@@ -2,6 +2,8 @@
 {% load precios %}
 
 {% block titulo %}{{ torneo.nombre }} · Emperor TCG{% endblock %}
+{% block og_titulo %}Torneo: {{ torneo.nombre }}{% endblock %}
+{% block og_descripcion %}{{ torneo.fecha_hora|date:"l j \d\e F, H:i" }} en Emperor TCG{% if torneo.formato %} · {{ torneo.formato }}{% endif %}. Inscríbete en la tienda o en línea.{% endblock %}
 
 {% block contenido %}
     <h1>{{ torneo.nombre }}</h1>

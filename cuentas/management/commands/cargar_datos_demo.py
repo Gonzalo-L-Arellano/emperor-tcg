@@ -88,7 +88,9 @@ class Command(BaseCommand):
         )
         nombres = [("Diego", "Muñoz"), ("Camila", "Soto"), ("Matías", "Pérez"), ("Fernanda", "Díaz"), ("Tomás", "Vega")]
         self.clientes = [
-            Usuario.objects.create_user(f"cliente{i}", f"cliente{i}@example.com", CLAVE, first_name=n, last_name=a)
+            Usuario.objects.create_user(
+                f"cliente{i}", f"cliente{i}@example.com", CLAVE, first_name=n, last_name=a, email_verificado=True
+            )
             for i, (n, a) in enumerate(nombres, start=1)
         ]
 

@@ -30,6 +30,17 @@ urlpatterns = [
     path("categorias/nueva/", views.crear_categoria, name="crear_categoria"),
     path("categorias/<int:pk>/editar/", views.editar_categoria, name="editar_categoria"),
     path("categorias/<int:pk>/estado/", views.cambiar_estado_categoria, name="cambiar_estado_categoria"),
+    # Proveedores y recepción de mercadería (solo administrador)
+    path("proveedores/", views.lista_proveedores, name="lista_proveedores"),
+    path("proveedores/nuevo/", views.crear_proveedor, name="crear_proveedor"),
+    path("proveedores/<int:pk>/editar/", views.editar_proveedor, name="editar_proveedor"),
+    path("proveedores/<int:pk>/estado/", views.cambiar_estado_proveedor, name="cambiar_estado_proveedor"),
+    path("recepciones/", views.lista_recepciones, name="lista_recepciones"),
+    path("recepciones/nueva/", views.crear_recepcion, name="crear_recepcion"),
+    path("recepciones/<int:pk>/", views.detalle_recepcion, name="detalle_recepcion"),
+    # Kardex (solo administrador)
+    path("productos/<int:pk>/kardex/", views.kardex_producto, name="kardex_producto"),
+    path("cartas/stock/<int:pk>/kardex/", views.kardex_carta, name="kardex_carta"),
     # Historial
     path("movimientos/", views.lista_movimientos, name="lista_movimientos"),
     # Apertura de sellado

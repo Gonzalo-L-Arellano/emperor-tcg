@@ -10,7 +10,8 @@ from config.excel import TIPO_XLSX, Hoja, libro_excel
 from compras.models import CartaBuscada, Cita, ItemCita
 from compras.servicios import registrar_compra
 from cuentas.models import Usuario
-from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
+from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Producto, Proveedor, StockCarta
+from inventario.recepciones import registrar_recepcion
 from inventario.stock import registrar_movimiento
 from torneos.servicios import crear_torneo, inscribir_en_tienda
 from ventas.models import Venta
@@ -85,11 +86,42 @@ class ConsultasTests(DatosReportes):
         self.comprar_nm(1, 6000)
         self.comprar_nm(1, 8000)  # costo promedio 7.000
         self.vender([(self.nm, 2), (self.lp, 1)])
-        ganancia = consultas.ganancia_cartas(self.hoy, self.hoy)
+        ganancia = consultas.ganancia(self.hoy, self.hoy)["cartas"]
         self.assertEqual((ganancia["ingreso"], ganancia["costo"], ganancia["ganancia"]), (20000, 14000, 6000))
         self.assertEqual(ganancia["margen"], 30)
         self.assertEqual((ganancia["unidades_sin_costo"], ganancia["ingreso_sin_costo"]), (1, 8000))
         self.assertEqual(consultas.resumen_compras(self.hoy, self.hoy)["total"], 14000)
+
+    def test_ganancia_del_sellado_con_recepcion(self):
+        proveedor = Proveedor.objects.create(nombre="Distribuidora", rut="76.086.428-5")
+        # 20 sobres sin costo + 10 a $2.500: el promedio parte en 2.500 (antes no había costo)
+        registrar_recepcion(proveedor, "F-1", self.hoy, [(self.sobre, 10, 2500)], self.admin)
+        self.vender([(self.sobre, 2)])
+        sellado = consultas.ganancia(self.hoy, self.hoy)["sellado"]
+        self.assertEqual((sellado["ingreso"], sellado["costo"], sellado["ganancia"]), (8000, 5000, 3000))
+        total = consultas.ganancia(self.hoy, self.hoy)["total"]
+        self.assertEqual(total["ganancia"], 3000)
+        valor = consultas.valorizacion_inventario()["sellado"]
+        self.assertEqual((valor["unidades"], valor["a_costo"], valor["a_precio"]), (28, 28 * 2500, 28 * 4000))
+
+    def test_la_ganancia_usa_el_costo_del_momento_de_la_venta(self):
+        self.comprar_nm(1, 6000)
+        self.vender([(self.nm, 1)])
+        self.comprar_nm(1, 8000)  # el nuevo costo no cambia la venta anterior
+        self.assertEqual(consultas.ganancia(self.hoy, self.hoy)["cartas"]["costo"], 6000)
+
+    def test_mermas_por_causa_y_sellado_abierto(self):
+        proveedor = Proveedor.objects.create(nombre="Distribuidora", rut="76.086.428-5")
+        sobre2 = Producto.objects.create(nombre="Sobre GD02", categoria=self.sobre.categoria, precio=4000)
+        registrar_recepcion(proveedor, "F-2", self.hoy, [(sobre2, 10, 3000)], self.admin)
+        registrar_movimiento(sobre2, Tipo.SALIDA, 2, self.admin, "Sobres rotos", causa=MovimientoStock.Causa.MERMA)
+        registrar_movimiento(sobre2, Tipo.SALIDA, 1, self.admin, "Premio local", causa=MovimientoStock.Causa.USO_INTERNO)
+        registrar_movimiento(sobre2, Tipo.APERTURA, 3, self.admin)
+        salidas = consultas.salidas_de_stock(self.hoy, self.hoy)
+        por_causa = {f["causa"]: (f["unidades"], f["costo"]) for f in salidas["por_causa"]}
+        self.assertEqual(por_causa, {"MERMA": (2, 6000), "USO_INTERNO": (1, 3000)})
+        self.assertEqual((salidas["unidades"], salidas["costo"]), (3, 9000))
+        self.assertEqual((salidas["abierto_unidades"], salidas["abierto_costo"]), (3, 9000))
 
     def test_reparto_70_30(self):
         self.vender([(self.sobre, 8)])
@@ -164,7 +196,7 @@ class ExportarExcelTests(DatosReportes):
     def test_inventario_y_clientes(self):
         self.client.force_login(self.admin)
         cartas = list(self.libro(self.client.get(reverse("inventario:exportar_cartas")))["Cartas"].iter_rows(min_row=2, values_only=True))
-        self.assertEqual({(c[0], c[7], c[10]) for c in cartas}, {("GD01-001", "Near Mint (NM)", 0), ("GD01-001", "Lightly Played (LP)", 3)})
+        self.assertEqual({(c[0], c[7], c[9]) for c in cartas}, {("GD01-001", "Near Mint (NM)", 0), ("GD01-001", "Lightly Played (LP)", 3)})
         productos = list(self.libro(self.client.get(reverse("inventario:exportar_productos")))["Productos"].iter_rows(min_row=2, values_only=True))
         self.assertEqual((productos[0][1], productos[0][5], productos[0][8]), ("Sobre GD01", 20, 80000))
         clientes = self.libro(self.client.get(reverse("gestion:exportar_clientes")))["Clientes"]
@@ -175,7 +207,7 @@ class ExportarExcelTests(DatosReportes):
         self.client.force_login(self.admin)
         libro = self.libro(self.client.get(reverse("reportes:exportar"), {"desde": self.hoy, "hasta": self.hoy}))
         self.assertEqual(libro.sheetnames, ["Resumen", "Por canal", "Por medio de pago", "Por día", "Más vendidos",
-                                            "Ganancia cartas", "Regla 70-30"])
+                                            "Ganancia", "Mermas y salidas", "Valor del inventario", "Regla 70-30"])
         resumen = dict(libro["Resumen"].values)
         self.assertEqual(resumen["Ventas pagadas (total)"], 8000)
         self.assertEqual(list(libro["Por canal"].values)[1][0], "Local (POS)")

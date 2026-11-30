@@ -32,7 +32,16 @@ MAX_RESULTADOS = 20
 def pos(request):
     busqueda = request.GET.get("busqueda", "").strip()
     productos = cartas = []
-    if busqueda:
+    escaneado = None
+    if busqueda.isdigit():
+        # Lector de código de barras: escribe el código y presiona Enter. Si coincide exacto, se
+        # muestra solo ese producto con el botón Agregar enfocado (otro Enter lo suma al carrito).
+        escaneado = productos_de_tienda().filter(codigo_barras=busqueda, activo=True).first()
+    if escaneado:
+        productos = [escaneado] if escaneado.stock > 0 else []
+        if not productos:
+            messages.warning(request, f"{escaneado} no tiene stock.")
+    elif busqueda:
         productos = productos_de_tienda().filter(
             Q(nombre__icontains=busqueda) | Q(sku__icontains=busqueda), activo=True, stock__gt=0
         )[:MAX_RESULTADOS]
@@ -48,6 +57,7 @@ def pos(request):
     ]
     contexto = {
         "busqueda": busqueda,
+        "escaneado": escaneado,
         "productos": productos,
         "cartas": cartas,
         "lineas": lineas,

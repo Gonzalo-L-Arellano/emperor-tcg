@@ -28,6 +28,26 @@ ALLOWED_HOSTS = [host for host in os.environ.get("ALLOWED_HOSTS", "").split(",")
 # impresos: si queda vacía, se usa la dirección desde la que se abrió la página.
 SITIO_URL = os.environ.get("SITIO_URL", "").rstrip("/")
 
+# Cabeceras de seguridad (siempre): el navegador no adivina tipos de archivo, el sitio no se puede
+# mostrar dentro de otra página (evita «clickjacking») y no se envía la dirección completa a otros sitios.
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+SECURE_REFERRER_POLICY = "same-origin"
+SESSION_COOKIE_HTTPONLY = True
+
+# Producción con HTTPS (USAR_HTTPS=True en el .env del servidor). Se deja apagado en local, también al
+# presentar con DEBUG=False, porque sin certificado el sitio dejaría de abrir.
+USAR_HTTPS = os.environ.get("USAR_HTTPS", "False") == "True"
+if USAR_HTTPS:
+    SECURE_SSL_REDIRECT = True  # http:// se redirige a https://
+    SESSION_COOKIE_SECURE = True  # las cookies de sesión y CSRF solo viajan cifradas
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30  # el navegador recuerda usar HTTPS por 30 días
+    # En servidores donde un proxy recibe el HTTPS (Railway, Render, nginx) e informa el protocolo original
+    if os.environ.get("DETRAS_DE_PROXY", "False") == "True":
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+CSRF_TRUSTED_ORIGINS = [origen for origen in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if origen]
+
 
 # --- Correos (config/correos.py) ---
 # Sin EMAIL_HOST_USER los correos se muestran en la consola del servidor (desarrollo).
@@ -91,6 +111,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "tienda.context_processors.carrito",
                 "gestion.context_processors.panel",
+                "config.datos_tienda.contexto",
             ],
         },
     },

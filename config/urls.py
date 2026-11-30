@@ -18,6 +18,7 @@ urlpatterns = [
     path("gestion/", include("gestion.urls")),
     path("", views.inicio, name="inicio"),
     path("privacidad/", TemplateView.as_view(template_name="privacidad.html"), name="privacidad"),
+    path("guia-de-estados/", TemplateView.as_view(template_name="guia_estados.html"), name="guia_estados"),
 ]
 
 # En desarrollo, Django sirve las imágenes subidas (en producción lo hace el servidor web)

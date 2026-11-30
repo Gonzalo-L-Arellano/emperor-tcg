@@ -45,7 +45,7 @@ def describir(item):
     """Texto que queda guardado en el detalle de la venta."""
     if isinstance(item, Producto):
         return f"{item.sku} {item.nombre}"
-    return f"{item.carta} · {item.estado} · {item.get_idioma_display()}"
+    return f"{item.carta} · {item.estado}"
 
 
 def _ordenar_lineas(lineas):
@@ -89,10 +89,13 @@ def _guardar_totales(venta, subtotal, descuento):
 
 def _descontar_stock(venta, usuario):
     for detalle in venta.detalles.select_related("producto", "stock_carta"):
-        registrar_movimiento(
+        movimiento = registrar_movimiento(
             detalle.item, MovimientoStock.Tipo.VENTA, detalle.cantidad, usuario,
             motivo=f"Venta {venta.folio}", referencia=venta.folio,
         )
+        # Costo con que salió (promedio del momento): base de la ganancia en reportes
+        detalle.costo_unitario = movimiento.costo_unitario
+        detalle.save(update_fields=["costo_unitario"])
 
 
 @transaction.atomic

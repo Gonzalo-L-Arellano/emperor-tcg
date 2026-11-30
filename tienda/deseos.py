@@ -37,7 +37,10 @@ def revisar_deseos(carta):
         return
 
     enlace = url_absoluta(reverse("tienda:detalle_carta", args=[carta.pk]))
-    por_avisar = list(Deseo.objects.filter(carta=carta, esperando_stock=True).select_related("cliente"))
+    # Solo a quienes confirmaron su correo; los demás siguen esperando el próximo aviso
+    por_avisar = list(
+        Deseo.objects.filter(carta=carta, esperando_stock=True, cliente__email_verificado=True).select_related("cliente")
+    )
     for deseo in por_avisar:
         if deseo.cliente.email and deseo.cliente.is_active:
             enviar_correo_al_confirmar(

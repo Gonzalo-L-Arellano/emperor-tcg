@@ -2,6 +2,9 @@
 {% load precios %}
 
 {% block titulo %}{{ producto.nombre }} · Emperor TCG{% endblock %}
+{% block og_titulo %}{{ producto.nombre }}{% endblock %}
+{% block og_descripcion %}{{ producto.precio|pesos }} en Emperor TCG, Las Condes.{% endblock %}
+{% block og_imagen %}{% if producto.imagen %}{{ url_sitio }}{{ producto.imagen.url }}{% else %}{{ block.super }}{% endif %}{% endblock %}
 
 {% block contenido %}
     <p><a href="{% url 'tienda:catalogo_sellado' %}">« Producto sellado</a></p>
