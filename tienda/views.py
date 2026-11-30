@@ -9,6 +9,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
 from config.filtros import filtrar_ids
+from cuentas.permisos import correo_verificado
 from inventario.models import Carta, Expansion, StockCarta, categorias_de_tienda, productos_de_tienda
 from inventario.stock import StockInsuficiente
 from torneos.models import Inscripcion, Torneo
@@ -234,6 +235,7 @@ def _ir_a_webpay(request, venta, origen, url_volver):
 
 
 @login_required
+@correo_verificado
 @require_POST
 def pagar(request):
     webpay.anular_abandonados(request.user)
@@ -253,6 +255,7 @@ def pagar(request):
 
 
 @login_required
+@correo_verificado
 @require_POST
 def inscribirse_torneo(request, pk):
     torneo = get_object_or_404(Torneo, pk=pk)

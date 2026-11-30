@@ -18,8 +18,10 @@ Uso en vistas basadas en clases:
 
 from functools import wraps
 
+from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
+from django.shortcuts import redirect
 
 from .models import Usuario
 
@@ -81,3 +83,20 @@ def _marcar_gestion(request):
 # Atajos para los casos más comunes
 solo_administrador = rol_requerido(Usuario.Rol.ADMINISTRADOR)
 solo_personal = rol_requerido(Usuario.Rol.ADMINISTRADOR, Usuario.Rol.VENDEDOR)
+
+
+def correo_verificado(vista):
+    """Para acciones que dependen del correo del cliente (pagar en la web, agendar una visita,
+    inscribirse en un torneo por la web). Usar debajo de @login_required.
+
+    Sin el correo confirmado no muestra un error: avisa y lleva a la página para reenviar el enlace.
+    """
+
+    @wraps(vista)
+    def envoltura(request, *args, **kwargs):
+        if request.user.is_authenticated and not request.user.email_verificado:
+            messages.warning(request, "Confirma tu correo para continuar: revisa tu bandeja o pide un enlace nuevo.")
+            return redirect("cuentas:verificacion_pendiente")
+        return vista(request, *args, **kwargs)
+
+    return envoltura

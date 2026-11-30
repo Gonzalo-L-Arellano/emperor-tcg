@@ -29,8 +29,8 @@ class DatosCompras(TestCase):
     def setUp(self):
         self.admin = Usuario.objects.create_user("admin1", password=CLAVE, rol=Usuario.Rol.ADMINISTRADOR)
         self.vendedor = Usuario.objects.create_user("vendedor1", password=CLAVE, rol=Usuario.Rol.VENDEDOR)
-        self.cliente = Usuario.objects.create_user("cliente1", password=CLAVE)
-        self.otro = Usuario.objects.create_user("cliente2", password=CLAVE)
+        self.cliente = Usuario.objects.create_user("cliente1", password=CLAVE, email_verificado=True)
+        self.otro = Usuario.objects.create_user("cliente2", password=CLAVE, email_verificado=True)
         expansion = Expansion.objects.create(codigo="GD01", nombre="Newtype Rising")
         self.gundam = Carta.objects.create(
             codigo="GD01-001", nombre="Gundam", expansion=expansion, rareza=Carta.Rareza.RARA, tipo=Carta.Tipo.UNIDAD

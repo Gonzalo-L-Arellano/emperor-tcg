@@ -75,7 +75,7 @@ python manage.py test
 
 | App | Qué hace |
 |---|---|
-| `cuentas` | Usuarios con roles (administrador, vendedor, cliente), registro, perfil, vendedores |
+| `cuentas` | Usuarios con roles (administrador, vendedor, cliente), registro con confirmación de correo, límite de intentos de ingreso, perfil, vendedores |
 | `inventario` | Productos (con código de barras), cartas por estado (solo en inglés), movimientos con causa, costo promedio, kardex, proveedores y recepciones, QR de precios, aperturas, importación Excel |
 | `ventas` | POS, ventas web, comprobantes, anulaciones, retiros, reembolsos, cierre de caja |
 | `tienda` | Catálogo, carrito, pago Webpay, lista de deseos |

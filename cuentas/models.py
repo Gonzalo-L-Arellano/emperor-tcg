@@ -22,6 +22,9 @@ class Usuario(AbstractUser):
     fecha_acepta_privacidad = models.DateTimeField(
         null=True, blank=True, help_text="Cuándo aceptó la política de privacidad al registrarse"
     )
+    email_verificado = models.BooleanField(
+        default=False, help_text="El cliente abrió el enlace de confirmación enviado a su correo"
+    )
 
     objects = UsuarioManager()
 
@@ -31,6 +34,12 @@ class Usuario(AbstractUser):
 
     def __str__(self):
         return f"{self.username} ({self.get_rol_display()})"
+
+    def save(self, *args, **kwargs):
+        # El personal lo crea el administrador: su correo no se confirma por enlace
+        if self.rol != self.Rol.CLIENTE:
+            self.email_verificado = True
+        super().save(*args, **kwargs)
 
     @property
     def es_administrador(self):

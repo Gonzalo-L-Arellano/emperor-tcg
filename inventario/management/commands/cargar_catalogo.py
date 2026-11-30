@@ -101,7 +101,7 @@ class Command(BaseCommand):
             if rol == Usuario.Rol.ADMINISTRADOR:
                 Usuario.objects.create_superuser(usuario, correo, clave, **datos)
             else:
-                Usuario.objects.create_user(usuario, correo, clave, **datos)
+                Usuario.objects.create_user(usuario, correo, clave, email_verificado=True, **datos)
             self.stdout.write(f"Cuenta creada: {usuario} / {clave} ({rol.label})")
         return Usuario.objects.filter(rol=Usuario.Rol.ADMINISTRADOR).order_by("pk").first()
 

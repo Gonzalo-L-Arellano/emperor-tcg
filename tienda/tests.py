@@ -133,8 +133,8 @@ class MenuTiendaTests(DatosCatalogo):
 class CarritoTests(DatosCatalogo):
     def setUp(self):
         super().setUp()
-        self.cliente = Usuario.objects.create_user("cliente1", password="clave-segura-123")
-        self.otro = Usuario.objects.create_user("cliente2", password="clave-segura-123")
+        self.cliente = Usuario.objects.create_user("cliente1", password="clave-segura-123", email_verificado=True)
+        self.otro = Usuario.objects.create_user("cliente2", password="clave-segura-123", email_verificado=True)
         self.gundam = self.crear_carta("GD01-001", "Gundam", [("NM", 15000, 2), ("LP", 12000, 1)])
         self.nm = self.gundam.stocks.get(estado="NM")
         self.sobre = self.crear_producto("Sobre GD01", 4990, 10)
@@ -240,7 +240,7 @@ def respuesta_commit(monto, aprobado=True):
 class ConTransbankSimulado(DatosCatalogo):
     def setUp(self):
         super().setUp()
-        self.cliente = Usuario.objects.create_user("cliente1", password="clave-segura-123")
+        self.cliente = Usuario.objects.create_user("cliente1", password="clave-segura-123", email_verificado=True)
         self.gundam = self.crear_carta("GD01-001", "Gundam", [("NM", 15000, 2)])
         self.nm = self.gundam.stocks.get(estado="NM")
         self.sobre = self.crear_producto("Sobre GD01", 5000, 10)
@@ -361,7 +361,7 @@ class WebpayTests(ConTransbankSimulado):
 
     def test_resultado_solo_lo_ve_el_dueno(self):
         _, pago = self.pagar_carrito()
-        Usuario.objects.create_user("cliente2", password="clave-segura-123")
+        Usuario.objects.create_user("cliente2", password="clave-segura-123", email_verificado=True)
         self.client.login(username="cliente2", password="clave-segura-123")
         self.assertEqual(self.client.get(reverse("tienda:resultado_pago", args=[pago.pk])).status_code, 404)
 
@@ -405,7 +405,7 @@ class InscripcionWebTests(ConTransbankSimulado):
 class DeseosTests(DatosCatalogo):
     def setUp(self):
         super().setUp()
-        self.cliente = Usuario.objects.create_user("cliente1", "cliente@correo.cl", "clave-segura-123")
+        self.cliente = Usuario.objects.create_user("cliente1", "cliente@correo.cl", "clave-segura-123", email_verificado=True)
         self.agotada = self.crear_carta("GD01-050", "Zeta", [("NM", 9000, 0)])
         self.nm = self.agotada.stocks.get()
 
@@ -466,7 +466,7 @@ class DeseosTests(DatosCatalogo):
         self.assertFalse(Deseo.objects.exists())
 
     def test_cada_cliente_ve_solo_su_lista_y_anonimo_va_al_login(self):
-        otro = Usuario.objects.create_user("cliente2", password="clave-segura-123")
+        otro = Usuario.objects.create_user("cliente2", password="clave-segura-123", email_verificado=True)
         agregar_deseo(otro, self.agotada)
         self.client.force_login(self.cliente)
         self.assertNotContains(self.client.get(reverse("tienda:mis_deseos")), "Zeta")
@@ -488,7 +488,7 @@ class DeseosTests(DatosCatalogo):
 class VentaPausadaTests(DatosCatalogo):
     def setUp(self):
         super().setUp()
-        self.cliente = Usuario.objects.create_user("cliente1", "cliente@correo.cl", "clave-segura-123")
+        self.cliente = Usuario.objects.create_user("cliente1", "cliente@correo.cl", "clave-segura-123", email_verificado=True)
         self.carta = self.crear_carta("GD01-060", "Sazabi", [("NM", 20000, 2)])
         self.nm = self.carta.stocks.get()
 

@@ -18,6 +18,8 @@ urlpatterns = [
     path("registro/", views.registro, name="registro"),
     path("perfil/", views.perfil, name="perfil"),
     path("perfil/editar/", views.editar_perfil, name="editar_perfil"),
+    path("confirmar-correo/", views.verificacion_pendiente, name="verificacion_pendiente"),
+    path("confirmar-correo/<uidb64>/<token>/", views.verificar_correo, name="verificar_correo"),
     path(
         "perfil/clave/",
         auth_views.PasswordChangeView.as_view(
