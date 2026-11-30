@@ -1945,3 +1945,20 @@ a.resumen-tarjeta:hover {
 .texto-legal li {
     margin-bottom: 0.4rem;
 }
+
+/* Pasos en varias filas (página «Cómo vender tus cartas») */
+.pasos.pasos-anchos {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+/* Preguntas frecuentes */
+.preguntas dt {
+    margin-top: 1rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.preguntas dd {
+    margin: 0.25rem 0 0;
+    color: var(--tinta-suave);
+}

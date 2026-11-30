@@ -12,7 +12,7 @@
             {% csrf_token %}
             {{ form.non_field_errors }}
             <table>
-                <thead><tr><th>Carta</th><th>Estado mínimo</th><th>Pagamos hasta (c/u)</th><th>Buscamos</th><th>Cuántas traes</th></tr></thead>
+                <thead><tr><th>Carta</th><th>Estado mínimo <a href="{% url 'guia_estados' %}" title="Qué significa cada estado">(?)</a></th><th>Pagamos hasta (c/u)</th><th>Buscamos</th><th>Cuántas traes</th></tr></thead>
                 <tbody>
                     {% for buscada, campo in form.lineas %}
                         <tr>

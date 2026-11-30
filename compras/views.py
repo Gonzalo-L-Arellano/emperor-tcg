@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from config.filtros import estado_pedido
-from cuentas.permisos import solo_administrador, solo_personal
+from cuentas.permisos import correo_verificado, solo_administrador, solo_personal
 
 from . import horario
 from .forms import AgendarForm, CartaBuscadaForm, CierreCompraForm, LineasTasacionFormSet
@@ -20,7 +20,32 @@ POR_PAGINA = 30
 
 
 def se_busca(request):
-    return render(request, "compras/se_busca.html", {"buscadas": cartas_buscadas_vigentes(), "seccion_tienda": "se_busca"})
+    contexto = {
+        "buscadas": cartas_buscadas_vigentes(), "seccion_tienda": "se_busca",
+        "dias_visitas": _dias_de_atencion(), "hora_inicio": horario.HORA_INICIO, "hora_fin": horario.HORA_FIN,
+    }
+    return render(request, "compras/se_busca.html", contexto)
+
+
+NOMBRES_DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+def _dias_de_atencion():
+    """«lunes a sábado» si los días son seguidos; si no, la lista: «lunes, miércoles y viernes»."""
+    dias = sorted(horario.DIAS_DE_ATENCION)
+    if len(dias) > 2 and dias == list(range(dias[0], dias[-1] + 1)):
+        return f"{NOMBRES_DIAS[dias[0]]} a {NOMBRES_DIAS[dias[-1]]}"
+    nombres = [NOMBRES_DIAS[d] for d in dias]
+    return " y ".join([", ".join(nombres[:-1]), nombres[-1]]) if len(nombres) > 1 else nombres[0]
+
+
+def como_vender(request):
+    contexto = {
+        "seccion_tienda": "se_busca", "dias": _dias_de_atencion(),
+        "hora_inicio": horario.HORA_INICIO, "hora_fin": horario.HORA_FIN, "minutos": horario.MINUTOS_POR_CITA,
+        "dias_para_agendar": horario.DIAS_PARA_AGENDAR,
+    }
+    return render(request, "compras/como_vender.html", contexto)
 
 
 # --- Administrador: publicar cartas buscadas ---
@@ -70,6 +95,7 @@ def cambiar_estado_buscada(request, pk):
 
 
 @login_required
+@correo_verificado
 def agendar(request):
     buscadas = cartas_buscadas_vigentes()
     ocupados = set(

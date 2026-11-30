@@ -6,8 +6,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block titulo %}Emperor TCG{% endblock %}</title>
-    <meta name="description" content="Tienda de Gundam Card Game en Las Condes: cartas sueltas, producto sellado y torneos.">
-    <link rel="icon" href="{% static 'img/logo.png' %}">
+    <meta name="description" content="{% block descripcion %}Tienda de Gundam Card Game en Las Condes: cartas sueltas, producto sellado y torneos.{% endblock %}">
+    <link rel="icon" href="{% static 'img/logo.png' %}" type="image/png">
+    <link rel="apple-touch-icon" href="{% static 'img/logo.png' %}">
+    <meta name="theme-color" content="#0b0614">
+    {# Vista previa al compartir un enlace (WhatsApp, Instagram, Facebook). Cada página puede cambiar título, texto e imagen #}
+    <meta property="og:site_name" content="Emperor TCG">
+    <meta property="og:locale" content="es_CL">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="{{ url_sitio }}{{ request.path }}">
+    <meta property="og:title" content="{% block og_titulo %}Emperor TCG · Gundam Card Game{% endblock %}">
+    <meta property="og:description" content="{% block og_descripcion %}Cartas sueltas, producto sellado y torneos de Gundam Card Game en Las Condes.{% endblock %}">
+    <meta property="og:image" content="{% block og_imagen %}{{ url_sitio }}{% static 'img/logo.png' %}{% endblock %}">
+    <meta name="twitter:card" content="summary_large_image">
     {# Letras: Tektur (títulos), Space Grotesk (textos) y JetBrains Mono (detalles) #}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,9 +31,9 @@
 
     <div class="barra-superior">
         <div class="contenedor">
-            <span>Tienda en Av. Apoquindo 5681, Las Condes</span>
+            <span>Av. Apoquindo 5681, Las Condes · {{ tienda_horario }}</span>
             <span>Especialistas en Gundam Card Game</span>
-            <a href="https://www.instagram.com/emperortcgcl/" rel="noopener">@emperortcgcl</a>
+            <span><a href="{{ whatsapp_url }}" rel="noopener">WhatsApp</a> · <a href="{{ instagram_url }}" rel="noopener">{{ instagram }}</a></span>
         </div>
     </div>
 
@@ -72,6 +83,13 @@
 
     {% endwith %}
 
+    {% if user.is_authenticated and not user.email_verificado and request.resolver_match.url_name != "verificacion_pendiente" %}
+        <div class="contenedor">
+            <p class="mensaje warning">Confirma tu correo para comprar en línea, agendar visitas e inscribirte en torneos.
+               <a href="{% url 'cuentas:verificacion_pendiente' %}">Reenviar el enlace</a></p>
+        </div>
+    {% endif %}
+
     {% if messages %}
         <div class="contenedor">
             <ul class="mensajes">
@@ -98,14 +116,23 @@
             </div>
             <div class="pie-columna">
                 <strong class="pie-titulo">La tienda</strong>
-                <span>Av. Apoquindo 5681, Las Condes, Santiago</span>
-                {# Falta el horario de atención (lo entrega el dueño) #}
-                <a href="https://www.instagram.com/emperortcgcl/" rel="noopener">Instagram @emperortcgcl</a>
+                <span>{{ tienda_direccion }}</span>
+                <span>Horario: {{ tienda_horario }}</span>
+                <a href="{{ whatsapp_url }}" rel="noopener">WhatsApp {{ whatsapp }}</a>
+                <a href="{{ instagram_url }}" rel="noopener">Instagram {{ instagram }}</a>
+                <a href="mailto:{{ tienda_correo }}">{{ tienda_correo }}</a>
             </div>
             <div class="pie-columna">
                 <strong class="pie-titulo">Navegar</strong>
                 <a href="{% url 'inicio' %}">Inicio</a>
+                <a href="{% url 'tienda:catalogo_cartas' %}">Cartas sueltas</a>
+                <a href="{% url 'tienda:catalogo_sellado' %}">Producto sellado</a>
                 <a href="{% url 'torneos:lista_torneos' %}">Torneos</a>
+            </div>
+            <div class="pie-columna">
+                <strong class="pie-titulo">Ayuda</strong>
+                <a href="{% url 'compras:como_vender' %}">Cómo vender tus cartas</a>
+                <a href="{% url 'guia_estados' %}">Guía de estados</a>
                 {% if user.is_authenticated %}
                     <a href="{% url 'cuentas:perfil' %}">Mi perfil</a>
                 {% else %}

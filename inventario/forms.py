@@ -4,6 +4,7 @@ from django.core.validators import FileExtensionValidator
 from django.db.models import Q
 from django.utils import timezone
 
+from config.imagenes import reducir_imagen
 from config.validadores import CANTIDAD_MAXIMA, PRECIO_MAXIMO, normalizar_rut, validar_codigo_barras
 
 from .models import (
@@ -17,11 +18,13 @@ AYUDA_IMAGEN = "JPG, PNG o WEBP, máximo 5 MB."
 
 
 def validar_imagen(imagen):
-    """Revisa solo archivos recién subidos (al editar sin cambiar la imagen llega la ya guardada)."""
+    """Revisa solo archivos recién subidos (al editar sin cambiar la imagen llega la ya guardada)
+    y los achica (config/imagenes.py)."""
     if isinstance(imagen, UploadedFile):
         FileExtensionValidator(FORMATOS_IMAGEN, "Solo se aceptan imágenes JPG, PNG o WEBP.")(imagen)
         if imagen.size > MAX_IMAGEN_BYTES:
             raise forms.ValidationError("La imagen no puede superar los 5 MB.")
+        return reducir_imagen(imagen)
     return imagen
 
 
