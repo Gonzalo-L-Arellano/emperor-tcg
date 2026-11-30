@@ -14,7 +14,7 @@
             {% if stock_carta.carta.variante != "NORMAL" %}· {{ stock_carta.carta.get_variante_display }}{% endif %}
             · {{ stock_carta.carta.get_rareza_display }} · {{ stock_carta.carta.expansion }}
         </p>
-        <p>{{ stock_carta.get_estado_display }} · {{ stock_carta.get_idioma_display }}</p>
+        <p>{{ stock_carta.get_estado_display }}</p>
         {% if stock_carta.carta.en_venta %}
             <p class="precio-grande">{{ stock_carta.precio|pesos }}</p>
             <p>{% if stock_carta.stock %}Disponible en tienda{% else %}Agotada{% endif %}</p>
@@ -28,7 +28,7 @@
                 <tbody>
                     {% for otro in otros %}
                         <tr>
-                            <td><a href="{% url 'inventario:precio_publico' otro.pk %}">{{ otro.get_estado_display }} · {{ otro.get_idioma_display }}</a></td>
+                            <td><a href="{% url 'inventario:precio_publico' otro.pk %}">{{ otro.get_estado_display }}</a></td>
                             <td>{{ otro.precio|pesos }}</td>
                         </tr>
                     {% endfor %}

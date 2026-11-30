@@ -24,7 +24,7 @@ class CartaBuscadaForm(forms.ModelForm):
         # Solo cartas con precio NM en inglés: es la base de la oferta
         self.fields["carta"].queryset = (
             Carta.objects.filter(
-                activo=True, stocks__estado=StockCarta.Estado.NM, stocks__idioma=StockCarta.Idioma.INGLES
+                activo=True, stocks__estado=StockCarta.Estado.NM
             )
             .distinct()
             .order_by("codigo", "variante")

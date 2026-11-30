@@ -26,7 +26,7 @@ COLUMNAS_PRODUCTOS = [
     "sku", "nombre", "categoria", "expansion", "precio", "stock", "stock_minimo", "stock_critico", "descripcion",
 ]
 COLUMNAS_CARTAS = [
-    "codigo", "variante", "nombre", "expansion", "rareza", "tipo", "color", "estado", "idioma", "precio", "stock",
+    "codigo", "variante", "nombre", "expansion", "rareza", "tipo", "color", "estado", "precio", "stock",
 ]
 
 # Escrituras alternativas aceptadas en el Excel → valor interno
@@ -196,7 +196,7 @@ def importar_productos(archivo, usuario):
 
 
 def importar_cartas(archivo, usuario):
-    """Cada fila es una carta en un estado/idioma. Crea lo que falte, suma stock y actualiza precios.
+    """Cada fila es una carta en un estado. Crea lo que falte, suma stock y actualiza precios.
 
     Devuelve un diccionario con los contadores. Lanza ErrorImportacion.
     """
@@ -213,16 +213,14 @@ def importar_cartas(archivo, usuario):
             continue
         variante = _opcion(datos.get("variante"), Carta.Variante.choices, "variante", errores, fila, alias=ALIAS_VARIANTE)
         estado = _opcion(datos.get("estado"), StockCarta.Estado.choices, "estado", errores, fila)
-        idioma = _opcion(datos.get("idioma"), StockCarta.Idioma.choices, "idioma", errores, fila, obligatorio=False)
-        idioma = idioma or StockCarta.Idioma.INGLES
         precio = _entero(datos.get("precio"), "precio", errores, fila, minimo=1)
         stock = _entero(datos.get("stock"), "stock", errores, fila, por_defecto=0)
-        if None in (variante, estado, idioma):
+        if None in (variante, estado):
             continue
 
-        clave_estado = (codigo, variante, estado, idioma)
+        clave_estado = (codigo, variante, estado)
         if clave_estado in estados_vistos:
-            errores.append(f"Fila {fila}: {codigo} {estado} {idioma} está repetido en el archivo.")
+            errores.append(f"Fila {fila}: {codigo} {estado} está repetido en el archivo.")
             continue
         estados_vistos.add(clave_estado)
 
@@ -244,14 +242,14 @@ def importar_cartas(archivo, usuario):
 
         stock_carta = None
         if carta is not None:
-            stock_carta = StockCarta.objects.filter(carta=carta, estado=estado, idioma=idioma).first()
+            stock_carta = StockCarta.objects.filter(carta=carta, estado=estado).first()
         if stock_carta is None and precio is None:
             errores.append(f"Fila {fila}: {codigo} {estado} es nuevo, indique su precio.")
             continue
 
         filas_validas.append(dict(
             clave_carta=(codigo, variante), stock_carta=stock_carta,
-            estado=estado, idioma=idioma, precio=precio, stock=stock,
+            estado=estado, precio=precio, stock=stock,
         ))
 
     if errores:
@@ -271,7 +269,7 @@ def importar_cartas(archivo, usuario):
                     codigo=fila["clave_carta"][0], variante=fila["clave_carta"][1]
                 )
                 stock_carta = StockCarta.objects.create(
-                    carta=carta, estado=fila["estado"], idioma=fila["idioma"], precio=fila["precio"]
+                    carta=carta, estado=fila["estado"], precio=fila["precio"]
                 )
                 resumen["estados_creados"] += 1
             elif fila["precio"] and cambiar_precio(stock_carta, fila["precio"], usuario):
@@ -354,19 +352,18 @@ def plantilla_cartas():
     return _plantilla(
         COLUMNAS_CARTAS,
         [
-            ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", "EN", 15000, 2],
-            ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "LP", "EN", 12000, 1],
-            ["GD01-001", "+", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", "EN", 45000, 1],
+            ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", 15000, 2],
+            ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "LP", 12000, 1],
+            ["GD01-001", "+", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", 45000, 1],
         ],
         [
-            ("Cada fila", "Una carta en un estado e idioma. Si la carta o el estado no existen, se crean."),
+            ("Cada fila", "Una carta (en inglés) en un estado. Si la carta o el estado no existen, se crean."),
             ("variante", "Vacío = Normal. " + lista(Carta.Variante.choices) + ". También acepta + y ++."),
             ("expansion", "Código de una expansión existente (se crean en el panel: Inventario → Expansiones)."),
             ("rareza", lista(Carta.Rareza.choices)),
             ("tipo", lista(Carta.Tipo.choices)),
             ("color", "Opcional. " + lista(Carta.Color.choices)),
             ("estado", lista(StockCarta.Estado.choices)),
-            ("idioma", "Vacío = Inglés. " + lista(StockCarta.Idioma.choices)),
             ("precio", "Pesos, IVA incluido. Si el estado ya existe y el precio es distinto, se actualiza (queda en el historial)."),
             ("stock", "Unidades que ENTRAN (se suman al stock actual). Vacío o 0 = solo actualizar precio."),
         ],

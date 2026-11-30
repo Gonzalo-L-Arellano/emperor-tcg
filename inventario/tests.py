@@ -89,12 +89,10 @@ class ModelosTests(DatosBase):
                 rareza=Carta.Rareza.COMUN, tipo=Carta.Tipo.UNIDAD,
             )
 
-    def test_stock_carta_unico_por_estado_e_idioma(self):
-        StockCarta.objects.create(
-            carta=self.carta, estado=StockCarta.Estado.NM, idioma=StockCarta.Idioma.JAPONES, precio=9000
-        )
+    def test_stock_carta_unico_por_estado(self):
+        StockCarta.objects.create(carta=self.carta, estado=StockCarta.Estado.LP, precio=9000)
         with self.assertRaises(IntegrityError):
-            StockCarta.objects.create(carta=self.carta, estado=StockCarta.Estado.NM, precio=1)
+            StockCarta.objects.create(carta=self.carta, estado=StockCarta.Estado.LP, precio=1)
 
     def test_movimiento_debe_apuntar_a_exactamente_un_item(self):
         datos = dict(tipo=Tipo.ENTRADA, cantidad=1, stock_anterior=0, stock_nuevo=1)
@@ -300,12 +298,12 @@ class VistasInventarioTests(DatosBase):
     def test_agregar_estado_a_carta(self):
         self.client.force_login(self.vendedor)
         url = reverse("inventario:agregar_stock_carta", args=[self.carta.pk])
-        self.client.post(url, {"estado": "LP", "idioma": "EN", "precio": 12000, "stock_inicial": 2})
+        self.client.post(url, {"estado": "LP", "precio": 12000, "stock_inicial": 2})
         stock_lp = StockCarta.objects.get(carta=self.carta, estado="LP")
         self.assertEqual((stock_lp.precio, stock_lp.stock), (12000, 2))
 
-        # El mismo estado e idioma no se puede agregar dos veces
-        respuesta = self.client.post(url, {"estado": "LP", "idioma": "EN", "precio": 1, "stock_inicial": 0})
+        # El mismo estado no se puede agregar dos veces
+        respuesta = self.client.post(url, {"estado": "LP", "precio": 1, "stock_inicial": 0})
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(StockCarta.objects.filter(carta=self.carta, estado="LP").count(), 1)
 
@@ -512,7 +510,7 @@ def excel(columnas, *filas):
     return SimpleUploadedFile("datos.xlsx", archivo.getvalue())
 
 
-COLUMNAS_CARTAS = ["codigo", "variante", "nombre", "expansion", "rareza", "tipo", "color", "estado", "idioma", "precio", "stock"]
+COLUMNAS_CARTAS = ["codigo", "variante", "nombre", "expansion", "rareza", "tipo", "color", "estado", "precio", "stock"]
 COLUMNAS_PRODUCTOS = ["sku", "nombre", "categoria", "expansion", "precio", "stock", "stock_minimo", "stock_critico"]
 
 
@@ -520,9 +518,9 @@ class ImportarCartasTests(DatosBase):
     def test_crea_cartas_estados_y_stock(self):
         resumen = importar_cartas(excel(
             COLUMNAS_CARTAS,
-            ["GD01-002", "", "Zaku II", "gd01", "c", "Unidad", "verde", "NM", "", "$1.990", 4],
-            ["GD01-002", "", "Zaku II", "GD01", "C", "UNIDAD", "VERDE", "LP", "EN", 1500, 1],
-            ["GD01-001", "+", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", "EN", 45000, 1],
+            ["GD01-002", "", "Zaku II", "gd01", "c", "Unidad", "verde", "NM", "$1.990", 4],
+            ["GD01-002", "", "Zaku II", "GD01", "C", "UNIDAD", "VERDE", "LP", 1500, 1],
+            ["GD01-001", "+", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", 45000, 1],
         ), self.admin)
         self.assertEqual(resumen, {"cartas_creadas": 2, "estados_creados": 3, "precios_cambiados": 0, "con_stock": 3})
         zaku = Carta.objects.get(codigo="GD01-002")
@@ -534,7 +532,7 @@ class ImportarCartasTests(DatosBase):
     def test_actualiza_precio_y_suma_stock_de_existentes(self):
         registrar_movimiento(self.stock_nm, Tipo.ENTRADA, 2, self.admin)
         resumen = importar_cartas(excel(
-            COLUMNAS_CARTAS, ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", "EN", 18000, 3],
+            COLUMNAS_CARTAS, ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", 18000, 3],
         ), self.admin)
         self.stock_nm.refresh_from_db()
         self.assertEqual((self.stock_nm.precio, self.stock_nm.stock), (18000, 5))
@@ -545,9 +543,9 @@ class ImportarCartasTests(DatosBase):
         with self.assertRaises(ErrorImportacion) as error:
             importar_cartas(excel(
                 COLUMNAS_CARTAS,
-                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", "EN", 18000, 3],
-                ["GD01-003", "", "Char", "GD09", "R", "PILOTO", "", "NM", "EN", 5000, 1],
-                ["GD01-004", "", "Amuro", "GD01", "Z", "PILOTO", "", "NM", "EN", 5000, 1],
+                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "AZUL", "NM", 18000, 3],
+                ["GD01-003", "", "Char", "GD09", "R", "PILOTO", "", "NM", 5000, 1],
+                ["GD01-004", "", "Amuro", "GD01", "Z", "PILOTO", "", "NM", 5000, 1],
             ), self.admin)
         errores = " ".join(error.exception.errores)
         self.assertIn("Fila 3", errores)
@@ -560,16 +558,16 @@ class ImportarCartasTests(DatosBase):
     def test_nombre_distinto_de_carta_existente_es_error(self):
         with self.assertRaises(ErrorImportacion):
             importar_cartas(excel(
-                COLUMNAS_CARTAS, ["GD01-001", "", "Otro nombre", "GD01", "LR", "UNIDAD", "", "NM", "EN", 1, 0],
+                COLUMNAS_CARTAS, ["GD01-001", "", "Otro nombre", "GD01", "LR", "UNIDAD", "", "NM", 1, 0],
             ), self.admin)
 
     def test_estado_nuevo_sin_precio_y_fila_repetida(self):
         with self.assertRaises(ErrorImportacion) as error:
             importar_cartas(excel(
                 COLUMNAS_CARTAS,
-                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "LP", "EN", "", 1],
-                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "NM", "EN", 1, 1],
-                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "NM", "EN", 1, 1],
+                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "LP", "", 1],
+                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "NM", 1, 1],
+                ["GD01-001", "", "Gundam", "GD01", "LR", "UNIDAD", "", "NM", 1, 1],
             ), self.admin)
         errores = " ".join(error.exception.errores)
         self.assertIn("indique su precio", errores)
@@ -636,7 +634,7 @@ class VistasImportacionTests(DatosBase):
 
     def test_vista_muestra_errores_y_no_importa(self):
         self.client.force_login(self.admin)
-        archivo = excel(COLUMNAS_CARTAS, ["GD01-009", "", "X", "NOPE", "C", "UNIDAD", "", "NM", "EN", 100, 1])
+        archivo = excel(COLUMNAS_CARTAS, ["GD01-009", "", "X", "NOPE", "C", "UNIDAD", "", "NM", 100, 1])
         respuesta = self.client.post(reverse("inventario:importar_cartas"), {"archivo": archivo})
         self.assertContains(respuesta, "No se importó nada")
         self.assertFalse(Carta.objects.filter(codigo="GD01-009").exists())
@@ -649,7 +647,7 @@ class VistasImportacionTests(DatosBase):
 
     def test_vista_importa(self):
         self.client.force_login(self.admin)
-        archivo = excel(COLUMNAS_CARTAS, ["GD01-009", "", "X", "GD01", "C", "UNIDAD", "", "NM", "EN", 100, 1])
+        archivo = excel(COLUMNAS_CARTAS, ["GD01-009", "", "X", "GD01", "C", "UNIDAD", "", "NM", 100, 1])
         respuesta = self.client.post(reverse("inventario:importar_cartas"), {"archivo": archivo})
         self.assertRedirects(respuesta, reverse("inventario:importar_cartas"))
         self.assertTrue(Carta.objects.filter(codigo="GD01-009").exists())
@@ -864,7 +862,7 @@ class TopesTests(DatosBase):
         from .forms import MovimientoForm, StockCartaForm
 
         self.assertIn("cantidad", MovimientoForm({"tipo": "ENTRADA", "cantidad": 10**9, "motivo": "x"}).errors)
-        form = StockCartaForm({"estado": "LP", "idioma": "EN", "precio": 10**8, "stock_inicial": 10**6}, carta=self.carta)
+        form = StockCartaForm({"estado": "LP", "precio": 10**8, "stock_inicial": 10**6}, carta=self.carta)
         self.assertEqual(set(form.errors), {"precio", "stock_inicial"})
 
     def test_importacion_rechaza_numeros_gigantes(self):

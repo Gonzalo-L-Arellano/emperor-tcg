@@ -12,7 +12,7 @@ def cartas_disponibles():
     El filtro va antes de annotate para que precio, stock y estados cuenten solo lo que tiene stock:
     - precio_desde: precio del estado más barato con stock
     - stock_total: unidades disponibles sumando todos sus estados
-    - estados_disponibles: cuántos estados/idiomas tienen stock
+    - estados_disponibles: cuántos estados tienen stock
     """
     return Carta.objects.filter(activo=True, en_venta=True, stocks__stock__gt=0).annotate(
         precio_desde=Min("stocks__precio"),
@@ -35,11 +35,11 @@ def cartas_del_catalogo(incluir_agotadas=False):
 
 
 def estados_con_stock(carta):
-    """Estados e idiomas de una carta que se pueden comprar, del más barato al más caro.
+    """Estados de una carta que se pueden comprar, del más barato al más caro.
     Una carta con la venta pausada no tiene ninguno."""
     if not carta.en_venta:
         return StockCarta.objects.none()
-    return StockCarta.objects.filter(carta=carta, stock__gt=0).order_by("precio", "estado", "idioma")
+    return StockCarta.objects.filter(carta=carta, stock__gt=0).order_by("precio", "estado")
 
 
 def productos_disponibles():

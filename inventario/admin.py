@@ -31,8 +31,8 @@ class ProductoAdmin(admin.ModelAdmin):
 class StockCartaInline(admin.TabularInline):
     model = StockCarta
     extra = 0
-    fields = ("estado", "idioma", "precio", "stock")
-    readonly_fields = ("estado", "idioma", "precio", "stock")
+    fields = ("estado", "precio", "stock")
+    readonly_fields = ("estado", "precio", "stock")
     can_delete = False
 
     def has_add_permission(self, request, obj=None):

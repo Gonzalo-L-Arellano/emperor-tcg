@@ -107,10 +107,9 @@ class CategoriaForm(forms.ModelForm):
 
 
 class StockCartaForm(forms.Form):
-    """Agrega un estado/idioma nuevo a una carta, con su precio y stock inicial."""
+    """Agrega un estado nuevo a una carta, con su precio y stock inicial."""
 
     estado = forms.ChoiceField(choices=StockCarta.Estado.choices)
-    idioma = forms.ChoiceField(choices=StockCarta.Idioma.choices, initial=StockCarta.Idioma.INGLES)
     precio = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, label="Precio (IVA incluido)")
     stock_inicial = forms.IntegerField(min_value=0, max_value=CANTIDAD_MAXIMA, initial=0, label="Stock inicial")
 
@@ -120,11 +119,8 @@ class StockCartaForm(forms.Form):
 
     def clean(self):
         datos = super().clean()
-        existe = StockCarta.objects.filter(
-            carta=self.carta, estado=datos.get("estado"), idioma=datos.get("idioma")
-        ).exists()
-        if existe:
-            raise forms.ValidationError("Esta carta ya tiene ese estado e idioma registrado.")
+        if StockCarta.objects.filter(carta=self.carta, estado=datos.get("estado")).exists():
+            raise forms.ValidationError("Esta carta ya tiene ese estado registrado.")
         return datos
 
 
@@ -171,9 +167,7 @@ class CartaAperturaForm(forms.Form):
             raise forms.ValidationError(f"La carta {codigo} ({datos['variante']}) no existe. Créela primero.")
 
         datos["carta"] = carta
-        datos["stock_carta"] = StockCarta.objects.filter(
-            carta=carta, estado=datos["estado"], idioma=StockCarta.Idioma.INGLES
-        ).first()
+        datos["stock_carta"] = StockCarta.objects.filter(carta=carta, estado=datos["estado"]).first()
         if datos["stock_carta"] is None and not datos.get("precio"):
             self.add_error("precio", f"{codigo} no tiene el estado {datos['estado']}: indique su precio.")
         return datos

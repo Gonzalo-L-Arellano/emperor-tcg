@@ -164,7 +164,7 @@ class ExportarExcelTests(DatosReportes):
     def test_inventario_y_clientes(self):
         self.client.force_login(self.admin)
         cartas = list(self.libro(self.client.get(reverse("inventario:exportar_cartas")))["Cartas"].iter_rows(min_row=2, values_only=True))
-        self.assertEqual({(c[0], c[7], c[10]) for c in cartas}, {("GD01-001", "Near Mint (NM)", 0), ("GD01-001", "Lightly Played (LP)", 3)})
+        self.assertEqual({(c[0], c[7], c[9]) for c in cartas}, {("GD01-001", "Near Mint (NM)", 0), ("GD01-001", "Lightly Played (LP)", 3)})
         productos = list(self.libro(self.client.get(reverse("inventario:exportar_productos")))["Productos"].iter_rows(min_row=2, values_only=True))
         self.assertEqual((productos[0][1], productos[0][5], productos[0][8]), ("Sobre GD01", 20, 80000))
         clientes = self.libro(self.client.get(reverse("gestion:exportar_clientes")))["Clientes"]

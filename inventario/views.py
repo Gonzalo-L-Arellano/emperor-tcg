@@ -185,21 +185,21 @@ def lista_cartas(request):
 
 @solo_administrador
 def exportar_cartas(request):
-    """Cartas filtradas en Excel: una fila por estado e idioma, con su precio, stock y valor."""
+    """Cartas filtradas en Excel: una fila por estado, con su precio, stock y valor."""
     stocks = (
         StockCarta.objects.filter(carta__in=_cartas_filtradas(request))
         .select_related("carta__expansion")
-        .order_by("carta__codigo", "carta__variante", "estado", "idioma")
+        .order_by("carta__codigo", "carta__variante", "estado")
     )
     filas = [
         [s.carta.codigo, s.carta.nombre, s.carta.get_variante_display(), s.carta.expansion.codigo,
          s.carta.get_rareza_display(), s.carta.get_tipo_display(), s.carta.get_color_display() if s.carta.color else "",
-         s.get_estado_display(), s.get_idioma_display(), s.precio, s.stock, s.precio * s.stock,
+         s.get_estado_display(), s.precio, s.stock, s.precio * s.stock,
          "Sí" if s.carta.en_venta else "Pausada"]
         for s in stocks
     ]
     return respuesta_excel("cartas", [Hoja(
-        "Cartas", ["Código", "Nombre", "Variante", "Expansión", "Rareza", "Tipo", "Color", "Estado", "Idioma",
+        "Cartas", ["Código", "Nombre", "Variante", "Expansión", "Rareza", "Tipo", "Color", "Estado",
                    "Precio", "Stock", "Valor en stock", "A la venta"],
         filas, pesos=["Precio", "Valor en stock"],
     )])
@@ -284,7 +284,7 @@ def pausar_venta_carta(request, pk):
 @solo_personal
 @require_POST
 def agregar_stock_carta(request, pk):
-    """Agrega un estado/idioma a la carta con su precio y stock inicial."""
+    """Agrega un estado a la carta con su precio y stock inicial."""
     carta = get_object_or_404(Carta, pk=pk)
     form = StockCartaForm(request.POST, carta=carta)
     if not form.is_valid():
@@ -293,13 +293,13 @@ def agregar_stock_carta(request, pk):
     datos = form.cleaned_data
     with transaction.atomic():
         stock_carta = StockCarta.objects.create(
-            carta=carta, estado=datos["estado"], idioma=datos["idioma"], precio=datos["precio"]
+            carta=carta, estado=datos["estado"], precio=datos["precio"]
         )
         if datos["stock_inicial"] > 0:
             registrar_movimiento(
                 stock_carta, MovimientoStock.Tipo.ENTRADA, datos["stock_inicial"], request.user, "Stock inicial"
             )
-    messages.success(request, f"Agregado {stock_carta.get_estado_display()} ({stock_carta.get_idioma_display()}).")
+    messages.success(request, f"Agregado el estado {stock_carta.get_estado_display()}.")
     return redirect("inventario:detalle_carta", pk=carta.pk)
 
 
@@ -492,7 +492,7 @@ def detalle_apertura(request, pk):
             with transaction.atomic():
                 for datos in filas:
                     stock_carta = datos["stock_carta"] or StockCarta.objects.get_or_create(
-                        carta=datos["carta"], estado=datos["estado"], idioma=StockCarta.Idioma.INGLES,
+                        carta=datos["carta"], estado=datos["estado"],
                         defaults={"precio": datos["precio"]},
                     )[0]
                     registrar_movimiento(

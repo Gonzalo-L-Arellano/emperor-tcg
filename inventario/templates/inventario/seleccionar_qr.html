@@ -31,7 +31,7 @@
                     <tr>
                         <td><input type="checkbox" name="s" value="{{ stock.pk }}"></td>
                         <td>{{ stock.carta }}</td>
-                        <td>{{ stock.estado }} · {{ stock.idioma }}</td>
+                        <td>{{ stock.estado }}</td>
                         <td>{{ stock.precio|pesos }}</td>
                         <td>{{ stock.stock }}</td>
                         <td><input type="number" name="c{{ stock.pk }}" value="{{ stock.stock|default:1 }}" min="0" max="100" class="cantidad"></td>

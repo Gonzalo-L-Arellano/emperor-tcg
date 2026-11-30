@@ -28,12 +28,11 @@
             <h2>Disponible en</h2>
             {% if estados %}
                 <table>
-                    <thead><tr><th>Estado</th><th>Idioma</th><th>Precio</th><th>Disponibles</th>{% if user.is_authenticated %}<th>Comprar</th>{% endif %}</tr></thead>
+                    <thead><tr><th>Estado</th><th>Precio</th><th>Disponibles</th>{% if user.is_authenticated %}<th>Comprar</th>{% endif %}</tr></thead>
                     <tbody>
                         {% for estado in estados %}
                             <tr>
                                 <td>{{ estado.get_estado_display }}</td>
-                                <td>{{ estado.get_idioma_display }}</td>
                                 <td><strong class="precio">{{ estado.precio|pesos }}</strong></td>
                                 <td>{{ estado.stock }}</td>
                                 {% if user.is_authenticated %}

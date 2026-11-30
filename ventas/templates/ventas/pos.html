@@ -41,7 +41,7 @@
                         {% endfor %}
                         {% for stock in cartas %}
                             <tr>
-                                <td>{{ stock.carta }} · {{ stock.estado }} · {{ stock.get_idioma_display }}</td>
+                                <td>{{ stock.carta }} · {{ stock.estado }}</td>
                                 <td>{{ stock.precio|pesos }}</td>
                                 <td>{{ stock.stock }}</td>
                                 <td>

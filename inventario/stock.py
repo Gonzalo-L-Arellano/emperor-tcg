@@ -104,7 +104,7 @@ def ajustar_stock(item, stock_real, usuario, motivo):
 
 @transaction.atomic
 def cambiar_precio(stock_carta, precio_nuevo, usuario):
-    """Cambia el precio de una carta en un estado/idioma y lo deja en el historial.
+    """Cambia el precio de una carta en un estado y lo deja en el historial.
 
     Devuelve el HistorialPrecio creado, o None si el precio no cambió.
     """

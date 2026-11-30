@@ -205,7 +205,7 @@ class Carta(models.Model):
 
 
 class StockCarta(models.Model):
-    """Stock y precio de una carta en un estado e idioma. Ej: GD01-001 NM Inglés."""
+    """Stock y precio de una carta en un estado. Ej: GD01-001 NM. La tienda solo trabaja cartas en inglés."""
 
     class Estado(models.TextChoices):
         NM = "NM", "Near Mint (NM)"
@@ -214,13 +214,8 @@ class StockCarta(models.Model):
         HP = "HP", "Heavily Played (HP)"
         DANADA = "DMG", "Dañada (DMG)"
 
-    class Idioma(models.TextChoices):
-        INGLES = "EN", "Inglés"
-        JAPONES = "JP", "Japonés"
-
     carta = models.ForeignKey(Carta, on_delete=models.PROTECT, related_name="stocks")
     estado = models.CharField(max_length=3, choices=Estado.choices)
-    idioma = models.CharField(max_length=2, choices=Idioma.choices, default=Idioma.INGLES)
     precio = models.PositiveIntegerField(editable=False, help_text="Precio en pesos, IVA incluido")
     stock = models.PositiveIntegerField(default=0, editable=False)
 
@@ -229,9 +224,7 @@ class StockCarta(models.Model):
         verbose_name_plural = "Stock de cartas"
         ordering = ["carta__codigo", "estado"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["carta", "estado", "idioma"], name="stockcarta_carta_estado_idioma_unico"
-            ),
+            models.UniqueConstraint(fields=["carta", "estado"], name="stockcarta_carta_estado_unico"),
             models.CheckConstraint(condition=Q(precio__gt=0), name="stockcarta_precio_positivo"),
         ]
         permissions = [
@@ -240,7 +233,7 @@ class StockCarta(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.carta} - {self.estado} {self.idioma}"
+        return f"{self.carta} - {self.estado}"
 
 
 class HistorialPrecio(models.Model):

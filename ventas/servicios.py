@@ -45,7 +45,7 @@ def describir(item):
     """Texto que queda guardado en el detalle de la venta."""
     if isinstance(item, Producto):
         return f"{item.sku} {item.nombre}"
-    return f"{item.carta} · {item.estado} · {item.get_idioma_display()}"
+    return f"{item.carta} · {item.estado}"
 
 
 def _ordenar_lineas(lineas):
