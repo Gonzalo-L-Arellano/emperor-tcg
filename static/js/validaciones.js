@@ -252,6 +252,12 @@
             if (campo.type === "checkbox") {
                 return "Debes marcar esta casilla para continuar.";
             }
+            if (campo.type === "date") {
+                return "Elige una fecha en el calendario.";
+            }
+            if (campo.type === "datetime-local") {
+                return "Elige la fecha y la hora en el calendario.";
+            }
             return campo.tagName === "SELECT" ? "Elige una opción válida de la lista." : "Completa este campo.";
         }
         if (campo.type === "checkbox" || campo.type === "file") {
@@ -539,81 +545,6 @@
         document.querySelectorAll("form").forEach(prepararFormulario);
     });
 
-    // ---------- Fechas: solo con el calendario desplegable ----------
-    // No se escribe la fecha a mano: un clic, Enter, Espacio o flecha abajo despliega el calendario.
-    // Supr o Retroceso la borran (para limpiar un filtro). Tab sigue moviéndose entre campos.
-
-    var TIPOS_FECHA = ["date", "datetime-local", "time", "month"];
-
-    function esFecha(campo) {
-        return campo && campo.tagName === "INPUT" && TIPOS_FECHA.indexOf(campo.type) !== -1 && !campo.readOnly;
-    }
-
-    function abrirCalendario(campo) {
-        if (!campo.showPicker) {
-            return;  // navegadores antiguos: queda el ícono del calendario
-        }
-        try {
-            campo.showPicker();
-        } catch (error) {
-            // Algunos navegadores solo lo permiten con un clic directo: queda el ícono del calendario
-        }
-    }
-
-    function enfocarVecino(campo, direccion) {
-        var enfocables = Array.prototype.filter.call(
-            document.querySelectorAll("a[href], button, input, select, textarea, [tabindex]"),
-            function (elemento) {
-                return !elemento.disabled && elemento.tabIndex >= 0 && elemento.type !== "hidden"
-                    && elemento.getClientRects().length > 0;
-            }
-        );
-        var vecino = enfocables[enfocables.indexOf(campo) + direccion];
-        if (vecino) {
-            vecino.focus();
-        }
-    }
-
-    function avisarCambio(campo) {
-        campo.dispatchEvent(new Event("input", { bubbles: true }));
-        campo.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-
-    document.addEventListener("click", function (evento) {
-        if (esFecha(evento.target)) {
-            abrirCalendario(evento.target);
-        }
-    });
-
-    document.addEventListener("keydown", function (evento) {
-        var campo = evento.target;
-        if (!esFecha(campo) || evento.ctrlKey || evento.metaKey || evento.altKey) {
-            return;
-        }
-        var tecla = evento.key;
-        if (tecla === "Escape") {
-            return;
-        }
-        if (tecla === "Tab") {
-            // Salta directo al campo siguiente (sin recorrer día, mes y año por dentro)
-            evento.preventDefault();
-            enfocarVecino(campo, evento.shiftKey ? -1 : 1);
-            return;
-        }
-        evento.preventDefault();  // no se escribe a mano
-        if (tecla === "Enter" || tecla === " " || tecla === "ArrowDown") {
-            abrirCalendario(campo);
-        } else if ((tecla === "Delete" || tecla === "Backspace") && campo.value) {
-            campo.value = "";
-            avisarCambio(campo);
-        }
-    });
-
-    document.addEventListener("paste", function (evento) {
-        if (esFecha(evento.target)) {
-            evento.preventDefault();
-        }
-    });
 
     // Para las pruebas en el navegador y otros scripts
     window.EmperorValidaciones = { formatearRut: formatearRut, errorDe: errorDe, revisar: revisar };

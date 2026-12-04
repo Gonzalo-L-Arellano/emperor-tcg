@@ -13,7 +13,7 @@
     <p><a href="{{ url_volver }}">« Volver</a></p>
 
     <form method="get" class="filtros">
-        <label>Desde <input type="date" name="desde" value="{{ request.GET.desde }}"></label>
+        <label>Desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
         <label>Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
         <button type="submit">Filtrar</button>
         <button type="submit" name="exportar" value="1">Exportar a Excel</button>

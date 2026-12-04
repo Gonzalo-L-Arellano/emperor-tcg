@@ -202,7 +202,7 @@ class Command(BaseCommand):
             venta = crear_venta_pendiente([(item, 1 + i)], cliente)
             confirmar_pago(venta)
             if i <= 1:
-                marcar_lista_para_retiro(venta)
+                marcar_lista_para_retiro(venta, self.vendedor)
             if i == 0:
                 marcar_entregada(venta, self.vendedor)
             self.mover_fecha(venta, ahora - timedelta(days=3 - i))

@@ -54,6 +54,10 @@ class Venta(models.Model):
 
     # Retiro en tienda (ventas web): pagada → lista para retiro → entregada
     fecha_lista_retiro = models.DateTimeField(null=True, blank=True)
+    preparada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="ventas_preparadas",
+        help_text="Quién sacó los productos de bodega y dejó el pedido listo para retiro",
+    )
     fecha_entrega = models.DateTimeField(null=True, blank=True)
     entregada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="ventas_entregadas"

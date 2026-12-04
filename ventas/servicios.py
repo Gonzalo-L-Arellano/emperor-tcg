@@ -217,13 +217,14 @@ def _venta_web_por_entregar(venta):
 
 
 @transaction.atomic
-def marcar_lista_para_retiro(venta):
-    """El pedido web está preparado en la tienda y el cliente ya puede pasar a buscarlo."""
+def marcar_lista_para_retiro(venta, usuario):
+    """El pedido web está preparado (usuario sacó los productos de bodega) y el cliente ya puede pasar a buscarlo."""
     venta = _venta_web_por_entregar(venta)
     if venta.fecha_lista_retiro:
         raise VentaError(f"La venta {venta.folio} ya está lista para retiro.")
     venta.fecha_lista_retiro = timezone.now()
-    venta.save(update_fields=["fecha_lista_retiro"])
+    venta.preparada_por = usuario
+    venta.save(update_fields=["fecha_lista_retiro", "preparada_por"])
     if venta.cliente and venta.cliente.email:
         enviar_correo_al_confirmar(
             venta.cliente.email, f"Tu pedido {venta.folio} está listo para retiro", "pedido_listo",
@@ -238,12 +239,19 @@ def marcar_lista_para_retiro(venta):
 
 @transaction.atomic
 def marcar_entregada(venta, usuario):
-    """El cliente retiró su pedido web en la tienda."""
+    """El cliente retiró su pedido web en la tienda.
+
+    Si se entrega sin haberlo marcado «Lista», quien entrega también fue quien lo sacó de bodega.
+    """
     venta = _venta_web_por_entregar(venta)
+    ahora = timezone.now()
+    if not venta.fecha_lista_retiro:
+        venta.fecha_lista_retiro = ahora
+        venta.preparada_por = usuario
     venta.entregada = True
-    venta.fecha_entrega = timezone.now()
+    venta.fecha_entrega = ahora
     venta.entregada_por = usuario
-    venta.save(update_fields=["entregada", "fecha_entrega", "entregada_por"])
+    venta.save(update_fields=["entregada", "fecha_entrega", "entregada_por", "fecha_lista_retiro", "preparada_por"])
     return venta
 
 

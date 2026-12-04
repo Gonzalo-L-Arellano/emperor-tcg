@@ -27,6 +27,7 @@ class TorneoForm(FormularioModelo):
             "fecha_hora": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
             "descripcion": forms.Textarea(attrs={"rows": 3}),
         }
+        labels = {"fecha_hora": "Fecha y hora"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

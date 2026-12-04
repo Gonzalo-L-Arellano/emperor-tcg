@@ -491,17 +491,50 @@ class RetiroReembolsoTests(DatosWeb):
     def test_flujo_lista_y_entregada(self):
         venta = self.compra_web()
         self.assertEqual(venta.estado_retiro, "En preparación")
-        venta = marcar_lista_para_retiro(venta)
+        venta = marcar_lista_para_retiro(venta, self.vendedor)
         self.assertEqual(venta.estado_retiro, "Lista para retiro")
         venta = marcar_entregada(venta, self.vendedor)
         self.assertEqual((venta.estado_retiro, venta.entregada_por), ("Entregada", self.vendedor))
         self.assertIsNotNone(venta.fecha_entrega)
 
+    def test_queda_registrado_quien_preparo_y_quien_entrego(self):
+        venta = marcar_lista_para_retiro(self.compra_web(), self.vendedor)
+        venta = marcar_entregada(venta, self.admin)
+        self.assertEqual((venta.preparada_por, venta.entregada_por), (self.vendedor, self.admin))
+
+        # Entregada sin marcar «Lista»: quien entrega también la sacó de bodega
+        directa = marcar_entregada(self.compra_web(), self.admin)
+        self.assertEqual((directa.preparada_por, directa.entregada_por), (self.admin, self.admin))
+        self.assertIsNotNone(directa.fecha_lista_retiro)
+
+    def test_retiros_y_comprobante_muestran_quien_preparo(self):
+        venta = marcar_lista_para_retiro(self.compra_web(), self.vendedor)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("ventas:retiros")), f"Preparó: {self.vendedor.username}")
+        self.client.post(reverse("ventas:entregar", args=[venta.pk]))
+        respuesta = self.client.get(reverse("ventas:retiros"))
+        self.assertEqual(list(respuesta.context["entregadas"]), [venta])
+        self.assertContains(respuesta, f"<td>{self.vendedor.username}</td>", html=True)
+        comprobante = self.client.get(reverse("ventas:detalle_venta", args=[venta.pk]))
+        self.assertContains(comprobante, "Preparada (sacada de bodega)")
+
+        # El cliente no ve quién preparó su pedido
+        self.client.force_login(self.cliente)
+        detalle = self.client.get(reverse("ventas:detalle_compra", args=[venta.pk]))
+        self.assertNotContains(detalle, "Preparada (sacada de bodega)")
+
+    def test_la_vista_marcar_lista_guarda_al_usuario(self):
+        venta = self.compra_web()
+        self.client.force_login(self.vendedor)
+        self.client.post(reverse("ventas:marcar_lista", args=[venta.pk]))
+        venta.refresh_from_db()
+        self.assertEqual(venta.preparada_por, self.vendedor)
+
     def test_no_se_entrega_dos_veces_ni_se_marca_lista_dos_veces(self):
         venta = self.compra_web()
-        marcar_lista_para_retiro(venta)
+        marcar_lista_para_retiro(venta, self.vendedor)
         with self.assertRaises(VentaError):
-            marcar_lista_para_retiro(venta)
+            marcar_lista_para_retiro(venta, self.vendedor)
         marcar_entregada(venta, self.vendedor)
         with self.assertRaises(VentaError):
             marcar_entregada(venta, self.vendedor)
@@ -587,7 +620,7 @@ class VistasRetiroReembolsoTests(DatosWeb):
         self.cliente.save()
         venta = self.compra_web()
         with self.captureOnCommitCallbacks(execute=True):
-            marcar_lista_para_retiro(venta)
+            marcar_lista_para_retiro(venta, self.vendedor)
         self.assertEqual(len(mail.outbox), 1)
         correo = mail.outbox[0]
         self.assertEqual(correo.to, ["cliente@correo.cl"])
@@ -615,7 +648,7 @@ class VistasRetiroReembolsoTests(DatosWeb):
         self.cliente.email = ""
         self.cliente.save()
         with self.captureOnCommitCallbacks(execute=True):
-            marcar_lista_para_retiro(self.compra_web())
+            marcar_lista_para_retiro(self.compra_web(), self.vendedor)
         self.assertEqual(len(mail.outbox), 0)
 
         self.cliente.email = "cliente@correo.cl"
@@ -624,12 +657,12 @@ class VistasRetiroReembolsoTests(DatosWeb):
         with patch("config.correos.send_mail", side_effect=OSError("puerto bloqueado")), \
                 self.assertLogs("config.correos", level="ERROR"):
             with self.captureOnCommitCallbacks(execute=True):
-                marcar_lista_para_retiro(venta)
+                marcar_lista_para_retiro(venta, self.vendedor)
         venta.refresh_from_db()
         self.assertIsNotNone(venta.fecha_lista_retiro)
 
     def test_cliente_ve_su_pedido_listo_para_retiro(self):
-        venta = marcar_lista_para_retiro(self.compra_web())
+        venta = marcar_lista_para_retiro(self.compra_web(), self.vendedor)
         self.client.force_login(self.cliente)
         self.assertContains(self.client.get(reverse("ventas:mis_compras")), "Lista para retiro")
         self.assertContains(self.client.get(reverse("ventas:detalle_compra", args=[venta.pk])), "Lista para retiro")

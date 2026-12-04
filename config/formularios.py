@@ -41,8 +41,11 @@ MENSAJES_POR_TIPO = [
     }),
     (forms.EmailField, {"invalid": "Escribe un correo válido, por ejemplo nombre@correo.cl."}),
     (forms.IntegerField, {"invalid": "Escribe un número entero, sin puntos, comas ni letras."}),
-    (forms.DateTimeField, {"invalid": "Escribe una fecha y hora válidas."}),
-    (forms.DateField, {"invalid": "Escribe una fecha válida (día, mes y año)."}),
+    # Las fechas se eligen en el calendario desplegable (static/js/calendario.js), no se escriben
+    (forms.DateTimeField, {"required": "Elige la fecha y la hora en el calendario.",
+                           "invalid": "Elige una fecha y hora válidas en el calendario."}),
+    (forms.DateField, {"required": "Elige una fecha en el calendario.",
+                       "invalid": "Elige una fecha válida en el calendario."}),
     (forms.ModelChoiceField, {"invalid_choice": "Elige una opción válida de la lista."}),
     (forms.ChoiceField, {"invalid_choice": "Elige una opción válida de la lista."}),
 ]

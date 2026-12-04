@@ -541,3 +541,14 @@ body.gestion dialog.confirmacion {
 body.gestion dialog.confirmacion::backdrop {
     background: rgba(28, 26, 36, 0.45);
 }
+
+/* Calendario desplegable (estilos.css): sombra suave y texto blanco sobre el día elegido */
+body.gestion .calendario-caja {
+    border-color: #e7dcef;
+    box-shadow: 0 16px 40px rgba(31, 29, 41, 0.16);
+}
+
+body.gestion .calendario-caja .calendario-dias button.calendario-dia.elegido,
+body.gestion .calendario-caja .calendario-pie button.calendario-listo {
+    color: #ffffff;
+}

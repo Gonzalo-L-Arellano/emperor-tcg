@@ -181,10 +181,11 @@ def lista_ventas(request):
 @solo_administrador
 def exportar_ventas(request):
     """Las ventas filtradas en Excel: una hoja con las ventas y otra con el detalle de cada una."""
-    ventas = list(_ventas_filtradas(request).order_by("fecha"))
+    ventas = list(_ventas_filtradas(request).select_related("preparada_por", "entregada_por").order_by("fecha"))
     filas_ventas = [
         [v.folio, v.fecha, v.get_canal_display(), v.get_estado_display(), v.nombre_cliente or "",
-         v.vendedor.username if v.vendedor else "", v.get_medio_pago_display(), v.descuento, v.neto, v.iva, v.total]
+         v.vendedor.username if v.vendedor else "", v.get_medio_pago_display(), v.descuento, v.neto, v.iva, v.total,
+         v.preparada_por.username if v.preparada_por else "", v.entregada_por.username if v.entregada_por else ""]
         for v in ventas
     ]
     detalles = DetalleVenta.objects.filter(venta__in=ventas).select_related("venta").order_by("venta__fecha", "pk")
@@ -194,7 +195,7 @@ def exportar_ventas(request):
     ]
     return respuesta_excel("ventas", [
         Hoja("Ventas", ["Folio", "Fecha", "Canal", "Estado", "Cliente", "Vendedor", "Medio de pago",
-                        "Descuento", "Neto", "IVA", "Total"], filas_ventas, pesos=["Descuento", "Neto", "IVA", "Total"]),
+                        "Descuento", "Neto", "IVA", "Total", "Preparó (retiro)", "Entregó (retiro)"], filas_ventas, pesos=["Descuento", "Neto", "IVA", "Total"]),
         Hoja("Detalle", ["Folio", "Fecha", "Estado", "Producto o carta", "Cantidad", "Precio unitario", "Subtotal"],
              filas_detalle, pesos=["Precio unitario", "Subtotal"]),
     ])
@@ -203,7 +204,9 @@ def exportar_ventas(request):
 @solo_personal
 def detalle_venta(request, pk):
     venta = get_object_or_404(
-        Venta.objects.select_related("vendedor", "cliente", "anulada_por", "entregada_por", "reembolsada_por"), pk=pk
+        Venta.objects.select_related(
+            "vendedor", "cliente", "anulada_por", "preparada_por", "entregada_por", "reembolsada_por"
+        ), pk=pk
     )
     return render(request, "ventas/comprobante.html", _contexto_comprobante(venta))
 
@@ -244,9 +247,9 @@ def anular(request, pk):
 def retiros(request):
     por_entregar = ventas_con_retiro().filter(estado=Venta.Estado.PAGADA, entregada=False)
     contexto = {
-        "por_entregar": por_entregar.select_related("cliente").order_by("fecha"),
+        "por_entregar": por_entregar.select_related("cliente", "preparada_por").order_by("fecha"),
         "entregadas": ventas_con_retiro().filter(entregada=True)
-        .select_related("cliente", "entregada_por").order_by("-fecha_entrega")[:20],
+        .select_related("cliente", "preparada_por", "entregada_por").order_by("-fecha_entrega")[:20],
     }
     return render(request, "ventas/retiros.html", contexto)
 
@@ -256,7 +259,7 @@ def retiros(request):
 def marcar_lista(request, pk):
     venta = get_object_or_404(ventas_con_retiro(), pk=pk)
     try:
-        marcar_lista_para_retiro(venta)
+        marcar_lista_para_retiro(venta, request.user)
     except VentaError as error:
         messages.error(request, str(error))
     else:

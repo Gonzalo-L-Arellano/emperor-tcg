@@ -7,7 +7,7 @@
 
     <form method="get" class="filtros">
         <input type="search" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Producto, carta, SKU o referencia" aria-label="Buscar">
-        <label>Desde <input type="date" name="desde" value="{{ request.GET.desde }}"></label>
+        <label>Desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
         <label>Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
         <select name="tipo" aria-label="Tipo">
             <option value="">Todos los tipos</option>

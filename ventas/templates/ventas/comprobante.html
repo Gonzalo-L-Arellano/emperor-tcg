@@ -78,7 +78,7 @@
                 <thead><tr><th>Paso</th><th>Quién</th><th>Cuándo</th></tr></thead>
                 <tbody>
                     <tr><td>Venta registrada</td><td>{{ venta.vendedor.username|default:"Tienda web" }}</td><td>{{ venta.fecha|date:"d/m/Y H:i" }}</td></tr>
-                    {% if venta.fecha_lista_retiro %}<tr><td>Lista para retiro</td><td>—</td><td>{{ venta.fecha_lista_retiro|date:"d/m/Y H:i" }}</td></tr>{% endif %}
+                    {% if venta.fecha_lista_retiro %}<tr><td>Preparada (sacada de bodega) y lista para retiro</td><td>{{ venta.preparada_por.username|default:"—" }}</td><td>{{ venta.fecha_lista_retiro|date:"d/m/Y H:i" }}</td></tr>{% endif %}
                     {% if venta.entregada %}<tr><td>Entregada al cliente</td><td>{{ venta.entregada_por.username|default:"—" }}</td><td>{{ venta.fecha_entrega|date:"d/m/Y H:i" }}</td></tr>{% endif %}
                     {% if venta.estado == "ANULADA" %}<tr><td>Anulada · {{ venta.motivo_anulacion }}</td><td>{{ venta.anulada_por.username|default:"Sistema" }}</td><td>{{ venta.fecha_anulacion|date:"d/m/Y H:i" }}</td></tr>{% endif %}
                     {% if venta.reembolsada %}<tr><td>Reembolsada</td><td>{{ venta.reembolsada_por.username|default:"—" }}</td><td>{{ venta.fecha_reembolso|date:"d/m/Y H:i" }}</td></tr>{% endif %}

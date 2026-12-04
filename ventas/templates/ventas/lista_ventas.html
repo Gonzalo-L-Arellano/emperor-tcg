@@ -42,7 +42,7 @@
                 <option value="{{ vendedor.pk }}" {% if request.GET.vendedor == vendedor.pk|stringformat:"s" %}selected{% endif %}>{{ vendedor.username }}</option>
             {% endfor %}
         </select>
-        <label>Desde <input type="date" name="desde" value="{{ request.GET.desde }}"></label>
+        <label>Desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
         <label>Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
         <button type="submit">Filtrar</button>
         <a href="{% url 'ventas:lista_ventas' %}">Limpiar</a>
