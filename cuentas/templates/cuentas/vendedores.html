@@ -29,7 +29,9 @@
                     <td>{% if vendedor.is_active %}<span class="estado estado-ok">Activo</span>{% else %}<span class="estado estado-peligro">Suspendido</span>{% endif %}</td>
                     <td>
                         <a href="{% url 'cuentas:editar_vendedor' vendedor.pk %}">Editar</a>
-                        <form method="post" action="{% url 'cuentas:cambiar_estado_vendedor' vendedor.pk %}" class="en-linea">
+                        <form method="post" action="{% url 'cuentas:cambiar_estado_vendedor' vendedor.pk %}" class="en-linea"
+                              {% if vendedor.is_active %}data-confirmar="{{ vendedor.get_full_name|default:vendedor.username }} no podrá ingresar al sistema; al intentarlo verá que su cuenta está suspendida. Su historial de ventas se conserva."
+                              data-confirmar-titulo="¿Suspender a {{ vendedor.username }}?" data-confirmar-boton="Suspender" data-confirmar-peligro{% endif %}>
                             {% csrf_token %}
                             <input type="hidden" name="activar" value="{% if vendedor.is_active %}0{% else %}1{% endif %}">
                             <button type="submit"{% if vendedor.is_active %} class="boton-peligro"{% endif %}>{% if vendedor.is_active %}Desactivar{% else %}Activar{% endif %}</button>

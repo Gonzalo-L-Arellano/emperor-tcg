@@ -28,7 +28,9 @@
         </p>
     {% endif %}
     {% if user.es_administrador and carta.activo %}
-        <form method="post" action="{% url 'inventario:pausar_venta_carta' carta.pk %}" class="en-linea">
+        <form method="post" action="{% url 'inventario:pausar_venta_carta' carta.pk %}" class="en-linea"
+              {% if carta.en_venta %}data-confirmar="La carta dejará de venderse en la tienda y el POS. Sigue en el inventario y puedes reanudar su venta cuando quieras."
+              data-confirmar-titulo="¿Pausar la venta de {{ carta.nombre }}?" data-confirmar-boton="Pausar venta"{% endif %}>
             {% csrf_token %}
             <input type="hidden" name="activar" value="{% if carta.en_venta %}0{% else %}1{% endif %}">
             {% if carta.en_venta %}

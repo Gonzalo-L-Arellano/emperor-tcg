@@ -83,7 +83,9 @@
                         {% if user.es_administrador %}
                             · <a href="{% url 'inventario:editar_producto' producto.pk %}">Editar</a>
                             · <a href="{% url 'inventario:kardex_producto' producto.pk %}">Kardex</a>
-                            <form method="post" action="{% url 'inventario:cambiar_estado_producto' producto.pk %}" class="en-linea">
+                            <form method="post" action="{% url 'inventario:cambiar_estado_producto' producto.pk %}" class="en-linea"
+                                  data-confirmar="{{ producto.nombre }} dejará de aparecer en el inventario y en la tienda. Su historial se conserva."
+                                  data-confirmar-titulo="¿Dar de baja este producto?" data-confirmar-boton="Dar de baja" data-confirmar-peligro>
                                 {% csrf_token %}
                                 <input type="hidden" name="activar" value="0">
                                 <button type="submit" class="boton-peligro">Dar de baja</button>

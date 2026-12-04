@@ -26,7 +26,9 @@
                     <td>{% if proveedor.activo %}Activo{% else %}Inactivo{% endif %}</td>
                     <td>
                         <a href="{% url 'inventario:editar_proveedor' proveedor.pk %}">Editar</a>
-                        <form method="post" action="{% url 'inventario:cambiar_estado_proveedor' proveedor.pk %}" class="en-linea">
+                        <form method="post" action="{% url 'inventario:cambiar_estado_proveedor' proveedor.pk %}" class="en-linea"
+                              {% if proveedor.activo %}data-confirmar="{{ proveedor.nombre }} no aparecerá al registrar recepciones. Su historial se conserva."
+                              data-confirmar-titulo="¿Desactivar este proveedor?" data-confirmar-boton="Desactivar" data-confirmar-peligro{% endif %}>
                             {% csrf_token %}
                             <input type="hidden" name="activar" value="{% if proveedor.activo %}0{% else %}1{% endif %}">
                             <button type="submit"{% if proveedor.activo %} class="boton-peligro"{% endif %}>{% if proveedor.activo %}Desactivar{% else %}Activar{% endif %}</button>

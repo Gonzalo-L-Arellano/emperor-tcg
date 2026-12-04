@@ -6,7 +6,9 @@
     <h1>Movimiento de stock</h1>
     <p><strong>{{ nombre }}</strong> · Stock actual: <strong>{{ item.stock }}</strong></p>
 
-    <form method="post">
+    <form method="post" data-confirmar-si="tipo=AJUSTE"
+          data-confirmar="El stock quedará exactamente en la cantidad que escribiste (conteo físico) y la diferencia quedará registrada a tu nombre."
+          data-confirmar-titulo="¿Ajustar el stock?" data-confirmar-boton="Ajustar stock">
         {% csrf_token %}
         {{ form.as_p }}
         <button type="submit">Registrar</button>

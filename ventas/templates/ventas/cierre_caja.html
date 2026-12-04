@@ -34,7 +34,8 @@
     <h2>Cerrar caja</h2>
     <p>Efectivo esperado = efectivo inicial + {{ resumen.total_efectivo|pesos }} en ventas − {{ resumen.compras_efectivo|pesos }} pagados a clientes.
        Después del cierre no se pueden registrar más ventas hoy.</p>
-    <form method="post">
+    <form method="post" data-confirmar="Con la caja cerrada no se pueden registrar más ventas en el local ni pagar compras en efectivo hasta mañana (o hasta que el administrador la reabra)."
+          data-confirmar-titulo="¿Cerrar la caja de hoy?" data-confirmar-boton="Cerrar caja">
         {% csrf_token %}
         {{ form.as_p }}
         <button type="submit">Cerrar caja</button>

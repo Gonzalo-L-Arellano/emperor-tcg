@@ -7,7 +7,8 @@
     <h1>Anular venta {{ venta.folio }}</h1>
     <p>Total {{ venta.total|pesos }} · {{ venta.fecha|date:"d/m/Y H:i" }}.
        {% if venta.estado == "PAGADA" %}El stock de todos sus ítems se repondrá.{% endif %}</p>
-    <form method="post">
+    <form method="post" data-confirmar="La venta {{ venta.folio }} por {{ venta.total|pesos }} quedará anulada{% if venta.estado == 'PAGADA' %} y su stock se repondrá{% endif %}. Esto no se puede deshacer."
+          data-confirmar-titulo="¿Anular la venta {{ venta.folio }}?" data-confirmar-boton="Anular venta" data-confirmar-peligro>
         {% csrf_token %}
         {{ form.as_p }}
         <button type="submit" class="boton-peligro">Anular</button>

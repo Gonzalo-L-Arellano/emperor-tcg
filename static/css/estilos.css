@@ -2220,3 +2220,38 @@ textarea.campo-valido {
 .requisitos-clave li.cumple::before {
     content: "✓";
 }
+
+/* ---------- Ventana de confirmación (static/js/confirmaciones.js) ---------- */
+dialog.confirmacion {
+    width: calc(100% - 2rem);
+    max-width: 440px;
+    padding: 1.5rem 1.5rem 1.25rem;
+    border: 1px solid var(--neon);
+    border-radius: var(--radio);
+    background: var(--panel);
+    color: var(--tinta);
+    box-shadow: 0 0 40px var(--neon-brillo);
+}
+
+dialog.confirmacion::backdrop {
+    background: rgba(5, 2, 10, 0.75);
+    backdrop-filter: blur(2px);
+}
+
+dialog.confirmacion h2 {
+    margin: 0 0 0.5rem;
+    font-family: var(--fuente-titulo);
+    font-size: 1.2rem;
+}
+
+dialog.confirmacion p {
+    margin: 0 0 1.25rem;
+    color: var(--tinta-suave);
+}
+
+.confirmacion-botones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.6rem;
+}

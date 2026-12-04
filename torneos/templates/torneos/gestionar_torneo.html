@@ -28,7 +28,9 @@
         </form>
 
         {% if user.es_administrador %}
-            <form method="post" action="{% url 'torneos:cerrar_inscripciones' torneo.pk %}">
+            <form method="post" action="{% url 'torneos:cerrar_inscripciones' torneo.pk %}"
+                  data-confirmar="Nadie más podrá inscribirse y se apartarán del inventario los premios ({{ torneo.sobres_por_jugador }} por inscrito)."
+                  data-confirmar-titulo="¿Cerrar las inscripciones?" data-confirmar-boton="Cerrar inscripciones">
                 {% csrf_token %}
                 <p>Al cerrar se apartan del inventario los premios: {{ torneo.sobres_por_jugador }} por inscrito.</p>
                 <button type="submit">Cerrar inscripciones</button>

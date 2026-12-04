@@ -134,6 +134,11 @@
             lista.className = "requisitos-clave";
             lista.setAttribute("aria-label", "Requisitos de la contraseña");
             mensajeDe(campo).insertAdjacentElement("afterend", lista);
+            // La lista fija de Django (para quien no tiene JavaScript) se reemplaza por esta, que se marca en verde
+            var ayuda = document.getElementById(campo.id + "_helptext");
+            if (ayuda) {
+                ayuda.hidden = true;
+            }
         }
         lista.innerHTML = "";
         requisitosClave(form, campo).forEach(function (requisito) {
@@ -460,27 +465,32 @@
         form.noValidate = true;  // usamos nuestros mensajes en vez de las burbujas del navegador
 
         campos.forEach(function (campo) {
-            var tocado = false;
+            // «Tocado»: ya salió del campo o ya intentó enviar. Desde ahí se revisa mientras escribe,
+            // así el mensaje se corrige al escribir y no recién al salir (lo que movía el botón al hacer clic).
             campo.addEventListener("input", function () {
                 formatear(campo, false);
                 var regla = campo.getAttribute("data-validar");
                 // El RUT se revisa apenas tiene sus dígitos (incluido el verificador), sin esperar a salir del campo
                 var rutCompleto = regla === "rut" && campo.value.replace(/[^0-9kK]/g, "").length >= 8;
-                if (tocado || regla === "clave" || rutCompleto) {
+                if (campo.dataset.tocado || regla === "clave" || rutCompleto) {
                     revisar(campo);
                 }
             });
             campo.addEventListener("change", function () {
-                tocado = true;
+                campo.dataset.tocado = "1";
                 revisar(campo);
             });
             campo.addEventListener("blur", function () {
-                tocado = true;
+                campo.dataset.tocado = "1";
                 formatear(campo, true);
                 revisar(campo);
             });
             if (campo.getAttribute("aria-invalid") === "true") {
                 campo.classList.add("campo-invalido");  // error que vino del servidor
+            }
+            if (campo.getAttribute("data-validar") === "clave") {
+                // Los requisitos se ven desde que entra al campo, antes de escribir
+                campo.addEventListener("focus", function () { mostrarRequisitosClave(form, campo); });
             }
         });
 
@@ -490,6 +500,7 @@
 
         // En fase de captura: si hay errores, la confirmación (confirmaciones.js) ni siquiera se abre
         form.addEventListener("submit", function (evento) {
+            campos.forEach(function (campo) { campo.dataset.tocado = "1"; });
             var conError = campos.filter(function (campo) { return !revisar(campo); });
             if (conError.length) {
                 evento.preventDefault();

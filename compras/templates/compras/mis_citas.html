@@ -20,7 +20,9 @@
                     </td>
                     <td>
                         {% if cita.estado == "AGENDADA" and cita.fecha_hora > ahora %}
-                            <form method="post" action="{% url 'compras:cancelar_mi_cita' cita.pk %}" class="en-linea">
+                            <form method="post" action="{% url 'compras:cancelar_mi_cita' cita.pk %}" class="en-linea"
+                                  data-confirmar="Se liberará tu horario del {{ cita.fecha_hora|date:'d/m/Y \a \l\a\s H:i' }}. Podrás agendar otra visita después."
+                                  data-confirmar-titulo="¿Cancelar tu visita?" data-confirmar-boton="Cancelar visita" data-confirmar-peligro>
                                 {% csrf_token %}
                                 <button type="submit" class="boton-peligro">Cancelar</button>
                             </form>

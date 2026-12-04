@@ -4,7 +4,8 @@
 
 {% block contenido %}
     <h1>Cambiar contraseña</h1>
-    <form method="post">
+    <form method="post" data-confirmar="Tu contraseña actual dejará de funcionar. La nueva se usará desde tu próximo ingreso."
+          data-confirmar-titulo="¿Cambiar tu contraseña?" data-confirmar-boton="Cambiar contraseña">
         {% csrf_token %}
         {{ form.as_p }}
         <button type="submit">Cambiar</button>

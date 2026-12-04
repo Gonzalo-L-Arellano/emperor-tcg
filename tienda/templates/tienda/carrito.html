@@ -56,7 +56,9 @@
         </table>
 
         <div class="carrito-pie">
-            <form method="post" action="{% url 'tienda:vaciar_carrito' %}">
+            <form method="post" action="{% url 'tienda:vaciar_carrito' %}"
+                  data-confirmar="Se quitarán todos los productos y cartas de tu carrito." data-confirmar-titulo="¿Vaciar el carrito?"
+                  data-confirmar-boton="Vaciar carrito" data-confirmar-peligro>
                 {% csrf_token %}
                 <button type="submit" class="boton-secundario">Vaciar carrito</button>
             </form>

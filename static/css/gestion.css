@@ -529,3 +529,13 @@ body.gestion textarea.campo-invalido {
 body.gestion .campo-aviso {
     background: #fffbeb;
 }
+
+/* Ventana de confirmación con los colores del panel */
+body.gestion dialog.confirmacion {
+    border-color: var(--linea);
+    box-shadow: 0 20px 50px rgba(28, 26, 36, 0.25);
+}
+
+body.gestion dialog.confirmacion::backdrop {
+    background: rgba(28, 26, 36, 0.45);
+}
