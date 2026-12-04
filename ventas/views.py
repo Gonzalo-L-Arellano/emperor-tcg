@@ -14,9 +14,10 @@ from inventario.models import StockCarta, productos_de_tienda
 from inventario.stock import StockInsuficiente
 
 from . import carrito_pos
+from . import caja
 from .caja import CajaError, caja_cerrada, cerrar_caja, resumen_del_dia
 from .forms import AgregarForm, AnularVentaForm, CierreCajaForm, ConfirmarVentaForm
-from .models import CierreCaja, DetalleVenta, Venta, ventas_con_retiro
+from .models import CierreCaja, DetalleVenta, ReaperturaCaja, Venta, ventas_con_retiro
 from .servicios import (
     VentaError, anular_venta, crear_venta, marcar_entregada, marcar_lista_para_retiro, marcar_reembolsada,
 )
@@ -197,7 +198,9 @@ def exportar_ventas(request):
 
 @solo_personal
 def detalle_venta(request, pk):
-    venta = get_object_or_404(Venta.objects.select_related("vendedor", "cliente", "anulada_por"), pk=pk)
+    venta = get_object_or_404(
+        Venta.objects.select_related("vendedor", "cliente", "anulada_por", "entregada_por", "reembolsada_por"), pk=pk
+    )
     return render(request, "ventas/comprobante.html", _contexto_comprobante(venta))
 
 
@@ -356,19 +359,22 @@ def detalle_cierre(request, pk):
 @solo_administrador
 def lista_cierres(request):
     pagina = Paginator(CierreCaja.objects.select_related("usuario"), POR_PAGINA).get_page(request.GET.get("pagina"))
-    return render(request, "ventas/lista_cierres.html", {"pagina": pagina})
+    reaperturas = ReaperturaCaja.objects.select_related("usuario", "cerrado_por")[:20]
+    return render(request, "ventas/lista_cierres.html", {"pagina": pagina, "reaperturas": reaperturas})
 
 
 @solo_administrador
 @require_POST
 def reabrir_caja(request, pk):
-    """Borra el cierre para que se pueda seguir vendiendo y cerrar de nuevo (solo cierres de hoy)."""
+    """Reabre la caja de hoy con motivo; queda registrado quién la reabrió (ventas/caja.py)."""
     cierre = CierreCaja.objects.filter(pk=pk).first()
     if cierre is None:
         messages.info(request, "La caja ya estaba abierta.")  # por ejemplo, el botón se presionó dos veces
-    elif cierre.fecha != timezone.localdate():
-        messages.error(request, "Solo se puede reabrir la caja de hoy.")
-    else:
-        cierre.delete()
-        messages.success(request, "Caja reabierta. Recuerda cerrarla de nuevo al terminar el día.")
+        return redirect("ventas:pos")
+    try:
+        caja.reabrir_caja(cierre, request.user, request.POST.get("motivo", ""))
+    except caja.CajaError as error:
+        messages.error(request, str(error))
+        return redirect("ventas:detalle_cierre", pk=cierre.pk)
+    messages.success(request, "Caja reabierta. Recuerda cerrarla de nuevo al terminar el día.")
     return redirect("ventas:pos")

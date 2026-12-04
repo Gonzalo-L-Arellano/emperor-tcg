@@ -198,8 +198,8 @@ class ErroresAmigablesTests(TestCase):
 
         cierre = cerrar_caja(self.admin, efectivo_inicial=0, efectivo_contado=0)
         reabrir = reverse("ventas:reabrir_caja", args=[cierre.pk])
-        self.assertRedirects(self.client.post(reabrir), reverse("ventas:pos"))
-        respuesta = self.client.post(reabrir, follow=True)
+        self.assertRedirects(self.client.post(reabrir, {"motivo": "Prueba"}), reverse("ventas:pos"))
+        respuesta = self.client.post(reabrir, {"motivo": "Prueba"}, follow=True)
         self.assertContains(respuesta, "La caja ya estaba abierta")
 
     def test_paginas_de_error_propias(self):

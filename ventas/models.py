@@ -217,3 +217,32 @@ class CierreCaja(models.Model):
     @property
     def efectivo_esperado(self):
         return self.efectivo_inicial + self.total_efectivo - self.compras_efectivo
+
+
+class ReaperturaCaja(models.Model):
+    """Registro de cada vez que el administrador reabre la caja del día (ventas/caja.py: reabrir_caja).
+
+    El cierre se borra para poder seguir vendiendo y cerrar de nuevo, pero aquí queda una copia de lo
+    que decía, quién lo reabrió, cuándo y por qué.
+    """
+
+    fecha_caja = models.DateField(help_text="Día de la caja que se reabrió")
+    motivo = models.CharField(max_length=255)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="reaperturas_caja")
+    fecha = models.DateTimeField(auto_now_add=True)
+    # Copia del cierre anulado
+    cerrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="cierres_reabiertos"
+    )
+    fecha_cierre = models.DateTimeField()
+    total_ventas = models.PositiveIntegerField()
+    efectivo_contado = models.PositiveIntegerField()
+    diferencia = models.IntegerField()
+
+    class Meta:
+        verbose_name = "Reapertura de caja"
+        verbose_name_plural = "Reaperturas de caja"
+        ordering = ["-fecha"]
+
+    def __str__(self):
+        return f"Reapertura {self.fecha_caja:%d/%m/%Y} por {self.usuario}"

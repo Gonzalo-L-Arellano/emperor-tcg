@@ -27,4 +27,25 @@
     </table>
 
     {% include "_paginacion.html" %}
+
+    <h2>Reaperturas de caja</h2>
+    <p>Cada vez que se reabre una caja, el cierre se anula y queda aquí con quién la reabrió y por qué.</p>
+    <table>
+        <thead>
+            <tr><th>Caja del día</th><th>Reabrió</th><th>Cuándo</th><th>Motivo</th><th>Cierre anulado (quién · total · diferencia)</th></tr>
+        </thead>
+        <tbody>
+            {% for reapertura in reaperturas %}
+                <tr>
+                    <td>{{ reapertura.fecha_caja|date:"d/m/Y" }}</td>
+                    <td>{{ reapertura.usuario.username }}</td>
+                    <td>{{ reapertura.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ reapertura.motivo }}</td>
+                    <td>{{ reapertura.cerrado_por.username }} · {{ reapertura.total_ventas|pesos }} · {{ reapertura.diferencia }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">No se han reabierto cajas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
 {% endblock %}

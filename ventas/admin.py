@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import CierreCaja, DetalleVenta, Venta
+from .models import CierreCaja, DetalleVenta, ReaperturaCaja, Venta
 
 # Solo lectura: las ventas se crean y anulan desde la app (ventas/servicios.py),
 # que mueve el stock y calcula el IVA.
@@ -38,6 +38,22 @@ class VentaAdmin(admin.ModelAdmin):
 class CierreCajaAdmin(admin.ModelAdmin):
     list_display = ("fecha", "cantidad_ventas", "total_efectivo", "efectivo_contado", "diferencia", "usuario")
     date_hierarchy = "fecha"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ReaperturaCaja)
+class ReaperturaCajaAdmin(admin.ModelAdmin):
+    """Solo lectura: es el registro de auditoría de las cajas reabiertas."""
+
+    list_display = ("fecha_caja", "usuario", "fecha", "motivo", "cerrado_por", "total_ventas", "diferencia")
 
     def has_add_permission(self, request):
         return False

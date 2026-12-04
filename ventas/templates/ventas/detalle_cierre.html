@@ -47,8 +47,13 @@
         {% if user.es_administrador %}
             · <a href="{% url 'ventas:lista_cierres' %}">Historial de cierres</a>
             {% if cierre.fecha == hoy %}
-                <form method="post" action="{% url 'ventas:reabrir_caja' cierre.pk %}" class="en-linea">
+                <form method="post" action="{% url 'ventas:reabrir_caja' cierre.pk %}" class="en-linea"
+                      data-confirmar="La caja quedará abierta para seguir vendiendo y habrá que cerrarla de nuevo. La reapertura queda registrada con tu nombre."
+                      data-confirmar-titulo="¿Reabrir la caja de hoy?" data-confirmar-boton="Reabrir caja" data-confirmar-peligro>
                     {% csrf_token %}
+                    <label class="en-linea">Motivo
+                        <input type="text" name="motivo" required minlength="3" maxlength="255" placeholder="Ej: faltó registrar una venta">
+                    </label>
                     <button type="submit" class="boton-peligro">Reabrir caja</button>
                 </form>
             {% endif %}

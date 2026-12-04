@@ -41,13 +41,18 @@
         <a href="{% url 'inventario:lista_productos' %}">Limpiar</a>
     </form>
 
+    <p class="leyenda-stock" aria-label="Niveles de stock">
+        <span><span class="nivel-stock nivel-ok">Bien</span> sobre el mínimo</span>
+        <span><span class="nivel-stock nivel-bajo"><small>Bajo</small></span> en el mínimo o menos</span>
+        <span><span class="nivel-stock nivel-critico"><small>Crítico</small></span> en el crítico o menos</span>
+    </p>
     <table>
         <thead>
             <tr><th><span class="sr-only">Imagen</span></th><th>SKU</th><th>Nombre</th><th>Categoría</th><th>Expansión</th><th>Precio</th><th>Stock</th><th>Acciones</th></tr>
         </thead>
         <tbody>
             {% for producto in pagina %}
-                <tr>
+                <tr class="fila-{{ producto.estado_stock|lower }}">
                     <td>
                         {% if producto.imagen %}
                             <img src="{{ producto.imagen.url }}" alt="" class="miniatura" loading="lazy">
@@ -60,7 +65,13 @@
                     <td>{{ producto.categoria }}</td>
                     <td>{{ producto.expansion.codigo|default:"—" }}</td>
                     <td>{{ producto.precio|pesos }}</td>
-                    <td class="stock-{{ producto.estado_stock|lower }}">{{ producto.stock }}</td>
+                    <td>
+                        <span class="nivel-stock nivel-{{ producto.estado_stock|lower }}"
+                              title="Bajo: {{ producto.stock_minimo }} o menos · Crítico: {{ producto.stock_critico }} o menos">
+                            {{ producto.stock }}
+                            {% if producto.estado_stock == "CRITICO" %}<small>Crítico</small>{% elif producto.estado_stock == "BAJO" %}<small>Bajo</small>{% endif %}
+                        </span>
+                    </td>
                     <td>
                         <a href="{% url 'inventario:movimiento_producto' producto.pk %}">Stock</a>
                         {% if producto.stock %}· <a href="{% url 'inventario:crear_apertura' %}?producto={{ producto.pk }}">Abrir</a>{% endif %}

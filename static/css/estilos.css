@@ -1671,6 +1671,191 @@ a.resumen-tarjeta:hover {
     font-weight: 700;
 }
 
+/* Nivel de stock en los listados del inventario: etiqueta y fila resaltada.
+   Bajo = naranja, crítico = rojo, bien = verde (con texto, no solo color). */
+.nivel-stock {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.nivel-stock small {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.nivel-ok {
+    color: #0f7a3d;
+    background: #dcfce7;
+}
+
+.nivel-bajo {
+    color: #9a3412;
+    background: #ffedd5;
+    border: 1px solid #fb923c;
+}
+
+.nivel-critico {
+    color: #ffffff;
+    background: #dc2626;
+}
+
+tr.fila-bajo > td:first-child {
+    box-shadow: inset 4px 0 0 #f97316;
+}
+
+tr.fila-critico > td {
+    background: rgba(220, 38, 38, 0.07);
+}
+
+tr.fila-critico > td:first-child {
+    box-shadow: inset 4px 0 0 #dc2626;
+}
+
+.leyenda-stock {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 0.5rem 0 0.75rem;
+    color: var(--tinta-suave);
+    font-size: 0.85rem;
+}
+
+/* Números alineados a la derecha en tablas (montos y cantidades) */
+th.numero,
+td.numero {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Comprobante de venta (forma de boleta, centrado, total destacado a la derecha) ---------- */
+.comprobante {
+    max-width: 640px;
+    margin: 1rem auto 1.5rem;
+    padding: 1.5rem 1.75rem;
+    border: 1px solid var(--neon);
+    border-radius: var(--radio);
+    background: var(--panel);
+    box-shadow: 0 0 24px var(--neon-tenue);
+}
+
+.comprobante-cabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px dashed var(--linea);
+}
+
+.comprobante-cabecera > div:first-child {
+    display: grid;
+    gap: 0.15rem;
+    color: var(--tinta-suave);
+    font-size: 0.9rem;
+}
+
+.comprobante-tienda {
+    font-family: var(--fuente-titulo);
+    font-size: 1.35rem;
+    color: var(--tinta);
+}
+
+.comprobante-folio {
+    display: grid;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--linea);
+    border-radius: 8px;
+    text-align: right;
+}
+
+.comprobante-folio span {
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--tinta-suave);
+}
+
+.comprobante-folio strong {
+    font-family: var(--fuente-mono);
+    font-size: 1.1rem;
+}
+
+.comprobante-datos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 0.5rem 1rem;
+    margin: 1rem 0;
+}
+
+.comprobante-datos dt,
+.comprobante-totales dt {
+    color: var(--tinta-suave);
+    font-size: 0.8rem;
+}
+
+.comprobante-datos dd {
+    margin: 0;
+}
+
+.comprobante-detalle {
+    width: 100%;
+}
+
+.comprobante-totales {
+    display: grid;
+    justify-content: end;
+    gap: 0.25rem;
+    margin: 1rem 0 0;
+}
+
+.comprobante-totales > div {
+    display: grid;
+    grid-template-columns: 9rem 8rem;
+    align-items: baseline;
+}
+
+.comprobante-totales dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.comprobante-total {
+    margin-top: 0.4rem;
+    padding: 0.5rem 0.75rem;
+    border: 2px solid var(--neon);
+    border-radius: 8px;
+    background: var(--neon-tenue);
+}
+
+.comprobante-total dt,
+.comprobante-total dd {
+    color: var(--tinta);
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.comprobante-pie {
+    margin: 1.25rem 0 0;
+    padding-top: 0.75rem;
+    border-top: 1px dashed var(--linea);
+    color: var(--tinta-suave);
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+.registro-venta {
+    max-width: 640px;
+    margin: 0 auto 1.5rem;
+}
+
 /* Lista de deseos: carta agotada en el catálogo y aviso en el menú */
 .insignia-agotada {
     border-color: var(--tinta-suave);
@@ -1894,6 +2079,19 @@ a.resumen-tarjeta:hover {
     .contenido {
         max-width: none;
         padding: 0;
+    }
+
+    .comprobante {
+        max-width: none;
+        margin: 0;
+        border: 1px solid #000000;
+        box-shadow: none;
+        background: #ffffff;
+    }
+
+    .comprobante-total {
+        border-color: #000000;
+        background: none;
     }
 
     h1,

@@ -516,3 +516,39 @@ class RegistrosAjenosTests(TestCase):
         self.assertContains(respuesta, "No encontramos esa visita")
         self.client.force_login(dueno)
         self.assertContains(self.client.get(reverse("ventas:detalle_compra", args=[venta.pk])), venta.folio)
+
+
+class RetroalimentacionCuentasTests(TestCase):
+    """Bloque 1 de la retroalimentación (04-12)."""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_mensaje_al_cambiar_la_clave(self):
+        usuario = crear_usuario("cliente1", email_verificado=True)
+        self.client.force_login(usuario)
+        respuesta = self.client.post(reverse("cuentas:cambiar_clave"), {
+            "old_password": CLAVE, "new_password1": "Otra-Clave-Larga-2026", "new_password2": "Otra-Clave-Larga-2026",
+        }, follow=True)
+        self.assertContains(respuesta, "Tu contraseña fue cambiada")
+
+    def test_vendedor_suspendido_ve_el_aviso_solo_con_la_clave_correcta(self):
+        crear_usuario("vend1", rol=Usuario.Rol.VENDEDOR, is_active=False)
+        url = reverse("cuentas:login")
+        self.assertContains(self.client.post(url, {"username": "vend1", "password": CLAVE}), "Tu cuenta está suspendida")
+        respuesta = self.client.post(url, {"username": "vend1", "password": "otra-clave"})
+        self.assertNotContains(respuesta, "suspendida")
+
+    def test_casilla_de_vendedor_de_confianza(self):
+        admin = crear_usuario("admin1", rol=Usuario.Rol.ADMINISTRADOR)
+        vendedor = crear_usuario("vend1", rol=Usuario.Rol.VENDEDOR, first_name="Ana", last_name="Pérez")
+        self.client.force_login(admin)
+        datos = {"first_name": "Ana", "last_name": "Pérez", "email": "vend1@correo.cl", "telefono": "",
+                 "puede_imprimir_qr": "on"}
+        self.client.post(reverse("cuentas:editar_vendedor", args=[vendedor.pk]), datos)
+        vendedor = Usuario.objects.get(pk=vendedor.pk)
+        self.assertTrue(vendedor.has_perm("inventario.imprimir_qr"))
+        self.assertContains(self.client.get(reverse("cuentas:vendedores")), "Puede imprimir")
+        del datos["puede_imprimir_qr"]
+        self.client.post(reverse("cuentas:editar_vendedor", args=[vendedor.pk]), datos)
+        self.assertFalse(Usuario.objects.get(pk=vendedor.pk).has_perm("inventario.imprimir_qr"))

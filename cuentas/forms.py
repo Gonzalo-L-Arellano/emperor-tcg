@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, UserCreationForm
+from django.contrib.auth.models import Permission
 from django.utils import timezone
 
 from config.correos import enviar_correo
@@ -61,7 +62,26 @@ class RegistroClienteForm(DatosPersonalesMixin, UserCreationForm):
         return usuario
 
 
-class VendedorCreacionForm(RegistroClienteForm):
+class VendedorDeConfianzaMixin(forms.Form):
+    """Casilla «puede imprimir etiquetas QR»: asigna o quita el permiso inventario.imprimir_qr."""
+
+    puede_imprimir_qr = forms.BooleanField(
+        required=False, label="Vendedor de confianza: puede imprimir etiquetas QR de precios"
+    )
+
+    def guardar_confianza(self, vendedor):
+        permiso = Permission.objects.get(codename="imprimir_qr", content_type__app_label="inventario")
+        if self.cleaned_data.get("puede_imprimir_qr"):
+            vendedor.user_permissions.add(permiso)
+        else:
+            vendedor.user_permissions.remove(permiso)
+
+
+def es_de_confianza(vendedor):
+    return vendedor.user_permissions.filter(codename="imprimir_qr", content_type__app_label="inventario").exists()
+
+
+class VendedorCreacionForm(VendedorDeConfianzaMixin, RegistroClienteForm):
     """Lo usa el administrador para crear vendedores."""
 
     def __init__(self, *args, **kwargs):
@@ -73,6 +93,7 @@ class VendedorCreacionForm(RegistroClienteForm):
         usuario.rol = Usuario.Rol.VENDEDOR
         if commit:
             usuario.save()
+            self.guardar_confianza(usuario)
         return usuario
 
 
@@ -91,6 +112,20 @@ class PerfilForm(DatosPersonalesMixin, forms.ModelForm):
         return validar_email_unico(self.cleaned_data["email"], excluir_pk=self.instance.pk)
 
 
+class VendedorEdicionForm(VendedorDeConfianzaMixin, PerfilForm):
+    """El administrador edita un vendedor: sus datos y si es de confianza."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["puede_imprimir_qr"].initial = es_de_confianza(self.instance)
+
+    def save(self, commit=True):
+        vendedor = super().save(commit)
+        if commit:
+            self.guardar_confianza(vendedor)
+        return vendedor
+
+
 class IngresarForm(AuthenticationForm):
     """Login de Django con límite de intentos fallidos (cuentas/seguridad.py)."""
 
@@ -104,10 +139,23 @@ class IngresarForm(AuthenticationForm):
         try:
             datos = super().clean()
         except forms.ValidationError:
+            if self._cuenta_suspendida(username, self.cleaned_data.get("password")):
+                raise forms.ValidationError(
+                    "Tu cuenta está suspendida. Contacta al administrador de la tienda.", code="inactive"
+                )
             registrar_fallo(self.request, username)
             raise
         limpiar_fallos(self.request, username)
         return datos
+
+    @staticmethod
+    def _cuenta_suspendida(username, password):
+        """Django no autentica cuentas desactivadas y muestra «usuario o clave incorrectos». Si la clave es
+        correcta avisamos que está suspendida (solo con la clave correcta, para no revelar qué cuentas existen)."""
+        if not username or not password:
+            return False
+        usuario = Usuario.objects.filter(username=username, is_active=False).first()
+        return usuario is not None and usuario.check_password(password)
 
 
 class RecuperarClaveForm(PasswordResetForm):

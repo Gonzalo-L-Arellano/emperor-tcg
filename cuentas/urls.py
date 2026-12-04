@@ -22,10 +22,7 @@ urlpatterns = [
     path("confirmar-correo/<uidb64>/<token>/", views.verificar_correo, name="verificar_correo"),
     path(
         "perfil/clave/",
-        auth_views.PasswordChangeView.as_view(
-            template_name="cuentas/cambiar_clave.html",
-            success_url=reverse_lazy("cuentas:perfil"),
-        ),
+        views.CambiarClaveView.as_view(),
         name="cambiar_clave",
     ),
     # Recuperar contraseña por correo (vistas de Django; el enlace vence en PASSWORD_RESET_TIMEOUT)

@@ -4,7 +4,7 @@ from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from django.views.decorators.http import require_POST
@@ -12,13 +12,25 @@ from django.views.decorators.http import require_POST
 from config.filtros import estado_pedido
 from ventas.actividad import actividad_del_personal, resumen_del_cliente
 
-from .forms import IngresarForm, PerfilForm, RegistroClienteForm, VendedorCreacionForm
+from .forms import (
+    IngresarForm, PerfilForm, RegistroClienteForm, VendedorCreacionForm, VendedorEdicionForm,
+)
 from .models import Usuario
 from .permisos import solo_administrador
 from .seguridad import enviar_verificacion, token_verificacion
 
 
 # --- Sesión, registro y perfil ---
+
+
+class CambiarClaveView(auth_views.PasswordChangeView):
+    template_name = "cuentas/cambiar_clave.html"
+    success_url = reverse_lazy("cuentas:perfil")
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        messages.success(self.request, "Tu contraseña fue cambiada. Úsala la próxima vez que ingreses.")
+        return respuesta
 
 
 class IngresarView(auth_views.LoginView):
@@ -135,6 +147,14 @@ def verificacion_pendiente(request):
 @solo_administrador
 def vendedores(request):
     lista = Usuario.objects.filter(rol=Usuario.Rol.VENDEDOR).order_by("-is_active", "username")
+    de_confianza = set(
+        Usuario.objects.filter(
+            rol=Usuario.Rol.VENDEDOR, user_permissions__codename="imprimir_qr",
+            user_permissions__content_type__app_label="inventario",
+        ).values_list("pk", flat=True)
+    )
+    for vendedor in lista:
+        vendedor.de_confianza = vendedor.pk in de_confianza
     return render(request, "cuentas/vendedores.html", {"vendedores": lista})
 
 
@@ -157,13 +177,13 @@ def editar_vendedor(request, pk):
     vendedor = get_object_or_404(Usuario, pk=pk, rol=Usuario.Rol.VENDEDOR)
 
     if request.method == "POST":
-        form = PerfilForm(request.POST, instance=vendedor)
+        form = VendedorEdicionForm(request.POST, instance=vendedor)
         if form.is_valid():
             form.save()
             messages.success(request, f"Datos de {vendedor.username} actualizados.")
             return redirect("cuentas:vendedores")
     else:
-        form = PerfilForm(instance=vendedor)
+        form = VendedorEdicionForm(instance=vendedor)
 
     titulo = f"Editar vendedor: {vendedor.username}"
     return render(request, "cuentas/vendedor_form.html", {"form": form, "titulo": titulo})

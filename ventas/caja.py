@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from compras.models import Compra
 
-from .models import CierreCaja, Venta
+from .models import CierreCaja, ReaperturaCaja, Venta
 
 MEDIOS_CAJA = {
     "total_efectivo": Venta.MedioPago.EFECTIVO,
@@ -93,3 +93,21 @@ def cerrar_caja(usuario, efectivo_inicial, efectivo_contado, observacion="", fec
             )
     except IntegrityError:
         raise CajaError("La caja de ese día ya está cerrada.")
+
+
+@transaction.atomic
+def reabrir_caja(cierre, usuario, motivo):
+    """Reabre la caja de hoy: guarda una copia del cierre en ReaperturaCaja (quién, cuándo y por qué)
+    y borra el cierre para poder seguir vendiendo y cerrar de nuevo. Lanza CajaError."""
+    motivo = " ".join((motivo or "").split())
+    if cierre.fecha != timezone.localdate():
+        raise CajaError("Solo se puede reabrir la caja de hoy.")
+    if len(motivo) < 3:
+        raise CajaError("Indica el motivo de la reapertura.")
+    reapertura = ReaperturaCaja.objects.create(
+        fecha_caja=cierre.fecha, motivo=motivo[:255], usuario=usuario, cerrado_por=cierre.usuario,
+        fecha_cierre=cierre.fecha_creacion, total_ventas=cierre.total_ventas,
+        efectivo_contado=cierre.efectivo_contado, diferencia=cierre.diferencia,
+    )
+    cierre.delete()
+    return reapertura

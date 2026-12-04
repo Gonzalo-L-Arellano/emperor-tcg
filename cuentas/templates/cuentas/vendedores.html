@@ -13,6 +13,7 @@
                 <th>Nombre</th>
                 <th>Correo</th>
                 <th>Teléfono</th>
+                <th>Etiquetas QR</th>
                 <th>Estado</th>
                 <th>Acciones</th>
             </tr>
@@ -24,7 +25,8 @@
                     <td>{{ vendedor.get_full_name|default:"—" }}</td>
                     <td>{{ vendedor.email }}</td>
                     <td>{{ vendedor.telefono|default:"—" }}</td>
-                    <td>{% if vendedor.is_active %}Activo{% else %}Inactivo{% endif %}</td>
+                    <td>{% if vendedor.de_confianza %}<span class="estado estado-ok">Puede imprimir</span>{% else %}—{% endif %}</td>
+                    <td>{% if vendedor.is_active %}<span class="estado estado-ok">Activo</span>{% else %}<span class="estado estado-peligro">Suspendido</span>{% endif %}</td>
                     <td>
                         <a href="{% url 'cuentas:editar_vendedor' vendedor.pk %}">Editar</a>
                         <form method="post" action="{% url 'cuentas:cambiar_estado_vendedor' vendedor.pk %}" class="en-linea">
@@ -35,7 +37,7 @@
                     </td>
                 </tr>
             {% empty %}
-                <tr><td colspan="6">Aún no hay vendedores.</td></tr>
+                <tr><td colspan="7">Aún no hay vendedores.</td></tr>
             {% endfor %}
         </tbody>
     </table>

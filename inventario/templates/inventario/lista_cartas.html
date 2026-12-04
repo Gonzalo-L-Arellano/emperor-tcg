@@ -66,7 +66,7 @@
 
     <table>
         <thead>
-            <tr><th><span class="sr-only">Imagen</span></th><th>Código</th><th>Nombre</th><th>Variante</th><th>Rareza</th><th>Tipo</th><th>Color</th><th>Stock total</th></tr>
+            <tr><th><span class="sr-only">Imagen</span></th><th>Código</th><th>Nombre</th><th>Variante</th><th>Rareza</th><th>Tipo</th><th>Color</th><th>Stock total</th><th>Acciones</th></tr>
         </thead>
         <tbody>
             {% for carta in pagina %}
@@ -84,10 +84,11 @@
                     <td>{{ carta.rareza }}</td>
                     <td>{{ carta.get_tipo_display }}</td>
                     <td>{{ carta.get_color_display|default:"—" }}</td>
-                    <td>{{ carta.stock_total|default:0 }}</td>
+                    <td>{% if carta.stock_total %}{{ carta.stock_total }}{% else %}<span class="nivel-stock nivel-critico"><small>Sin stock</small></span>{% endif %}</td>
+                    <td><a class="boton boton-chico" href="{% url 'inventario:detalle_carta' carta.pk %}">Ver ficha</a></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="8">No hay cartas.</td></tr>
+                <tr><td colspan="9">No hay cartas.</td></tr>
             {% endfor %}
         </tbody>
     </table>

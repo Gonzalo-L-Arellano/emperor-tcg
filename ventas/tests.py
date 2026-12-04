@@ -15,7 +15,7 @@ from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Prod
 from inventario.stock import StockInsuficiente, registrar_movimiento
 
 from .caja import CajaError, cerrar_caja, resumen_del_dia
-from .models import CierreCaja, Venta, ventas_con_retiro
+from .models import CierreCaja, ReaperturaCaja, Venta, ventas_con_retiro
 from .servicios import (
     VentaError, anular_venta, calcular_iva, confirmar_pago, crear_venta, crear_venta_pendiente, marcar_entregada,
     marcar_lista_para_retiro, marcar_reembolsada,
@@ -280,6 +280,14 @@ class PermisosVentasTests(DatosBase):
     def test_anonimo_va_al_login(self):
         self.assertEqual(self.client.get(reverse("ventas:pos")).status_code, 302)
 
+    def test_comprobante_con_total_destacado_y_registro_para_el_personal(self):
+        anular_venta(self.venta, self.admin, "Error de digitación")
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(reverse("ventas:detalle_venta", args=[self.venta.pk]))
+        self.assertContains(respuesta, 'class="comprobante-total"')
+        self.assertContains(respuesta, "Registro de la venta")
+        self.assertContains(respuesta, f"<td>{self.admin.username}</td>")
+
     def test_vendedor_ve_ventas_pero_no_anula(self):
         self.client.force_login(self.vendedor)
         self.assertEqual(self.client.get(reverse("ventas:lista_ventas")).status_code, 200)
@@ -439,8 +447,14 @@ class VistasCierreCajaTests(DatosBase):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(reverse("ventas:lista_cierres")).status_code, 200)
         self.assertEqual(self.client.get(reverse("ventas:reabrir_caja", args=[cierre.pk])).status_code, 405)
-        self.client.post(reverse("ventas:reabrir_caja", args=[cierre.pk]))
+        self.client.post(reverse("ventas:reabrir_caja", args=[cierre.pk]))  # sin motivo no se reabre
+        self.assertTrue(CierreCaja.objects.exists())
+        self.client.post(reverse("ventas:reabrir_caja", args=[cierre.pk]), {"motivo": "Faltó registrar una venta"})
         self.assertFalse(CierreCaja.objects.exists())
+        reapertura = ReaperturaCaja.objects.get()
+        self.assertEqual((reapertura.usuario, reapertura.cerrado_por, reapertura.motivo),
+                         (self.admin, self.vendedor, "Faltó registrar una venta"))
+        self.assertContains(self.client.get(reverse("ventas:lista_cierres")), "Faltó registrar una venta")
         crear_venta([(self.stock_nm, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO)  # se puede vender otra vez
 
     def test_vendedor_no_ve_cierres_de_otros_dias(self):
