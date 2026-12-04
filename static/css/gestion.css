@@ -387,8 +387,7 @@ body.gestion .comprobante-total {
 }
 
 body.gestion .totales,
-body.gestion .imagen-carta,
-body.gestion .precio-publico {
+body.gestion .imagen-carta {
     box-shadow: none;
 }
 

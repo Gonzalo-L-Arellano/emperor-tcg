@@ -607,14 +607,13 @@ def detalle_apertura(request, pk):
 
 
 def precio_publico(request, pk):
-    """Página pública a la que lleva el QR pegado en el protector. No requiere iniciar sesión."""
-    stock_carta = get_object_or_404(
-        StockCarta.objects.select_related("carta__expansion"), pk=pk, carta__activo=True
-    )
-    otros = stock_carta.carta.stocks.exclude(pk=stock_carta.pk).filter(stock__gt=0)
-    if not stock_carta.carta.vendible:
-        otros = otros.none()
-    return render(request, "inventario/precio_publico.html", {"stock_carta": stock_carta, "otros": otros})
+    """Dirección corta que lleva el QR pegado en el protector (/inventario/p/<id>/). No requiere iniciar sesión.
+
+    Abre la ficha de la carta en la tienda web, con el estado de la etiqueta destacado, para comprarla ahí
+    mismo. Las etiquetas ya impresas siguen funcionando porque la dirección del QR no cambia.
+    """
+    stock_carta = get_object_or_404(StockCarta, pk=pk, carta__activo=True)
+    return redirect(f"{reverse('tienda:detalle_carta', args=[stock_carta.carta_id])}?estado={stock_carta.estado}")
 
 
 @puede_imprimir_qr

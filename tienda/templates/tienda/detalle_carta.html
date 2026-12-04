@@ -30,13 +30,19 @@
             </dl>
 
             <h2>Disponible en</h2>
+            {% if escaneado_vendido %}
+                <p class="mensaje">La carta {{ escaneado_vendido }} de la etiqueta ya se vendió. Quedan estos estados:</p>
+            {% endif %}
             {% if estados %}
                 <table>
                     <thead><tr><th>Estado <a href="{% url 'guia_estados' %}" title="Qué significa cada estado">(?)</a></th><th>Precio</th><th>Disponibles</th>{% if user.is_authenticated %}<th>Comprar</th>{% endif %}</tr></thead>
                     <tbody>
                         {% for estado in estados %}
-                            <tr>
-                                <td>{{ estado.get_estado_display }}</td>
+                            <tr{% if estado.estado == estado_escaneado %} class="fila-escaneada"{% endif %}>
+                                <td>
+                                    {{ estado.get_estado_display }}
+                                    {% if estado.estado == estado_escaneado %}<span class="insignia-vitrina">En vitrina</span>{% endif %}
+                                </td>
                                 <td><strong class="precio">{{ estado.precio|pesos }}</strong></td>
                                 <td>{{ estado.stock }}</td>
                                 {% if user.is_authenticated %}
@@ -53,7 +59,7 @@
                     </tbody>
                 </table>
                 {% if not user.is_authenticated %}
-                    <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.path|urlencode }}">Inicia sesión para comprar</a></p>
+                    <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.get_full_path|urlencode }}">Inicia sesión para comprar</a></p>
                 {% endif %}
                 <p class="dato">Precios con IVA incluido. Retiro en Av. Apoquindo 5681, Las Condes.</p>
             {% else %}
@@ -73,7 +79,7 @@
                     </form>
                 {% endif %}
             {% elif not estados %}
-                <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.path|urlencode }}">Inicia sesión para que te avisemos</a></p>
+                <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.get_full_path|urlencode }}">Inicia sesión para que te avisemos</a></p>
             {% endif %}
         </div>
     </div>

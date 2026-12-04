@@ -76,7 +76,17 @@ def catalogo_cartas(request):
 def detalle_carta(request, pk):
     carta = get_object_or_404(Carta.objects.select_related("expansion"), pk=pk, activo=True)
     en_deseos = request.user.is_authenticated and Deseo.objects.filter(cliente=request.user, carta=carta).exists()
-    contexto = {"carta": carta, "estados": estados_con_stock(carta), "en_deseos": en_deseos, "seccion_tienda": "cartas"}
+    estados = list(estados_con_stock(carta))
+    # ?estado=NM: se llegó escaneando el QR de la etiqueta de la vitrina (inventario:precio_publico)
+    escaneado = request.GET.get("estado", "")
+    if escaneado not in StockCarta.Estado.values:
+        escaneado = ""
+    # La carta de esa etiqueta ya se vendió, pero quedan otros estados
+    vendido = bool(escaneado and estados) and escaneado not in [stock.estado for stock in estados]
+    contexto = {
+        "carta": carta, "estados": estados, "en_deseos": en_deseos, "seccion_tienda": "cartas",
+        "estado_escaneado": escaneado, "escaneado_vendido": StockCarta.Estado(escaneado).label if vendido else "",
+    }
     return render(request, "tienda/detalle_carta.html", contexto)
 
 

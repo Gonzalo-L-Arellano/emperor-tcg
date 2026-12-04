@@ -6,7 +6,7 @@
 {% block contenido %}
     <h1>Imprimir códigos QR</h1>
     <p>Marca las cartas y la cantidad de etiquetas de cada una (por defecto, una por unidad en stock).
-       La etiqueta no lleva el precio: el QR muestra siempre el precio actual.</p>
+       La etiqueta no lleva el precio: el QR abre la carta en la tienda web, con su precio actual y ese estado destacado, para comprarla ahí mismo.</p>
 
     <form method="get" class="filtros">
         <input type="text" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre o código">

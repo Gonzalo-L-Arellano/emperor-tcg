@@ -442,17 +442,26 @@ class AperturaTests(DatosBase):
 
 @override_settings(SITIO_URL="")
 class QrTests(DatosBase):
-    def test_pagina_publica_sin_login(self):
+    def test_qr_abre_la_ficha_de_la_tienda_sin_login(self):
         respuesta = self.client.get(reverse("inventario:precio_publico", args=[self.stock_nm.pk]))
-        self.assertContains(respuesta, "$15.000")
-        self.assertContains(respuesta, "Agotada")
+        ficha = reverse("tienda:detalle_carta", args=[self.carta.pk])
+        self.assertRedirects(respuesta, f"{ficha}?estado=NM")
 
-    def test_pagina_publica_muestra_precio_actual(self):
+    def test_la_ficha_destaca_el_estado_de_la_etiqueta_con_su_precio_actual(self):
         cambiar_precio(self.stock_nm, 17990, self.admin)
         registrar_movimiento(self.stock_nm, Tipo.ENTRADA, 1, self.admin)
-        respuesta = self.client.get(reverse("inventario:precio_publico", args=[self.stock_nm.pk]))
+        respuesta = self.client.get(reverse("inventario:precio_publico", args=[self.stock_nm.pk]), follow=True)
         self.assertContains(respuesta, "$17.990")
-        self.assertContains(respuesta, "Disponible")
+        self.assertContains(respuesta, "En vitrina")
+        self.assertContains(respuesta, 'class="fila-escaneada"')
+
+    def test_etiqueta_de_un_estado_ya_vendido_avisa_y_muestra_los_otros(self):
+        otro = StockCarta.objects.create(carta=self.carta, estado="LP", precio=12000)
+        registrar_movimiento(otro, Tipo.ENTRADA, 1, self.admin)
+        respuesta = self.client.get(reverse("inventario:precio_publico", args=[self.stock_nm.pk]), follow=True)
+        self.assertContains(respuesta, "de la etiqueta ya se vendió")
+        self.assertContains(respuesta, "$12.000")
+        self.assertNotContains(respuesta, "En vitrina")
 
     def test_pagina_publica_de_carta_inactiva_da_404(self):
         self.carta.activo = False
@@ -841,7 +850,7 @@ class PausarVentaTests(DatosBase):
         self.client.force_login(self.vendedor)
         respuesta = self.client.get(reverse("ventas:pos"), {"busqueda": "gundam"})
         self.assertNotIn(self.stock_nm, list(respuesta.context["cartas"]))
-        publica = self.client.get(reverse("inventario:precio_publico", args=[self.stock_nm.pk]))
+        publica = self.client.get(reverse("inventario:precio_publico", args=[self.stock_nm.pk]), follow=True)
         self.assertContains(publica, "no está a la venta")
         self.assertNotContains(publica, "$15.000")
 
