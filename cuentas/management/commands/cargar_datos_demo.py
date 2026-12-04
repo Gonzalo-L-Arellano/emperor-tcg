@@ -122,7 +122,9 @@ class Command(BaseCommand):
             ("micas", "Micas Emperor TCG (60 unidades)", accesorios, None, 5990, 2),
         ]:
             producto = Producto.objects.create(nombre=nombre, categoria=categoria, expansion=expansion, precio=precio)
-            registrar_movimiento(producto, Tipo.ENTRADA, stock, self.admin, "Stock inicial (demo)")
+            # Costo aproximado del 65% del precio (como cargar_catalogo): da datos a la ganancia y a las recepciones
+            registrar_movimiento(producto, Tipo.ENTRADA, stock, self.admin, "Stock inicial (demo)",
+                                 costo_unitario=int(round(precio * 0.65, -1)))
             self.productos[clave] = producto
 
         # Apertura de 2 cajas de GD01: de ahí salen las cartas sueltas

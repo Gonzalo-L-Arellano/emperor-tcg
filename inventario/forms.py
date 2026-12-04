@@ -377,8 +377,8 @@ class RecepcionForm(Formulario):
 
 
 class SelectConCosto(forms.Select):
-    """Lista de productos que lleva en cada opción el último costo pagado (data-costo), para que el navegador
-    lo proponga en «Costo por unidad» al elegir el producto (se puede cambiar)."""
+    """Lista de productos que lleva en cada opción su costo conocido (data-costo, ver ultimos_costos), para que
+    el navegador lo proponga en «Costo por unidad» al elegir el producto (se puede cambiar)."""
 
     def __init__(self, *args, costos=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -393,12 +393,18 @@ class SelectConCosto(forms.Select):
 
 
 def ultimos_costos():
-    """{producto_id: último costo por unidad pagado a un proveedor}."""
-    costos = {}
+    """{producto_id: costo que se propone en la recepción}.
+
+    El último costo por unidad pagado a un proveedor; si el producto nunca llegó por una recepción, su costo
+    promedio (entradas con costo). Sin ningún costo registrado no se propone nada.
+    """
+    costos = dict(Producto.objects.filter(costo_promedio__gt=0).values_list("pk", "costo_promedio"))
+    ultimos = {}
     for producto_id, costo in DetalleRecepcion.objects.order_by("-recepcion__fecha", "-pk").values_list(
         "producto_id", "costo_unitario"
     ):
-        costos.setdefault(producto_id, costo)
+        ultimos.setdefault(producto_id, costo)
+    costos.update(ultimos)
     return costos
 
 

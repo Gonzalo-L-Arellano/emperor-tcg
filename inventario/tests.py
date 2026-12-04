@@ -1181,3 +1181,9 @@ class HistorialMovimientosTests(DatosBase):
         self.assertEqual(ultimos_costos(), {self.producto.pk: 61000})
         html = str(LineaRecepcionForm(costos=ultimos_costos())["producto"])
         self.assertIn('data-costo="61000"', html)
+
+    def test_sin_recepciones_propone_el_costo_promedio(self):
+        from .forms import ultimos_costos
+        self.assertNotIn(self.producto.pk, ultimos_costos())  # nunca tuvo costo: no se propone nada
+        registrar_movimiento(self.producto, MovimientoStock.Tipo.ENTRADA, 2, self.admin, costo_unitario=40000)
+        self.assertEqual(ultimos_costos()[self.producto.pk], 40000)

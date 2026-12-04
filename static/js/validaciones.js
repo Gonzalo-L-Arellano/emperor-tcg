@@ -424,15 +424,25 @@
                 return;
             }
             var propuesto = "";
-            lista.addEventListener("change", function () {
+            function costoElegido() {
                 var opcion = lista.options[lista.selectedIndex];
-                var valor = opcion ? opcion.getAttribute("data-costo") || "" : "";
+                return opcion ? opcion.getAttribute("data-costo") || "" : "";
+            }
+            function avisarSinCosto() {
+                // Producto elegido que nunca ha tenido costo: se dice en el campo, para que se escriba a mano
+                destino.placeholder = lista.value && !costoElegido() ? "Sin costo anterior" : "";
+            }
+            lista.addEventListener("change", function () {
+                var valor = costoElegido();
                 // Solo propone si el campo está vacío o tiene lo que propuso antes (no pisa lo que escribió la persona)
                 if (!destino.value || destino.value === propuesto) {
                     destino.value = valor;
                     propuesto = valor;
+                    destino.dispatchEvent(new Event("input", { bubbles: true }));
                 }
+                avisarSinCosto();
             });
+            avisarSinCosto();
         });
     }
 

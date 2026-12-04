@@ -12,7 +12,7 @@
         {{ form.as_p }}
 
         <h2>Productos</h2>
-        <p>Llena solo las filas que necesites; las vacías se ignoran.</p>
+        <p>Llena solo las filas que necesites; las vacías se ignoran. Al elegir un producto se propone el último costo pagado por él (puedes cambiarlo).</p>
         {{ formset.management_form }}
         {% if formset.non_form_errors %}<div class="mensaje error">{{ formset.non_form_errors }}</div>{% endif %}
         <table>
