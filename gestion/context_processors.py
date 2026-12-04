@@ -4,6 +4,7 @@ Las plantillas siguen usando {% extends "base.html" %}; base.html extiende `plan
 """
 
 from .consultas import reembolsos_pendientes, retiros_por_preparar
+from .models import Solicitud
 
 # Páginas de la cuenta que el personal también ve dentro del panel
 PAGINAS_CUENTA = {"cuentas:perfil", "cuentas:editar_perfil", "cuentas:cambiar_clave"}
@@ -22,4 +23,5 @@ def panel(request):
     contexto = {"plantilla_base": "base_gestion.html", "aviso_retiros": retiros_por_preparar().count()}
     if request.user.es_administrador:
         contexto["aviso_reembolsos"] = reembolsos_pendientes().count()
+        contexto["aviso_solicitudes"] = Solicitud.objects.filter(estado=Solicitud.Estado.PENDIENTE).count()
     return contexto

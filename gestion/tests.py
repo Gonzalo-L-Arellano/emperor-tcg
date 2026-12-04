@@ -197,3 +197,81 @@ class BuscarTests(DatosGestion):
     def test_sin_resultados_y_folio_inexistente(self):
         self.assertContains(self.buscar("V-999999"), "No se encontró nada")
         self.assertRedirects(self.buscar(""), reverse("gestion:inicio"))
+
+
+class SolicitudesTests(DatosGestion):
+    """Retroalimentación 04-12: el vendedor pide correcciones y el administrador las aprueba o rechaza."""
+
+    def test_anulacion_pedida_por_el_vendedor_y_aprobada(self):
+        from gestion.models import Solicitud
+        venta = self.vender()
+        self.client.force_login(self.vendedor)
+        url = reverse("gestion:solicitar_anulacion", args=[venta.pk])
+        self.client.post(url, {"motivo": "Se cobró dos veces"})
+        self.client.post(url, {"motivo": "Otra vez"})  # una sola pendiente por venta
+        solicitud = Solicitud.objects.get()
+        self.assertEqual((solicitud.tipo, solicitud.solicitante), (Solicitud.Tipo.ANULAR_VENTA, self.vendedor))
+        venta.refresh_from_db()
+        self.assertEqual(venta.estado, Venta.Estado.PAGADA)  # hasta que el admin apruebe
+        self.assertContains(self.client.get(reverse("ventas:detalle_venta", args=[venta.pk])), "ya fue solicitada")
+        # El vendedor no puede resolver
+        self.assertEqual(self.client.post(reverse("gestion:resolver_solicitud", args=[solicitud.pk]), {"accion": "aprobar"}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("gestion:inicio")), 'title="Solicitudes por revisar">1<')
+        self.client.post(reverse("gestion:resolver_solicitud", args=[solicitud.pk]), {"accion": "aprobar", "comentario": "Ok"})
+        venta.refresh_from_db()
+        solicitud.refresh_from_db()
+        self.assertEqual((venta.estado, venta.anulada_por), (Venta.Estado.ANULADA, self.admin))
+        self.assertIn(solicitud.folio, venta.motivo_anulacion)
+        self.assertEqual((solicitud.estado, solicitud.revisada_por), (Solicitud.Estado.APROBADA, self.admin))
+
+    def test_correccion_de_movimiento_registra_la_diferencia(self):
+        from gestion.models import Solicitud
+        mal = registrar_movimiento(self.sobre, MovimientoStock.Tipo.ENTRADA, 10, self.vendedor, "Llegó caja")
+        self.client.force_login(self.vendedor)
+        self.assertContains(self.client.get(reverse("inventario:movimiento_producto", args=[self.sobre.pk])), "Pedir corrección")
+        url = reverse("gestion:solicitar_correccion", args=[mal.pk])
+        self.assertContains(self.client.post(url, {"cantidad_correcta": 10, "motivo": "Error"}), "igual a la registrada")
+        self.client.post(url, {"cantidad_correcta": 1, "motivo": "Eran 1, no 10"})
+        solicitud = Solicitud.objects.get()
+        self.client.force_login(self.admin)
+        self.client.post(reverse("gestion:resolver_solicitud", args=[solicitud.pk]), {"accion": "aprobar"})
+        self.sobre.refresh_from_db()
+        self.assertEqual(self.sobre.stock, 21)  # 20 + 10 - 9
+        correccion = Solicitud.objects.get().movimiento_correccion
+        self.assertEqual((correccion.tipo, correccion.cantidad, correccion.referencia),
+                         (MovimientoStock.Tipo.SALIDA, -9, solicitud.folio))
+        mal.refresh_from_db()
+        self.assertEqual(mal.cantidad, 10)  # el original no se edita
+
+    def test_solo_movimientos_propios_y_recientes(self):
+        ajeno = registrar_movimiento(self.sobre, MovimientoStock.Tipo.ENTRADA, 2, self.admin, "Del admin")
+        antiguo = registrar_movimiento(self.sobre, MovimientoStock.Tipo.SALIDA, 1, self.vendedor, "Roto", causa="MERMA")
+        MovimientoStock.objects.filter(pk=antiguo.pk).update(fecha=timezone.now() - timedelta(days=8))
+        self.client.force_login(self.vendedor)
+        for movimiento in (ajeno, antiguo):
+            respuesta = self.client.get(reverse("gestion:solicitar_correccion", args=[movimiento.pk]), follow=True)
+            self.assertContains(respuesta, "no se puede corregir")
+
+    def test_cambio_de_nombre_del_vendedor_pasa_por_aprobacion(self):
+        from gestion.models import Solicitud
+        self.vendedor.first_name, self.vendedor.last_name, self.vendedor.apellido_materno = "Vale", "Rojas", "Muñoz"
+        self.vendedor.email = "vendedor1@correo.cl"
+        self.vendedor.save()
+        self.client.force_login(self.vendedor)
+        datos = {"first_name": "Valentina", "last_name": "Rojas", "apellido_materno": "Muñoz",
+                 "email": "nuevo@correo.cl", "telefono": ""}
+        respuesta = self.client.post(reverse("cuentas:editar_perfil"), datos)
+        self.assertContains(respuesta, "Explica por qué cambias tu nombre")
+        self.client.post(reverse("cuentas:editar_perfil"), {**datos, "motivo_cambio": "Nombre completo"})
+        self.vendedor.refresh_from_db()
+        self.assertEqual((self.vendedor.first_name, self.vendedor.email), ("Vale", "nuevo@correo.cl"))
+        solicitud = Solicitud.objects.get()
+        self.client.force_login(self.admin)
+        self.client.post(reverse("gestion:resolver_solicitud", args=[solicitud.pk]), {"accion": "rechazar"})
+        self.assertEqual(Solicitud.objects.get().estado, Solicitud.Estado.PENDIENTE)  # rechazar exige comentario
+        self.client.post(reverse("gestion:resolver_solicitud", args=[solicitud.pk]), {"accion": "aprobar"})
+        self.vendedor.refresh_from_db()
+        self.assertEqual(self.vendedor.get_full_name(), "Valentina Rojas Muñoz")
+        self.client.force_login(self.vendedor)
+        self.assertContains(self.client.get(reverse("gestion:mis_solicitudes")), "Aprobada")

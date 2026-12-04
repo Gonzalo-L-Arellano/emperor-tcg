@@ -66,9 +66,14 @@
                 <span class="gestion-grupo">Tienda</span>
                 <a href="{% url 'gestion:torneos' %}" {% if v == "gestion:torneos" or v == "torneos:gestionar_torneo" or v == "torneos:crear_torneo" or v == "torneos:editar_torneo" or v == "torneos:registrar_resultados" or v == "torneos:suspender_torneo" %}aria-current="page"{% endif %}>Torneos</a>
                 {# Cuando exista mazos va aquí: Mazos #}
+                {% if user.es_vendedor %}
+                    <span class="gestion-grupo">Mi cuenta</span>
+                    <a href="{% url 'gestion:mis_solicitudes' %}" {% if v == "gestion:mis_solicitudes" or v == "gestion:solicitar_correccion" %}aria-current="page"{% endif %}>Mis solicitudes</a>
+                {% endif %}
 
                 {% if user.es_administrador %}
                     <span class="gestion-grupo">Administración</span>
+                    <a href="{% url 'gestion:solicitudes' %}" {% if v == "gestion:solicitudes" %}aria-current="page"{% endif %}>Solicitudes{% if aviso_solicitudes %} <span class="gestion-aviso" title="Solicitudes por revisar">{{ aviso_solicitudes }}</span>{% endif %}</a>
                     <a href="{% url 'reportes:panel' %}" {% if v == "reportes:panel" %}aria-current="page"{% endif %}>Reportes</a>
                     <a href="{% url 'cuentas:vendedores' %}" {% if v == "cuentas:vendedores" or v == "cuentas:crear_vendedor" or v == "cuentas:editar_vendedor" %}aria-current="page"{% endif %}>Vendedores</a>
                 {% endif %}

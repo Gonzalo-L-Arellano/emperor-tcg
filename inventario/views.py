@@ -471,7 +471,12 @@ def _vista_movimiento(request, item, movimientos, nombre):
     if permitir_ajuste:
         nombre_url = "inventario:kardex_producto" if isinstance(item, Producto) else "inventario:kardex_carta"
         url_kardex = reverse(nombre_url, args=[item.pk])
-    contexto = {"item": item, "nombre": nombre, "form": form, "movimientos": movimientos[:20], "url_kardex": url_kardex}
+    ultimos = list(movimientos.select_related("usuario")[:20])
+    if request.user.es_vendedor:
+        from gestion.solicitudes import movimiento_corregible
+        for movimiento in ultimos:
+            movimiento.corregible = movimiento_corregible(movimiento, request.user)
+    contexto = {"item": item, "nombre": nombre, "form": form, "movimientos": ultimos, "url_kardex": url_kardex}
     return render(request, "inventario/movimiento.html", contexto)
 
 

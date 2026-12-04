@@ -13,7 +13,8 @@ from config.filtros import estado_pedido
 from ventas.actividad import actividad_del_personal, resumen_del_cliente
 
 from .forms import (
-    CambiarClaveForm, IngresarForm, PerfilForm, RegistroClienteForm, VendedorCreacionForm, VendedorEdicionForm,
+    CambiarClaveForm, IngresarForm, PerfilForm, PerfilVendedorForm, RegistroClienteForm, VendedorCreacionForm,
+    VendedorEdicionForm,
 )
 from .models import Usuario
 from .permisos import solo_administrador
@@ -82,10 +83,17 @@ def perfil(request):
 @login_required
 def editar_perfil(request):
     # Siempre se edita el usuario de la sesión: no se recibe un id por URL
+    clase_form = PerfilVendedorForm if request.user.es_vendedor else PerfilForm
+    nombres_actuales = (request.user.first_name, request.user.last_name, request.user.apellido_materno)
     if request.method == "POST":
-        form = PerfilForm(request.POST, instance=request.user)
+        form = clase_form(request.POST, instance=request.user)
         if form.is_valid():
             usuario = form.save(commit=False)
+            if usuario.es_vendedor and form.cambia_nombre():
+                if not _pedir_cambio_de_nombre(request, form, nombres_actuales):
+                    return render(request, "cuentas/editar_perfil.html", {"form": form})
+                # El nombre no cambia hasta que el administrador apruebe: se guarda el resto
+                usuario.first_name, usuario.last_name, usuario.apellido_materno = nombres_actuales
             cambio_correo = "email" in form.changed_data and usuario.es_cliente
             if cambio_correo:
                 usuario.email_verificado = False  # el correo nuevo se confirma de nuevo
@@ -96,9 +104,27 @@ def editar_perfil(request):
                 messages.success(request, "Tus datos fueron actualizados.")
             return redirect("cuentas:perfil")
     else:
-        form = PerfilForm(instance=request.user)
+        form = clase_form(instance=request.user)
 
     return render(request, "cuentas/editar_perfil.html", {"form": form})
+
+
+def _pedir_cambio_de_nombre(request, form, nombres_actuales):
+    """Vendedor: el cambio de nombre se envía como solicitud al administrador. Devuelve False si no se pudo."""
+    from gestion.solicitudes import SolicitudError, solicitar_cambio_datos
+
+    datos = form.cleaned_data
+    vendedor = Usuario.objects.get(pk=request.user.pk)  # con los nombres actuales (el form ya cambió la instancia)
+    try:
+        solicitud = solicitar_cambio_datos(
+            vendedor, datos["first_name"], datos["last_name"], datos["apellido_materno"], datos["motivo_cambio"]
+        )
+    except SolicitudError as error:
+        form.add_error(None, str(error))
+        request.user.first_name, request.user.last_name, request.user.apellido_materno = nombres_actuales
+        return False
+    messages.info(request, f"Tu cambio de nombre quedó como solicitud {solicitud.folio}: lo aplicará el administrador al aprobarlo.")
+    return True
 
 
 # --- Verificación del correo ---

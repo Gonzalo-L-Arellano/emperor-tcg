@@ -82,8 +82,28 @@
                     {% if venta.entregada %}<tr><td>Entregada al cliente</td><td>{{ venta.entregada_por.username|default:"—" }}</td><td>{{ venta.fecha_entrega|date:"d/m/Y H:i" }}</td></tr>{% endif %}
                     {% if venta.estado == "ANULADA" %}<tr><td>Anulada · {{ venta.motivo_anulacion }}</td><td>{{ venta.anulada_por.username|default:"Sistema" }}</td><td>{{ venta.fecha_anulacion|date:"d/m/Y H:i" }}</td></tr>{% endif %}
                     {% if venta.reembolsada %}<tr><td>Reembolsada</td><td>{{ venta.reembolsada_por.username|default:"—" }}</td><td>{{ venta.fecha_reembolso|date:"d/m/Y H:i" }}</td></tr>{% endif %}
+                    {% for solicitud in venta.solicitudes.all %}
+                        <tr><td>Solicitud de anulación {{ solicitud.folio }} · {{ solicitud.motivo }} ({{ solicitud.get_estado_display|lower }})</td><td>{{ solicitud.solicitante.username }}</td><td>{{ solicitud.fecha|date:"d/m/Y H:i" }}</td></tr>
+                    {% endfor %}
                 </tbody>
             </table>
+
+            {% if user.es_vendedor and venta.estado != "ANULADA" %}
+                {% if solicitud_pendiente %}
+                    <p class="mensaje">La anulación ya fue solicitada ({{ solicitud_pendiente.folio }}) y espera la revisión del administrador.</p>
+                {% else %}
+                    <form method="post" action="{% url 'gestion:solicitar_anulacion' venta.pk %}" class="en-linea"
+                          data-confirmar="El administrador revisará la solicitud. La venta sigue vigente hasta que la apruebe."
+                          data-confirmar-titulo="¿Pedir la anulación de {{ venta.folio }}?" data-confirmar-boton="Enviar solicitud">
+                        {% csrf_token %}
+                        <label>¿Hay un error en esta venta?
+                            <input type="text" name="motivo" required minlength="3" maxlength="255" data-validar="texto" data-minimo="3"
+                                   placeholder="Motivo: ej. se cobró el estado equivocado">
+                        </label>
+                        <button type="submit" class="boton-secundario">Pedir anulación</button>
+                    </form>
+                {% endif %}
+            {% endif %}
         </section>
     {% endif %}
 

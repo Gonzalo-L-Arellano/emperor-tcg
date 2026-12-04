@@ -206,6 +206,7 @@ def detalle_venta(request, pk):
 def _contexto_comprobante(venta):
     return {
         "venta": venta,
+        "solicitud_pendiente": venta.solicitudes.filter(estado="PENDIENTE").first(),
         "detalles": venta.detalles.all(),
         "con_retiro": ventas_con_retiro().filter(pk=venta.pk).exists(),
     }

@@ -1,14 +1,23 @@
+from django.contrib import messages
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from compras.models import Cita
-from cuentas.models import Usuario
 from config.excel import Hoja, respuesta_excel
+from cuentas.models import Usuario
 from cuentas.permisos import solo_administrador, solo_personal
+from inventario.models import MovimientoStock
 from torneos.models import Torneo
 from ventas.models import Venta
 
 from . import consultas
+from .forms import CorreccionMovimientoForm, MotivoSolicitudForm, ResolverSolicitudForm
+from .models import Solicitud
+from .solicitudes import (
+    SolicitudError, aprobar, movimiento_corregible, rechazar, solicitar_anulacion, solicitar_correccion_movimiento,
+)
 
 
 @solo_personal
@@ -81,3 +90,97 @@ def torneos(request):
     """Todos los torneos (también finalizados y suspendidos), para gestionarlos."""
     lista = Torneo.objects.select_related("producto_inscripcion").order_by("-fecha_hora")
     return render(request, "gestion/torneos.html", {"torneos": lista})
+
+
+# --- Solicitudes de corrección (vendedor → administrador) ---
+
+
+@solo_administrador
+def solicitudes(request):
+    lista = Solicitud.objects.select_related(
+        "solicitante", "revisada_por", "venta", "movimiento__producto", "movimiento__stock_carta__carta"
+    )
+    estado = request.GET.get("estado", Solicitud.Estado.PENDIENTE)  # «todas» no filtra
+    if estado in Solicitud.Estado.values:
+        lista = lista.filter(estado=estado)
+    contexto = {
+        "pagina": Paginator(lista, 25).get_page(request.GET.get("pagina")),
+        "estados": Solicitud.Estado.choices,
+        "estado": estado,
+        "form": ResolverSolicitudForm(),
+    }
+    return render(request, "gestion/solicitudes.html", contexto)
+
+
+@solo_administrador
+@require_POST
+def resolver_solicitud(request, pk):
+    solicitud = get_object_or_404(Solicitud, pk=pk)
+    form = ResolverSolicitudForm(request.POST)
+    comentario = form.cleaned_data["comentario"] if form.is_valid() else ""
+    try:
+        if request.POST.get("accion") == "aprobar":
+            solicitud = aprobar(solicitud, request.user, comentario)
+            messages.success(request, f"Solicitud {solicitud.folio} aprobada: el cambio quedó aplicado.")
+        else:
+            solicitud = rechazar(solicitud, request.user, comentario)
+            messages.success(request, f"Solicitud {solicitud.folio} rechazada.")
+    except SolicitudError as error:
+        messages.error(request, str(error))
+    return redirect("gestion:solicitudes")
+
+
+@solo_personal
+def mis_solicitudes(request):
+    if request.user.es_administrador:
+        return redirect("gestion:solicitudes")
+    lista = Solicitud.objects.filter(solicitante=request.user).select_related(
+        "revisada_por", "venta", "movimiento__producto", "movimiento__stock_carta__carta"
+    )
+    return render(request, "gestion/mis_solicitudes.html", {"pagina": Paginator(lista, 25).get_page(request.GET.get("pagina"))})
+
+
+@solo_personal
+@require_POST
+def solicitar_anulacion_venta(request, pk):
+    venta = get_object_or_404(Venta, pk=pk)
+    form = MotivoSolicitudForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, " ".join(form.errors["motivo"]))
+        return redirect("ventas:detalle_venta", pk=venta.pk)
+    try:
+        solicitud = solicitar_anulacion(venta, request.user, form.cleaned_data["motivo"])
+    except SolicitudError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Solicitud {solicitud.folio} enviada: el administrador revisará la anulación.")
+    return redirect("ventas:detalle_venta", pk=venta.pk)
+
+
+@solo_personal
+def solicitar_correccion(request, pk):
+    movimiento = get_object_or_404(
+        MovimientoStock.objects.select_related("producto", "stock_carta__carta"), pk=pk
+    )
+    volver = (
+        reverse("inventario:movimiento_producto", args=[movimiento.producto_id]) if movimiento.producto_id
+        else reverse("inventario:movimiento_carta", args=[movimiento.stock_carta_id])
+    )
+    if not request.user.es_vendedor or not movimiento_corregible(movimiento, request.user):
+        messages.warning(request, "Ese movimiento no se puede corregir con una solicitud.")
+        return redirect(volver)
+    if request.method == "POST":
+        form = CorreccionMovimientoForm(request.POST)
+        if form.is_valid():
+            try:
+                solicitud = solicitar_correccion_movimiento(
+                    movimiento, request.user, form.cleaned_data["cantidad_correcta"], form.cleaned_data["motivo"]
+                )
+            except SolicitudError as error:
+                form.add_error(None, str(error))
+            else:
+                messages.success(request, f"Solicitud {solicitud.folio} enviada: el administrador revisará la corrección.")
+                return redirect(volver)
+    else:
+        form = CorreccionMovimientoForm()
+    return render(request, "gestion/solicitar_correccion.html", {"form": form, "movimiento": movimiento, "volver": volver})

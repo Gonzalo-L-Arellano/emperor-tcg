@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block titulo %}Mis solicitudes · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Mis solicitudes</h1>
+    <p>Para corregir tu nombre, anular una venta o arreglar un movimiento mal digitado, se envía una solicitud y el
+       administrador la aprueba o la rechaza. Se piden desde tu perfil, la ficha de la venta o la página de stock del producto o carta.</p>
+
+    <table>
+        <thead><tr><th>Folio</th><th>Fecha</th><th>Qué pediste</th><th>Motivo</th><th>Estado</th><th>Respuesta</th></tr></thead>
+        <tbody>
+            {% for solicitud in pagina %}
+                <tr>
+                    <td>{{ solicitud.folio }}</td>
+                    <td>{{ solicitud.fecha|date:"d/m/Y H:i" }}</td>
+                    <td><strong>{{ solicitud.get_tipo_display }}</strong><br>{{ solicitud.detalle }}</td>
+                    <td>{{ solicitud.motivo }}</td>
+                    <td>
+                        {% if solicitud.pendiente %}<span class="estado estado-aviso">Pendiente</span>
+                        {% elif solicitud.estado == "APROBADA" %}<span class="estado estado-ok">Aprobada</span>
+                        {% else %}<span class="estado estado-peligro">Rechazada</span>{% endif %}
+                    </td>
+                    <td>{% if solicitud.revisada_por %}{{ solicitud.revisada_por.username }} · {{ solicitud.fecha_revision|date:"d/m/Y H:i" }}{% if solicitud.comentario %}: {{ solicitud.comentario }}{% endif %}{% else %}—{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">Aún no has enviado solicitudes.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include "_paginacion.html" %}
+{% endblock %}

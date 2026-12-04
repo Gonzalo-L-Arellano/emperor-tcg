@@ -133,6 +133,28 @@ class PerfilForm(DatosPersonalesMixin, FormularioModelo):
         return validar_email_unico(self.cleaned_data["email"], excluir_pk=self.instance.pk)
 
 
+class PerfilVendedorForm(PerfilForm):
+    """El vendedor edita su perfil: el correo y el celular se guardan; el nombre y los apellidos se envían
+    como solicitud al administrador (gestion/solicitudes.py), con un motivo."""
+
+    NOMBRES = ("first_name", "last_name", "apellido_materno")
+    validaciones_navegador = {"motivo_cambio": "texto"}
+    motivo_cambio = forms.CharField(
+        max_length=255, required=False, label="Motivo del cambio de nombre",
+        widget=forms.TextInput(attrs={"data-minimo": 3}),
+        help_text="Solo si cambias tu nombre o apellidos: el cambio lo aprueba el administrador.",
+    )
+
+    def cambia_nombre(self):
+        return any(campo in self.changed_data for campo in self.NOMBRES)
+
+    def clean(self):
+        datos = super().clean()
+        if self.cambia_nombre() and len(" ".join((datos.get("motivo_cambio") or "").split())) < 3:
+            self.add_error("motivo_cambio", "Explica por qué cambias tu nombre (el administrador lo revisará).")
+        return datos
+
+
 class VendedorEdicionForm(VendedorDeConfianzaMixin, PerfilForm):
     """El administrador edita un vendedor: sus datos y si es de confianza."""
 

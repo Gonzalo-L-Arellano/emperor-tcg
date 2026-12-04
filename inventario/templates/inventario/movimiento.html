@@ -18,7 +18,7 @@
     {% if url_kardex %}<p><a href="{{ url_kardex }}">Ver kardex completo (con costos y exportación)</a></p>{% endif %}
     <table>
         <thead>
-            <tr><th>Fecha</th><th>Tipo</th><th>Cambio</th><th>Stock</th><th>Motivo</th><th>Usuario</th></tr>
+            <tr><th>Fecha</th><th>Tipo</th><th>Cambio</th><th>Stock</th><th>Motivo</th><th>Usuario</th>{% if user.es_vendedor %}<th><span class="sr-only">Acciones</span></th>{% endif %}</tr>
         </thead>
         <tbody>
             {% for movimiento in movimientos %}
@@ -29,9 +29,12 @@
                     <td>{{ movimiento.stock_anterior }} → {{ movimiento.stock_nuevo }}</td>
                     <td>{% if movimiento.causa %}{{ movimiento.get_causa_display }}: {% endif %}{{ movimiento.motivo }}</td>
                     <td>{{ movimiento.usuario.username|default:"—" }}</td>
+                    {% if user.es_vendedor %}
+                        <td>{% if movimiento.corregible %}<a href="{% url 'gestion:solicitar_correccion' movimiento.pk %}">¿Error? Pedir corrección</a>{% endif %}</td>
+                    {% endif %}
                 </tr>
             {% empty %}
-                <tr><td colspan="6">Sin movimientos.</td></tr>
+                <tr><td colspan="7">Sin movimientos.</td></tr>
             {% endfor %}
         </tbody>
     </table>
