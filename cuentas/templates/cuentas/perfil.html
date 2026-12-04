@@ -5,6 +5,9 @@
 
 {% block contenido %}
     <h1>Mi perfil</h1>
+    {% if user.falta_apellido_materno %}
+        <p class="mensaje warning">Falta tu apellido materno. <a href="{% url 'cuentas:editar_perfil' %}">Complétalo en tus datos</a>.</p>
+    {% endif %}
     <dl>
         <dt>Usuario</dt><dd>{{ user.username }}</dd>
         <dt>Nombre</dt><dd>{{ user.get_full_name|default:"—" }}</dd>

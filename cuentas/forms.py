@@ -24,13 +24,26 @@ def validar_email_unico(email, excluir_pk=None):
 
 
 class DatosPersonalesMixin:
-    """Nombre, apellido y celular con formato válido (registro, perfil y vendedores)."""
+    """Nombre, apellido paterno, apellido materno y celular con formato válido (registro, perfil y vendedores).
+    Los tres nombres son obligatorios en los formularios."""
+
+    ETIQUETAS = {"first_name": "Nombre", "last_name": "Apellido paterno", "apellido_materno": "Apellido materno"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nombre, etiqueta in self.ETIQUETAS.items():
+            if nombre in self.fields:
+                self.fields[nombre].required = True
+                self.fields[nombre].label = etiqueta
 
     def clean_first_name(self):
         return validar_nombre_persona(self.cleaned_data.get("first_name"), "El nombre")
 
     def clean_last_name(self):
-        return validar_nombre_persona(self.cleaned_data.get("last_name"), "El apellido")
+        return validar_nombre_persona(self.cleaned_data.get("last_name"), "El apellido paterno")
+
+    def clean_apellido_materno(self):
+        return validar_nombre_persona(self.cleaned_data.get("apellido_materno"), "El apellido materno")
 
     def clean_telefono(self):
         return normalizar_celular(self.cleaned_data.get("telefono"))
@@ -53,7 +66,7 @@ class RegistroClienteForm(MensajesPropios, DatosPersonalesMixin, UserCreationFor
 
     class Meta:
         model = Usuario
-        fields = ("username", "first_name", "last_name", "email", "telefono")
+        fields = ("username", "first_name", "last_name", "apellido_materno", "email", "telefono")
         labels = {"telefono": "Celular (opcional)"}
         help_texts = {"telefono": "9 dígitos, ej: 9 1234 5678."}
 
@@ -112,7 +125,7 @@ class PerfilForm(DatosPersonalesMixin, FormularioModelo):
 
     class Meta:
         model = Usuario
-        fields = ("first_name", "last_name", "email", "telefono")
+        fields = ("first_name", "last_name", "apellido_materno", "email", "telefono")
         labels = {"telefono": "Celular (opcional)"}
         help_texts = {"telefono": "9 dígitos, ej: 9 1234 5678."}
 
@@ -174,7 +187,7 @@ class IngresarForm(MensajesPropios, AuthenticationForm):
 def datos_para_comparar_clave(form):
     """La lista de requisitos del navegador compara la clave nueva con los datos del usuario."""
     usuario = form.user
-    datos = [usuario.username, usuario.first_name, usuario.last_name, usuario.email]
+    datos = [usuario.username, usuario.first_name, usuario.last_name, usuario.apellido_materno, usuario.email]
     form.fields["new_password1"].widget.attrs["data-datos-usuario"] = "|".join(dato for dato in datos if dato)
 
 

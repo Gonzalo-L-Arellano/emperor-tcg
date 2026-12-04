@@ -82,16 +82,23 @@ class Command(BaseCommand):
     # --- Usuarios ---
 
     def crear_usuarios(self):
-        self.admin = Usuario.objects.create_superuser("admin", "admin@example.com", CLAVE, first_name="Dueño")
-        self.vendedor = Usuario.objects.create_user(
-            "vendedor", "vendedor@example.com", CLAVE, rol=Usuario.Rol.VENDEDOR, first_name="Vale", last_name="Rojas"
+        self.admin = Usuario.objects.create_superuser(
+            "admin", "admin@example.com", CLAVE, first_name="Dueño", last_name="Tienda", apellido_materno="Emperor"
         )
-        nombres = [("Diego", "Muñoz"), ("Camila", "Soto"), ("Matías", "Pérez"), ("Fernanda", "Díaz"), ("Tomás", "Vega")]
+        self.vendedor = Usuario.objects.create_user(
+            "vendedor", "vendedor@example.com", CLAVE, rol=Usuario.Rol.VENDEDOR, first_name="Vale", last_name="Rojas",
+            apellido_materno="Muñoz",
+        )
+        nombres = [
+            ("Diego", "Muñoz", "Tapia"), ("Camila", "Soto", "Reyes"), ("Matías", "Pérez", "Castro"),
+            ("Fernanda", "Díaz", "Rojas"), ("Tomás", "Vega", "Silva"),
+        ]
         self.clientes = [
             Usuario.objects.create_user(
-                f"cliente{i}", f"cliente{i}@example.com", CLAVE, first_name=n, last_name=a, email_verificado=True
+                f"cliente{i}", f"cliente{i}@example.com", CLAVE, first_name=n, last_name=p, apellido_materno=m,
+                email_verificado=True,
             )
-            for i, (n, a) in enumerate(nombres, start=1)
+            for i, (n, p, m) in enumerate(nombres, start=1)
         ]
 
     # --- Inventario ---

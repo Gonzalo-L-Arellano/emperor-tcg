@@ -25,6 +25,9 @@ class Usuario(AbstractUser):
     email_verificado = models.BooleanField(
         default=False, help_text="El cliente abrió el enlace de confirmación enviado a su correo"
     )
+    # last_name (de Django) es el apellido paterno; el materno va aparte. Los formularios exigen ambos;
+    # en la base queda opcional para no romper las cuentas que existían antes del cambio.
+    apellido_materno = models.CharField(max_length=150, blank=True)
 
     objects = UsuarioManager()
 
@@ -34,6 +37,14 @@ class Usuario(AbstractUser):
 
     def __str__(self):
         return f"{self.username} ({self.get_rol_display()})"
+
+    def get_full_name(self):
+        """Nombre, apellido paterno y materno (Django solo usa nombre y last_name)."""
+        return " ".join(parte for parte in (self.first_name, self.last_name, self.apellido_materno) if parte).strip()
+
+    @property
+    def falta_apellido_materno(self):
+        return bool(self.first_name or self.last_name) and not self.apellido_materno
 
     def save(self, *args, **kwargs):
         # El personal lo crea el administrador: su correo no se confirma por enlace

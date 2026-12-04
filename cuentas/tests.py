@@ -70,7 +70,7 @@ class RegistroTests(TestCase):
         datos = {
             "username": "nuevo",
             "first_name": "Ana",
-            "last_name": "Pérez",
+            "last_name": "Pérez", "apellido_materno": "Rojas",
             "email": "ana@correo.cl",
             "telefono": "912345678",
             "password1": "Gundam-clave-2026",
@@ -119,7 +119,7 @@ class PerfilTests(TestCase):
         self.client.force_login(usuario)
         self.client.post(
             reverse("cuentas:editar_perfil"),
-            {"first_name": "Nuevo", "last_name": "Nombre", "email": "nuevo@correo.cl", "telefono": "9 1234 5678"},
+            {"first_name": "Nuevo", "last_name": "Nombre", "apellido_materno": "Rojas", "email": "nuevo@correo.cl", "telefono": "9 1234 5678"},
         )
         usuario.refresh_from_db()
         otro.refresh_from_db()
@@ -131,7 +131,7 @@ class PerfilTests(TestCase):
         self.client.force_login(usuario)
         self.client.post(
             reverse("cuentas:editar_perfil"),
-            {"first_name": "A", "last_name": "B", "email": "cliente1@correo.cl", "rol": Usuario.Rol.ADMINISTRADOR},
+            {"first_name": "A", "last_name": "B", "apellido_materno": "Rojas", "email": "cliente1@correo.cl", "rol": Usuario.Rol.ADMINISTRADOR},
         )
         usuario.refresh_from_db()
         self.assertEqual(usuario.rol, Usuario.Rol.CLIENTE)
@@ -166,6 +166,7 @@ class GestionVendedoresTests(TestCase):
             reverse("cuentas:crear_vendedor"),
             {
                 "username": "vendedor2",
+                "first_name": "Vale", "last_name": "Rojas", "apellido_materno": "Muñoz",
                 "email": "v2@correo.cl",
                 "password1": "Gundam-clave-2026",
                 "password2": "Gundam-clave-2026",
@@ -179,7 +180,7 @@ class GestionVendedoresTests(TestCase):
         self.client.force_login(self.admin)
         self.client.post(
             reverse("cuentas:editar_vendedor", args=[self.vendedor.pk]),
-            {"first_name": "Luis", "last_name": "Soto", "email": "vendedor1@correo.cl", "telefono": ""},
+            {"first_name": "Luis", "last_name": "Soto", "apellido_materno": "Rojas", "email": "vendedor1@correo.cl", "telefono": ""},
         )
         self.vendedor.refresh_from_db()
         self.assertEqual(self.vendedor.first_name, "Luis")
@@ -326,7 +327,7 @@ class PrivacidadTests(TestCase):
         admin = Usuario.objects.create_user("admin1", password=CLAVE, rol=Usuario.Rol.ADMINISTRADOR)
         self.client.force_login(admin)
         self.client.post(reverse("cuentas:crear_vendedor"), {
-            "username": "vende2", "first_name": "Vale", "last_name": "Rojas", "email": "vale@correo.cl",
+            "username": "vende2", "first_name": "Vale", "last_name": "Rojas", "apellido_materno": "Rojas", "email": "vale@correo.cl",
             "telefono": "", "password1": "Gundam-clave-2026", "password2": "Gundam-clave-2026",
         })
         self.assertTrue(Usuario.objects.filter(username="vende2", rol=Usuario.Rol.VENDEDOR).exists())
@@ -355,7 +356,7 @@ class ValidacionesDatosPersonalesTests(TestCase):
 
     def test_registro_y_perfil_aplican_las_reglas(self):
         datos = {
-            "username": "nuevo", "first_name": "Diego2", "last_name": "Muñoz", "email": "d@correo.cl",
+            "username": "nuevo", "first_name": "Diego2", "last_name": "Muñoz", "apellido_materno": "Rojas", "email": "d@correo.cl",
             "telefono": "12345", "password1": "Gundam-clave-2026", "password2": "Gundam-clave-2026",
             "acepta_privacidad": "on",
         }
@@ -369,7 +370,7 @@ class ValidacionesDatosPersonalesTests(TestCase):
         self.client.login(username="nuevo", password="Gundam-clave-2026")
         respuesta = self.client.post(
             reverse("cuentas:editar_perfil"),
-            {"first_name": "Diego", "last_name": "M", "email": "d@correo.cl", "telefono": "+56 9 1111 2222"},
+            {"first_name": "Diego", "last_name": "M", "apellido_materno": "Rojas", "email": "d@correo.cl", "telefono": "+56 9 1111 2222"},
         )
         self.assertEqual(Usuario.objects.get(username="nuevo").telefono, "+56911112222")
 
@@ -448,7 +449,7 @@ class VerificarCorreoTests(TestCase):
     def test_cambiar_el_correo_pide_confirmarlo_de_nuevo(self):
         usuario = crear_usuario("cliente1", email_verificado=True)
         self.client.force_login(usuario)
-        datos = {"first_name": "Ana", "last_name": "Pérez", "email": "nuevo@correo.cl", "telefono": ""}
+        datos = {"first_name": "Ana", "last_name": "Pérez", "apellido_materno": "Rojas", "email": "nuevo@correo.cl", "telefono": ""}
         self.client.post(reverse("cuentas:editar_perfil"), datos)
         usuario.refresh_from_db()
         self.assertFalse(usuario.email_verificado)
@@ -521,6 +522,19 @@ class RegistrosAjenosTests(TestCase):
 class RetroalimentacionCuentasTests(TestCase):
     """Bloque 1 de la retroalimentación (04-12)."""
 
+    def test_apellido_paterno_y_materno_obligatorios(self):
+        usuario = crear_usuario("cliente1", first_name="Ana", last_name="Pérez", email_verificado=True)
+        self.assertTrue(usuario.falta_apellido_materno)
+        self.client.force_login(usuario)
+        self.assertContains(self.client.get(reverse("cuentas:perfil")), "Falta tu apellido materno")
+        datos = {"first_name": "Ana", "last_name": "Pérez", "email": "cliente1@correo.cl", "telefono": ""}
+        respuesta = self.client.post(reverse("cuentas:editar_perfil"), datos)
+        self.assertContains(respuesta, "Apellido materno")
+        self.assertIn("apellido_materno", respuesta.context["form"].errors)
+        self.client.post(reverse("cuentas:editar_perfil"), {**datos, "apellido_materno": "Soto"})
+        usuario.refresh_from_db()
+        self.assertEqual(usuario.get_full_name(), "Ana Pérez Soto")
+
     def setUp(self):
         cache.clear()
 
@@ -543,7 +557,7 @@ class RetroalimentacionCuentasTests(TestCase):
         admin = crear_usuario("admin1", rol=Usuario.Rol.ADMINISTRADOR)
         vendedor = crear_usuario("vend1", rol=Usuario.Rol.VENDEDOR, first_name="Ana", last_name="Pérez")
         self.client.force_login(admin)
-        datos = {"first_name": "Ana", "last_name": "Pérez", "email": "vend1@correo.cl", "telefono": "",
+        datos = {"first_name": "Ana", "last_name": "Pérez", "apellido_materno": "Rojas", "email": "vend1@correo.cl", "telefono": "",
                  "puede_imprimir_qr": "on"}
         self.client.post(reverse("cuentas:editar_vendedor", args=[vendedor.pk]), datos)
         vendedor = Usuario.objects.get(pk=vendedor.pk)

@@ -65,6 +65,7 @@ def clientes(texto=""):
     if texto:
         lista = lista.filter(
             Q(username__icontains=texto) | Q(first_name__icontains=texto) | Q(last_name__icontains=texto)
+            | Q(apellido_materno__icontains=texto)
             | Q(email__icontains=texto) | Q(telefono__icontains=texto)
         )
     return lista.order_by("-ultima_compra", "username")

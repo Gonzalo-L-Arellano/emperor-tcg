@@ -35,10 +35,10 @@ PRECIO_MINIMO = {"C": 300, "U": 500, "R": 990, "LR": 2990}
 MINIMO_VARIANTE = {"PLUS": 5990, "PLUS_PLUS": 49990}
 
 CUENTAS = [
-    # usuario, clave, rol, nombre, apellido, correo
-    ("admin", "Emperor-Admin-2026", Usuario.Rol.ADMINISTRADOR, "Dueño", "Emperor", "emperortcgcontacto@gmail.com"),
-    ("vendedor", "Emperor-Venta-2026", Usuario.Rol.VENDEDOR, "Valentina", "Rojas", "vendedor@emperortcg.cl"),
-    ("cliente", "Emperor-Cliente-2026", Usuario.Rol.CLIENTE, "Gonzalo", "Leyton", "gonzaloleytonhd@gmail.com"),
+    # usuario, clave, rol, nombre, apellido paterno, apellido materno, correo
+    ("admin", "Emperor-Admin-2026", Usuario.Rol.ADMINISTRADOR, "Dueño", "Tienda", "Emperor", "emperortcgcontacto@gmail.com"),
+    ("vendedor", "Emperor-Venta-2026", Usuario.Rol.VENDEDOR, "Valentina", "Rojas", "Muñoz", "vendedor@emperortcg.cl"),
+    ("cliente", "Emperor-Cliente-2026", Usuario.Rol.CLIENTE, "Gonzalo", "Leyton", "Arellano", "gonzaloleytonhd@gmail.com"),
 ]
 
 PROVEEDOR = {"nombre": "Distribuidora de ejemplo", "rut": "76.086.428-5", "contacto": "Ventas mayoristas"}
@@ -93,11 +93,11 @@ class Command(BaseCommand):
         ))
 
     def crear_cuentas(self):
-        for usuario, clave, rol, nombre, apellido, correo in CUENTAS:
+        for usuario, clave, rol, nombre, paterno, materno, correo in CUENTAS:
             if Usuario.objects.filter(username=usuario).exists():
                 self.stdout.write(self.style.WARNING(f"La cuenta «{usuario}» ya existía: no se cambió su clave."))
                 continue
-            datos = {"rol": rol, "first_name": nombre, "last_name": apellido}
+            datos = {"rol": rol, "first_name": nombre, "last_name": paterno, "apellido_materno": materno}
             if rol == Usuario.Rol.ADMINISTRADOR:
                 Usuario.objects.create_superuser(usuario, correo, clave, **datos)
             else:

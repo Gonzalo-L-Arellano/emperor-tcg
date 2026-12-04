@@ -16,7 +16,10 @@ class UsuarioAdminForm(MensajesPropios, UserChangeForm):
         return validar_nombre_persona(self.cleaned_data.get("first_name"))
 
     def clean_last_name(self):
-        return validar_nombre_persona(self.cleaned_data.get("last_name"), "El apellido")
+        return validar_nombre_persona(self.cleaned_data.get("last_name"), "El apellido paterno")
+
+    def clean_apellido_materno(self):
+        return validar_nombre_persona(self.cleaned_data.get("apellido_materno"), "El apellido materno")
 
     def clean_telefono(self):
         return normalizar_celular(self.cleaned_data.get("telefono"))
@@ -31,7 +34,8 @@ class UsuarioAdminForm(MensajesPropios, UserChangeForm):
 @admin.register(Usuario)
 class UsuarioAdmin(UserAdmin):
     form = UsuarioAdminForm
-    list_display = ("username", "email", "email_verificado", "first_name", "last_name", "rol", "is_active")
+    search_fields = ("username", "first_name", "last_name", "apellido_materno", "email")
+    list_display = ("username", "email", "email_verificado", "first_name", "last_name", "apellido_materno", "rol", "is_active")
     list_filter = ("rol", "is_active", "email_verificado", "is_staff")
-    fieldsets = UserAdmin.fieldsets + (("Datos de la tienda", {"fields": ("rol", "telefono", "email_verificado")}),)
+    fieldsets = UserAdmin.fieldsets + (("Datos de la tienda", {"fields": ("apellido_materno", "rol", "telefono", "email_verificado")}),)
     add_fieldsets = UserAdmin.add_fieldsets + (("Datos de la tienda", {"fields": ("rol", "telefono")}),)
