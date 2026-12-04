@@ -4,6 +4,7 @@ from django import forms
 from django.forms import formset_factory
 from django.utils import timezone
 
+from config.formularios import Formulario, FormularioModelo
 from config.validadores import CANTIDAD_MAXIMA, PRECIO_MAXIMO
 from inventario.models import Carta, StockCarta
 
@@ -11,7 +12,9 @@ from . import horario
 from .models import CartaBuscada, Compra
 
 
-class CartaBuscadaForm(forms.ModelForm):
+class CartaBuscadaForm(FormularioModelo):
+    validaciones_navegador = {"vigente_hasta": "fecha-futura"}
+
     class Meta:
         model = CartaBuscada
         fields = ("carta", "estado_minimo", "cantidad", "porcentaje", "vigente_hasta", "destacada")
@@ -50,7 +53,7 @@ class CartaBuscadaForm(forms.ModelForm):
         return cantidad
 
 
-class AgendarForm(forms.Form):
+class AgendarForm(Formulario):
     """Qué cartas buscadas trae el cliente (y cuántas) y en qué bloque viene."""
 
     def __init__(self, *args, buscadas, bloques, **kwargs):
@@ -84,7 +87,7 @@ class AgendarForm(forms.Form):
         return datos
 
 
-class LineaTasacionForm(forms.Form):
+class LineaTasacionForm(Formulario):
     """Una carta de la visita, revisada en la tienda."""
 
     cantidad = forms.IntegerField(min_value=0, max_value=99, label="Compra")
@@ -98,7 +101,7 @@ class LineaTasacionForm(forms.Form):
 LineasTasacionFormSet = formset_factory(LineaTasacionForm, extra=0)
 
 
-class CierreCompraForm(forms.Form):
+class CierreCompraForm(Formulario):
     medio_pago = forms.ChoiceField(choices=Compra.MedioPago.choices, label="Se le paga con")
     observacion = forms.CharField(
         label="Observación (opcional)", required=False, max_length=500, widget=forms.Textarea(attrs={"rows": 2})

@@ -1,9 +1,12 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, UserCreationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm, PasswordChangeForm, PasswordResetForm, SetPasswordForm, UserCreationForm,
+)
 from django.contrib.auth.models import Permission
 from django.utils import timezone
 
 from config.correos import enviar_correo
+from config.formularios import Formulario, FormularioModelo, MensajesPropios
 from config.validadores import normalizar_celular, validar_nombre_persona
 
 from .models import Usuario
@@ -33,9 +36,14 @@ class DatosPersonalesMixin:
         return normalizar_celular(self.cleaned_data.get("telefono"))
 
 
-class RegistroClienteForm(DatosPersonalesMixin, UserCreationForm):
+MENSAJE_CLAVES_DISTINTAS = "Las dos contraseñas no coinciden. Escríbelas igual."
+
+
+class RegistroClienteForm(MensajesPropios, DatosPersonalesMixin, UserCreationForm):
     """Registro público. El rol NO es un campo: siempre queda como Cliente.
     Exige aceptar la política de privacidad y guarda cuándo se aceptó."""
+
+    error_messages = {**UserCreationForm.error_messages, "password_mismatch": MENSAJE_CLAVES_DISTINTAS}
 
     email = forms.EmailField(label="Correo electrónico")
     acepta_privacidad = forms.BooleanField(
@@ -62,7 +70,7 @@ class RegistroClienteForm(DatosPersonalesMixin, UserCreationForm):
         return usuario
 
 
-class VendedorDeConfianzaMixin(forms.Form):
+class VendedorDeConfianzaMixin(Formulario):
     """Casilla «puede imprimir etiquetas QR»: asigna o quita el permiso inventario.imprimir_qr."""
 
     puede_imprimir_qr = forms.BooleanField(
@@ -97,7 +105,7 @@ class VendedorCreacionForm(VendedorDeConfianzaMixin, RegistroClienteForm):
         return usuario
 
 
-class PerfilForm(DatosPersonalesMixin, forms.ModelForm):
+class PerfilForm(DatosPersonalesMixin, FormularioModelo):
     """Datos personales editables (por el propio usuario o por el administrador para un vendedor)."""
 
     email = forms.EmailField(label="Correo electrónico")
@@ -126,8 +134,13 @@ class VendedorEdicionForm(VendedorDeConfianzaMixin, PerfilForm):
         return vendedor
 
 
-class IngresarForm(AuthenticationForm):
+class IngresarForm(MensajesPropios, AuthenticationForm):
     """Login de Django con límite de intentos fallidos (cuentas/seguridad.py)."""
+
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        "invalid_login": "Usuario o contraseña incorrectos. Revisa mayúsculas y minúsculas.",
+    }
 
     def clean(self):
         username = self.cleaned_data.get("username")
@@ -158,7 +171,34 @@ class IngresarForm(AuthenticationForm):
         return usuario is not None and usuario.check_password(password)
 
 
-class RecuperarClaveForm(PasswordResetForm):
+def datos_para_comparar_clave(form):
+    """La lista de requisitos del navegador compara la clave nueva con los datos del usuario."""
+    usuario = form.user
+    datos = [usuario.username, usuario.first_name, usuario.last_name, usuario.email]
+    form.fields["new_password1"].widget.attrs["data-datos-usuario"] = "|".join(dato for dato in datos if dato)
+
+
+class CambiarClaveForm(MensajesPropios, PasswordChangeForm):
+    error_messages = {
+        **PasswordChangeForm.error_messages,
+        "password_mismatch": MENSAJE_CLAVES_DISTINTAS,
+        "password_incorrect": "Tu contraseña actual no es correcta.",
+    }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        datos_para_comparar_clave(self)
+
+
+class RestablecerClaveForm(MensajesPropios, SetPasswordForm):
+    error_messages = {**SetPasswordForm.error_messages, "password_mismatch": MENSAJE_CLAVES_DISTINTAS}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        datos_para_comparar_clave(self)
+
+
+class RecuperarClaveForm(MensajesPropios, PasswordResetForm):
     """Recuperar contraseña: igual que el de Django, pero envía con config/correos.py
     (si el correo falla, la página no se cae; el error queda en el log)."""
 

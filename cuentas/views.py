@@ -13,7 +13,7 @@ from config.filtros import estado_pedido
 from ventas.actividad import actividad_del_personal, resumen_del_cliente
 
 from .forms import (
-    IngresarForm, PerfilForm, RegistroClienteForm, VendedorCreacionForm, VendedorEdicionForm,
+    CambiarClaveForm, IngresarForm, PerfilForm, RegistroClienteForm, VendedorCreacionForm, VendedorEdicionForm,
 )
 from .models import Usuario
 from .permisos import solo_administrador
@@ -24,6 +24,7 @@ from .seguridad import enviar_verificacion, token_verificacion
 
 
 class CambiarClaveView(auth_views.PasswordChangeView):
+    form_class = CambiarClaveForm
     template_name = "cuentas/cambiar_clave.html"
     success_url = reverse_lazy("cuentas:perfil")
 

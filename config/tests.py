@@ -302,3 +302,62 @@ class ValidacionesAuditoriaTests(TestCase):
         self.assertIn("contacto", errores)
         self.assertIn("telefono", errores)
         self.assertIn("cliente_nombre", ConfirmarVentaForm({"medio_pago": "EFECTIVO", "descuento": 0, "cliente_nombre": "R2-D2"}).errors)
+
+
+class ValidacionDosCapasTests(TestCase):
+    """Retroalimentación 04-12: mensajes propios en el servidor y reglas para el navegador."""
+
+    def test_mensajes_propios_en_vez_de_los_de_django(self):
+        from inventario.forms import MovimientoForm, ProductoForm
+
+        form = MovimientoForm({"tipo": "ENTRADA", "cantidad": "abc"})
+        form.is_valid()
+        self.assertEqual(form.errors["cantidad"], ["Escribe un número entero, sin puntos, comas ni letras."])
+        self.assertEqual(form.errors["motivo"], ["Completa este campo."])
+        form = ProductoForm({"nombre": "x" * 300})
+        form.is_valid()
+        self.assertEqual(form.errors["nombre"], ["Máximo 250 caracteres (escribiste 300)."])
+
+    def test_reglas_para_el_navegador(self):
+        from cuentas.forms import RegistroClienteForm
+        from inventario.forms import CartaForm, MovimientoForm, ProveedorForm
+
+        registro = RegistroClienteForm()
+        self.assertEqual(registro.fields["telefono"].widget.attrs["data-validar"], "celular")
+        self.assertEqual(registro.fields["password1"].widget.attrs["data-validar"], "clave")
+        self.assertIn("Debes aceptar", registro.fields["acepta_privacidad"].widget.attrs["data-mensaje-requerido"])
+        proveedor = ProveedorForm()
+        self.assertEqual(proveedor.fields["rut"].widget.attrs["data-validar"], "rut")
+        self.assertEqual(proveedor.fields["telefono"].widget.attrs["data-validar"], "telefono")
+        self.assertEqual(CartaForm().fields["codigo"].widget.attrs["data-duplicado"], "carta")
+        movimiento = MovimientoForm(permitir_ajuste=True)
+        self.assertEqual(movimiento.fields["causa"].widget.attrs["data-mostrar-si"], "tipo=SALIDA")
+        self.assertEqual(movimiento.fields["costo_unitario"].widget.attrs["data-mostrar-si"], "tipo=ENTRADA")
+
+    def test_reglas_propias_de_contrasena(self):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError
+
+        usuario = Usuario(username="gonzalo", first_name="Gonzalo", email="gonzalo@correo.cl")
+        for clave, mensaje in [
+            ("Ab1", "al menos 8 caracteres"), ("solo-letras", "una letra y un número"),
+            ("Gonzalo-2026", "se parece demasiado"), ("password1", "muy común"),
+        ]:
+            with self.assertRaises(ValidationError) as error:
+                validate_password(clave, usuario)
+            self.assertIn(mensaje, " ".join(error.exception.messages))
+        validate_password("Emperor-Tienda-2026", usuario)
+
+    def test_aviso_de_duplicados(self):
+        expansion = Expansion.objects.create(codigo="GD01", nombre="Newtype Rising")
+        carta = Carta.objects.create(codigo="GD01-001", nombre="Gundam", expansion=expansion,
+                                     rareza="LR", tipo="UNIDAD", color="AZUL")
+        vendedor = Usuario.objects.create_user("vendedor1", password=CLAVE, rol=Usuario.Rol.VENDEDOR)
+        url = reverse("inventario:verificar_duplicado")
+        self.assertEqual(self.client.get(url, {"tipo": "carta", "valor": "GD01-001"}).status_code, 302)  # anónimo
+        self.client.force_login(vendedor)
+        datos = self.client.get(url, {"tipo": "carta", "valor": "gd01-001", "junto": "NORMAL"}).json()
+        self.assertTrue(datos["existe"])
+        self.assertIn(reverse("inventario:detalle_carta", args=[carta.pk]), datos["enlace"])
+        self.assertFalse(self.client.get(url, {"tipo": "carta", "valor": "GD01-001", "junto": "PLUS"}).json()["existe"])
+        self.assertFalse(self.client.get(url, {"tipo": "carta", "valor": "GD01-001", "excluir": carta.pk}).json()["existe"])

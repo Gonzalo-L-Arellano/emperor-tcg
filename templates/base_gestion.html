@@ -13,6 +13,8 @@
     {# estilos.css trae los componentes; gestion.css los pasa a tema claro #}
     <link rel="stylesheet" href="{% static 'css/estilos.css' %}">
     <link rel="stylesheet" href="{% static 'css/gestion.css' %}">
+    {# Validación de formularios y ventanas de confirmación (funcionan sin estos scripts; son una ayuda) #}
+    <script src="{% static 'js/validaciones.js' %}" defer></script>
     {% block head_extra %}{% endblock %}
 </head>
 <body class="gestion">

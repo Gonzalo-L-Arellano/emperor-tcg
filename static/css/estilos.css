@@ -2160,3 +2160,63 @@ td.numero {
     margin: 0.25rem 0 0;
     color: var(--tinta-suave);
 }
+
+/* ---------- Validación de formularios en el navegador (static/js/validaciones.js) ---------- */
+input.campo-invalido,
+select.campo-invalido,
+textarea.campo-invalido {
+    border-color: var(--peligro) !important;
+    box-shadow: 0 0 0 3px rgba(255, 59, 78, 0.18);
+}
+
+input.campo-valido,
+select.campo-valido,
+textarea.campo-valido {
+    border-color: var(--exito) !important;
+}
+
+.campo-mensaje {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--peligro-suave);
+    font-size: 0.82rem;
+    font-weight: 500;
+}
+
+.campo-mensaje:empty {
+    display: none;
+}
+
+.campo-aviso {
+    display: block;
+    margin-top: 0.35rem;
+    padding: 0.35rem 0.6rem;
+    border-left: 3px solid var(--aviso);
+    border-radius: 4px;
+    background: rgba(255, 181, 71, 0.12);
+    color: var(--tinta);
+    font-size: 0.85rem;
+}
+
+.requisitos-clave {
+    margin: 0.4rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+    color: var(--tinta-suave);
+}
+
+.requisitos-clave li::before {
+    content: "○";
+    display: inline-block;
+    width: 1.2rem;
+}
+
+.requisitos-clave li.cumple {
+    color: var(--exito);
+    font-weight: 600;
+}
+
+.requisitos-clave li.cumple::before {
+    content: "✓";
+}

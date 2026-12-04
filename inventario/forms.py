@@ -2,8 +2,10 @@ from django import forms
 from django.core.files.uploadedfile import UploadedFile
 from django.core.validators import FileExtensionValidator
 from django.db.models import Q
+from django.urls import reverse
 from django.utils import timezone
 
+from config.formularios import Formulario, FormularioModelo
 from config.imagenes import reducir_imagen
 from config.validadores import (
     CANTIDAD_MAXIMA, PRECIO_MAXIMO, TEXTO_LARGO_MAXIMO, normalizar_rut, normalizar_telefono, validar_codigo_barras,
@@ -32,7 +34,19 @@ def validar_imagen(imagen):
     return imagen
 
 
-class ProductoForm(forms.ModelForm):
+def avisar_duplicado(form, campo, tipo, junto=None):
+    """Marca un campo para que el navegador avise de inmediato si el dato ya existe (inventario:verificar_duplicado).
+    Es solo un aviso para no llenar todo el formulario: el servidor igual rechaza el duplicado al guardar."""
+    atributos = form.fields[campo].widget.attrs
+    atributos["data-duplicado"] = tipo
+    atributos["data-duplicado-url"] = reverse("inventario:verificar_duplicado")
+    if junto:
+        atributos["data-duplicado-junto"] = junto
+    if getattr(form, "instance", None) is not None and form.instance.pk:
+        atributos["data-duplicado-excluir"] = form.instance.pk
+
+
+class ProductoForm(FormularioModelo):
     """Datos del producto. El stock NO está aquí: se cambia con movimientos."""
 
     class Meta:
@@ -64,11 +78,14 @@ class ProductoForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Solo categorías activas, pero se mantiene la actual al editar aunque la hayan desactivado
+        avisar_duplicado(self, "nombre", "producto")
+        self.fields["nombre"].widget.attrs["data-minimo"] = 3
+        self.fields["stock_critico"].widget.attrs["data-no-mayor-que"] = "stock_minimo"
         # Expansiones desactivadas (anuladas) no se ofrecen, salvo la que ya tiene al editar
         self.fields["expansion"].queryset = Expansion.objects.filter(
             Q(activa=True) | Q(pk=self.instance.expansion_id)
         )
+        # Solo categorías activas, pero se mantiene la actual al editar aunque la hayan desactivado
         self.fields["categoria"].queryset = categorias_de_tienda().filter(
             Q(activo=True) | Q(pk=self.instance.categoria_id)
         )
@@ -99,7 +116,9 @@ class ProductoCrearForm(ProductoForm):
     stock_inicial = forms.IntegerField(min_value=0, max_value=CANTIDAD_MAXIMA, initial=0, label="Stock inicial")
 
 
-class CartaForm(forms.ModelForm):
+class CartaForm(FormularioModelo):
+    validaciones_navegador = {"codigo": "codigo-carta"}
+
     class Meta:
         model = Carta
         fields = ("codigo", "variante", "nombre", "expansion", "rareza", "tipo", "color", "imagen")
@@ -107,6 +126,9 @@ class CartaForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        avisar_duplicado(self, "codigo", "carta", junto="variante")
+        # Elige la expansión sola según el código (GD02-… → GD02); se puede cambiar
+        self.fields["codigo"].widget.attrs["data-expansion-desde-codigo"] = "expansion"
         # Expansiones desactivadas (anuladas) no se ofrecen; las «Próximamente» sí, para precargar sus cartas
         self.fields["expansion"].queryset = Expansion.objects.filter(
             Q(activa=True) | Q(pk=self.instance.expansion_id)
@@ -122,11 +144,17 @@ class CartaForm(forms.ModelForm):
         return validar_imagen(self.cleaned_data.get("imagen"))
 
 
-class ExpansionForm(forms.ModelForm):
+class ExpansionForm(FormularioModelo):
+    validaciones_navegador = {"codigo": "codigo-expansion", "fecha_lanzamiento": "fecha-lanzamiento"}
+
     class Meta:
         model = Expansion
         fields = ("codigo", "nombre", "fecha_lanzamiento")
         widgets = {"fecha_lanzamiento": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        avisar_duplicado(self, "codigo", "expansion")
 
     def clean_codigo(self):
         return validar_codigo_expansion(self.cleaned_data["codigo"])
@@ -138,7 +166,7 @@ class ExpansionForm(forms.ModelForm):
         return validar_fecha_lanzamiento(self.cleaned_data.get("fecha_lanzamiento"))
 
 
-class CategoriaForm(forms.ModelForm):
+class CategoriaForm(FormularioModelo):
     class Meta:
         model = Categoria
         fields = ("nombre", "descripcion")
@@ -146,6 +174,10 @@ class CategoriaForm(forms.ModelForm):
     descripcion = forms.CharField(
         required=False, max_length=TEXTO_LARGO_MAXIMO, label="Descripción", widget=forms.Textarea(attrs={"rows": 3})
     )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        avisar_duplicado(self, "nombre", "categoria")
 
     def clean_nombre(self):
         nombre = validar_texto(self.cleaned_data.get("nombre"), "El nombre")
@@ -155,7 +187,7 @@ class CategoriaForm(forms.ModelForm):
         return nombre
 
 
-class StockCartaForm(forms.Form):
+class StockCartaForm(Formulario):
     """Agrega un estado nuevo a una carta, con su precio y stock inicial."""
 
     estado = forms.ChoiceField(choices=StockCarta.Estado.choices)
@@ -173,11 +205,11 @@ class StockCartaForm(forms.Form):
         return datos
 
 
-class PrecioForm(forms.Form):
+class PrecioForm(Formulario):
     precio = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, label="Precio")
 
 
-class AperturaForm(forms.ModelForm):
+class AperturaForm(FormularioModelo):
     class Meta:
         model = Apertura
         fields = ("producto", "cantidad", "observacion")
@@ -196,7 +228,9 @@ class AperturaForm(forms.ModelForm):
         return cantidad
 
 
-class CartaAperturaForm(forms.Form):
+class CartaAperturaForm(Formulario):
+    validaciones_navegador = {"codigo": "codigo-carta"}
+
     """Una fila de cartas obtenidas en una apertura (cartas en inglés)."""
 
     codigo = forms.CharField(max_length=20, label="Código")
@@ -228,7 +262,7 @@ class CartaAperturaForm(forms.Form):
 CartasAperturaFormSet = forms.formset_factory(CartaAperturaForm, extra=15)
 
 
-class ImportarForm(forms.Form):
+class ImportarForm(Formulario):
     archivo = forms.FileField(
         label="Archivo Excel (.xlsx)",
         validators=[FileExtensionValidator(["xlsx"], "Solo se aceptan archivos .xlsx.")],
@@ -241,7 +275,7 @@ class ImportarForm(forms.Form):
         return archivo
 
 
-class MovimientoForm(forms.Form):
+class MovimientoForm(Formulario):
     """Entrada, salida o (solo administrador) ajuste de stock desde el inventario."""
 
     tipo = forms.ChoiceField()
@@ -268,9 +302,13 @@ class MovimientoForm(forms.Form):
         opciones = [(Tipo.ENTRADA, Tipo.ENTRADA.label), (Tipo.SALIDA, Tipo.SALIDA.label)]
         if permitir_ajuste:
             opciones.append((Tipo.AJUSTE, Tipo.AJUSTE.label))
+            # El costo solo se pide en las entradas (el navegador lo oculta en salidas y ajustes)
+            self.fields["costo_unitario"].widget.attrs["data-mostrar-si"] = f"tipo={Tipo.ENTRADA}"
         else:
             del self.fields["costo_unitario"]  # los costos los maneja el administrador
         self.fields["tipo"].choices = opciones
+        # La causa solo se pide en las salidas
+        self.fields["causa"].widget.attrs["data-mostrar-si"] = f"tipo={Tipo.SALIDA}"
 
     def clean(self):
         datos = super().clean()
@@ -289,12 +327,18 @@ class MovimientoForm(forms.Form):
 # --- Proveedores y recepciones ---
 
 
-class ProveedorForm(forms.ModelForm):
+class ProveedorForm(FormularioModelo):
+    validaciones_navegador = {"telefono": "telefono"}
+
     class Meta:
         model = Proveedor
         fields = ("nombre", "rut", "contacto", "telefono", "email", "notas")
 
     notas = forms.CharField(required=False, max_length=TEXTO_LARGO_MAXIMO, widget=forms.Textarea(attrs={"rows": 3}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        avisar_duplicado(self, "rut", "proveedor")
 
     def clean_nombre(self):
         return validar_texto(self.cleaned_data.get("nombre"), "El nombre")
@@ -312,7 +356,9 @@ class ProveedorForm(forms.ModelForm):
         return rut
 
 
-class RecepcionForm(forms.Form):
+class RecepcionForm(Formulario):
+    validaciones_navegador = {"fecha_documento": "fecha-no-futura"}
+
     proveedor = forms.ModelChoiceField(queryset=Proveedor.objects.filter(activo=True))
     documento = forms.CharField(max_length=50, label="N° de factura o guía")
     fecha_documento = forms.DateField(
@@ -330,7 +376,7 @@ class RecepcionForm(forms.Form):
         return fecha
 
 
-class LineaRecepcionForm(forms.Form):
+class LineaRecepcionForm(Formulario):
     producto = forms.ModelChoiceField(queryset=Producto.objects.none(), required=False)
     cantidad = forms.IntegerField(min_value=1, max_value=CANTIDAD_MAXIMA, required=False)
     costo_unitario = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, required=False, label="Costo por unidad ($)")

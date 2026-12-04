@@ -3,12 +3,13 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.forms import UserChangeForm
 
+from config.formularios import MensajesPropios
 from config.validadores import normalizar_celular, validar_nombre_persona
 
 from .models import Usuario
 
 
-class UsuarioAdminForm(UserChangeForm):
+class UsuarioAdminForm(MensajesPropios, UserChangeForm):
     """El panel de administración de Django valida igual que el sitio (celular, nombres y correo único)."""
 
     def clean_first_name(self):

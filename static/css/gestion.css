@@ -518,3 +518,14 @@ body.gestion .pos h2 {
         background: none;
     }
 }
+
+/* Validación de formularios: mismos componentes de estilos.css con los colores del panel */
+body.gestion input.campo-invalido,
+body.gestion select.campo-invalido,
+body.gestion textarea.campo-invalido {
+    box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.12);
+}
+
+body.gestion .campo-aviso {
+    background: #fffbeb;
+}

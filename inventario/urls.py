@@ -42,6 +42,8 @@ urlpatterns = [
     # Kardex (solo administrador)
     path("productos/<int:pk>/kardex/", views.kardex_producto, name="kardex_producto"),
     path("cartas/stock/<int:pk>/kardex/", views.kardex_carta, name="kardex_carta"),
+    # Aviso de duplicados mientras se llena un formulario
+    path("verificar-duplicado/", views.verificar_duplicado, name="verificar_duplicado"),
     # Historial
     path("movimientos/", views.lista_movimientos, name="lista_movimientos"),
     # Apertura de sellado

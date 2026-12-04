@@ -1,11 +1,12 @@
 from django import forms
 
+from config.formularios import Formulario
 from config.validadores import CANTIDAD_MAXIMA, MONTO_CAJA_MAXIMO, validar_nombre_persona, validar_texto
 
 from .models import Venta
 
 
-class AgregarForm(forms.Form):
+class AgregarForm(Formulario):
     """Agregar un producto o carta al carrito del POS."""
 
     tipo = forms.ChoiceField(choices=[("producto", "Producto"), ("carta", "Carta")], widget=forms.HiddenInput)
@@ -13,7 +14,7 @@ class AgregarForm(forms.Form):
     cantidad = forms.IntegerField(min_value=1, max_value=CANTIDAD_MAXIMA, initial=1)
 
 
-class ConfirmarVentaForm(forms.Form):
+class ConfirmarVentaForm(Formulario):
     medio_pago = forms.ChoiceField(
         choices=[(valor, nombre) for valor, nombre in Venta.MedioPago.choices if valor != Venta.MedioPago.WEBPAY]
     )
@@ -24,14 +25,14 @@ class ConfirmarVentaForm(forms.Form):
         return validar_nombre_persona(self.cleaned_data.get("cliente_nombre"), "El nombre del cliente")
 
 
-class AnularVentaForm(forms.Form):
+class AnularVentaForm(Formulario):
     motivo = forms.CharField(max_length=255, label="Motivo de la anulación")
 
     def clean_motivo(self):
         return validar_texto(self.cleaned_data.get("motivo"), "El motivo", minimo=3)
 
 
-class CierreCajaForm(forms.Form):
+class CierreCajaForm(Formulario):
     efectivo_inicial = forms.IntegerField(min_value=0, max_value=MONTO_CAJA_MAXIMO, initial=0, label="Efectivo inicial ($)",
                                           help_text="Fondo con que abrió la caja")
     efectivo_contado = forms.IntegerField(min_value=0, max_value=MONTO_CAJA_MAXIMO, label="Efectivo contado ($)",

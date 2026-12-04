@@ -1,9 +1,10 @@
 from django.conf import settings
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -11,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from config.excel import Hoja, respuesta_excel
 from config.filtros import estado_pedido, fecha_valida, filtrar_ids, id_valido
+from config.validadores import normalizar_rut
 from cuentas.permisos import administrador_o_permiso, solo_administrador, solo_personal
 
 from . import qr
@@ -812,3 +814,51 @@ def kardex_producto(request, pk):
 def kardex_carta(request, pk):
     stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk)
     return _kardex(request, stock_carta, str(stock_carta), reverse("inventario:detalle_carta", args=[stock_carta.carta_id]))
+
+
+# --- Aviso de duplicados mientras se llena un formulario (static/js/validaciones.js) ---
+
+
+@solo_personal
+def verificar_duplicado(request):
+    """Responde en JSON si un dato ya existe, para avisar antes de llenar todo el formulario.
+
+    GET tipo=carta|producto|expansion|categoria|proveedor, valor=…, junto=… (variante de la carta),
+    excluir=pk (al editar). Solo es un aviso: el formulario igual rechaza el duplicado al guardar.
+    """
+    tipo = request.GET.get("tipo", "")
+    valor = " ".join(request.GET.get("valor", "").split())[:150]
+    excluir = id_valido(request.GET.get("excluir"))
+    encontrado, enlace, texto = None, "", ""
+    if valor:
+        if tipo == "carta":
+            variante = request.GET.get("junto") or Carta.Variante.NORMAL
+            encontrado = Carta.objects.filter(codigo__iexact=valor, variante=variante).exclude(pk=excluir).first()
+            if encontrado:
+                texto = f"La carta {encontrado} ya existe."
+                enlace = reverse("inventario:detalle_carta", args=[encontrado.pk])
+        elif tipo == "producto":
+            encontrado = productos_de_tienda().filter(nombre__iexact=valor, activo=True).exclude(pk=excluir).first()
+            if encontrado:
+                texto = f"Ya existe el producto «{encontrado.nombre}» ({encontrado.sku})."
+                enlace = f"{reverse('inventario:lista_productos')}?busqueda={encontrado.sku}"
+        elif tipo == "expansion":
+            encontrado = Expansion.objects.filter(codigo__iexact=valor).exclude(pk=excluir).first()
+            if encontrado:
+                texto = f"La expansión {encontrado} ya existe."
+                enlace = reverse("inventario:lista_expansiones")
+        elif tipo == "categoria":
+            encontrado = categorias_de_tienda().filter(nombre__iexact=valor).exclude(pk=excluir).first()
+            if encontrado:
+                texto = f"La categoría «{encontrado.nombre}» ya existe."
+                enlace = reverse("inventario:lista_categorias")
+        elif tipo == "proveedor":
+            try:
+                rut = normalizar_rut(valor)
+            except ValidationError:
+                rut = None
+            encontrado = rut and Proveedor.objects.filter(rut=rut).exclude(pk=excluir).first()
+            if encontrado:
+                texto = f"Ya existe el proveedor {encontrado.nombre} con ese RUT."
+                enlace = reverse("inventario:lista_proveedores")
+    return JsonResponse({"existe": bool(encontrado), "mensaje": texto, "enlace": enlace})

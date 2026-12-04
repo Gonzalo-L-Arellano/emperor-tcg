@@ -1,5 +1,6 @@
 from django import forms
 
+from config.formularios import Formulario, FormularioModelo
 from config.validadores import (
     PRECIO_MAXIMO, TEXTO_LARGO_MAXIMO, validar_fecha_futura, validar_id_bandai, validar_nombre_persona, validar_texto,
 )
@@ -12,7 +13,9 @@ from .models import Torneo
 POSICIONES_REPARTO = 8
 
 
-class TorneoForm(forms.ModelForm):
+class TorneoForm(FormularioModelo):
+    validaciones_navegador = {"fecha_hora": "fecha-futura"}
+
     """Datos del torneo + valor de inscripción + reparto de premios (porcentaje por posición)."""
 
     precio = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, label="Valor de inscripción ($)")
@@ -30,6 +33,7 @@ class TorneoForm(forms.ModelForm):
         self.fields["cupos"].min_value = 1
         self.fields["cupos"].widget.attrs["min"] = 1
         self.fields["premio_producto"].queryset = productos_vendibles()
+        self.fields["nombre"].widget.attrs["data-minimo"] = 3
         reparto = {}
         if self.instance.pk:
             self.fields["precio"].initial = self.instance.precio_inscripcion
@@ -93,7 +97,7 @@ class TorneoForm(forms.ModelForm):
         return {campo: self.cleaned_data[campo] for campo in self.Meta.fields}
 
 
-class InscribirForm(forms.Form):
+class InscribirForm(Formulario):
     usuario = forms.CharField(
         max_length=150, required=False, label="Usuario del jugador",
         help_text="Si el jugador tiene cuenta. Si no, escriba su nombre abajo.",
@@ -125,7 +129,7 @@ class InscribirForm(forms.Form):
         return datos
 
 
-class SuspenderForm(forms.Form):
+class SuspenderForm(Formulario):
     motivo = forms.CharField(max_length=255, label="Motivo de la suspensión")
 
     def clean_motivo(self):

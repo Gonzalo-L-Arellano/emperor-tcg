@@ -2,7 +2,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
 from . import views
-from .forms import RecuperarClaveForm
+from .forms import RecuperarClaveForm, RestablecerClaveForm
 
 app_name = "cuentas"
 
@@ -43,6 +43,7 @@ urlpatterns = [
     path(
         "recuperar/<uidb64>/<token>/",
         auth_views.PasswordResetConfirmView.as_view(
+            form_class=RestablecerClaveForm,
             template_name="cuentas/restablecer_clave.html",
             success_url=reverse_lazy("cuentas:clave_restablecida"),
         ),
