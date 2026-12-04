@@ -10,9 +10,13 @@
         <a href="{% url 'inventario:lista_productos' %}">Productos</a>
     </p>
 
+    <p>Una expansión <strong>desactivada</strong> (por ejemplo, anulada) o <strong>«Próximamente»</strong> (su fecha de
+       lanzamiento aún no llega) no vende sus cartas ni productos; siguen en el inventario. En una «Próximamente»
+       se pueden cargar cartas y recibir mercadería para tener todo listo el día del lanzamiento.</p>
+
     <table>
         <thead>
-            <tr><th>Código</th><th>Nombre</th><th>Lanzamiento</th><th>Cartas</th><th>Productos</th><th>Acciones</th></tr>
+            <tr><th>Código</th><th>Nombre</th><th>Lanzamiento</th><th>Estado</th><th class="numero">Cartas</th><th class="numero">Productos</th><th>Acciones</th></tr>
         </thead>
         <tbody>
             {% for expansion in expansiones %}
@@ -20,12 +24,26 @@
                     <td>{{ expansion.codigo }}</td>
                     <td>{{ expansion.nombre }}</td>
                     <td>{{ expansion.fecha_lanzamiento|date:"d/m/Y"|default:"—" }}</td>
-                    <td>{{ expansion.total_cartas }}</td>
-                    <td>{{ expansion.total_productos }}</td>
-                    <td><a href="{% url 'inventario:editar_expansion' expansion.pk %}">Editar</a></td>
+                    <td>
+                        {% if not expansion.activa %}<span class="estado estado-peligro">Desactivada</span>
+                        {% elif expansion.proximamente %}<span class="estado estado-aviso">Próximamente</span>
+                        {% else %}<span class="estado estado-ok">Activa</span>{% endif %}
+                    </td>
+                    <td class="numero"><a href="{% url 'inventario:lista_cartas' %}?expansion={{ expansion.pk }}">{{ expansion.total_cartas }}</a></td>
+                    <td class="numero"><a href="{% url 'inventario:lista_productos' %}?expansion={{ expansion.pk }}">{{ expansion.total_productos }}</a></td>
+                    <td>
+                        <a href="{% url 'inventario:editar_expansion' expansion.pk %}">Editar</a>
+                        <form method="post" action="{% url 'inventario:cambiar_estado_expansion' expansion.pk %}" class="en-linea"
+                              {% if expansion.activa %}data-confirmar="Esto bloquea la venta de {{ expansion.total_cartas }} carta{{ expansion.total_cartas|pluralize }} y {{ expansion.total_productos }} producto{{ expansion.total_productos|pluralize }} de {{ expansion.codigo }} en la tienda y el POS. Seguirán en el inventario y podrás reactivarla cuando quieras."
+                              data-confirmar-titulo="¿Desactivar la expansión {{ expansion.codigo }}?" data-confirmar-boton="Desactivar" data-confirmar-peligro{% endif %}>
+                            {% csrf_token %}
+                            <input type="hidden" name="activar" value="{% if expansion.activa %}0{% else %}1{% endif %}">
+                            <button type="submit"{% if expansion.activa %} class="boton-peligro"{% endif %}>{% if expansion.activa %}Desactivar{% else %}Activar{% endif %}</button>
+                        </form>
+                    </td>
                 </tr>
             {% empty %}
-                <tr><td colspan="6">Aún no hay expansiones.</td></tr>
+                <tr><td colspan="7">Aún no hay expansiones.</td></tr>
             {% endfor %}
         </tbody>
     </table>

@@ -28,14 +28,19 @@
         <select name="categoria">
             <option value="">Todas las categorías</option>
             {% for categoria in categorias %}
-                <option value="{{ categoria.pk }}" {% if request.GET.categoria == categoria.pk|stringformat:"s" %}selected{% endif %}>{{ categoria.nombre }}</option>
+                <option value="{{ categoria.pk }}" {% if request.GET.categoria == categoria.pk|stringformat:"s" %}selected{% endif %}>{{ categoria.nombre }}{% if not categoria.activo %} (inactiva){% endif %}</option>
             {% endfor %}
         </select>
         <select name="expansion">
             <option value="">Todas las expansiones</option>
             {% for expansion in expansiones %}
-                <option value="{{ expansion.pk }}" {% if request.GET.expansion == expansion.pk|stringformat:"s" %}selected{% endif %}>{{ expansion }}</option>
+                <option value="{{ expansion.pk }}" {% if request.GET.expansion == expansion.pk|stringformat:"s" %}selected{% endif %}>{{ expansion }}{% if expansion.bloqueada %} ({{ expansion.estado|lower }}){% endif %}</option>
             {% endfor %}
+        </select>
+        <select name="venta">
+            <option value="">Venta</option>
+            <option value="en_venta" {% if request.GET.venta == "en_venta" %}selected{% endif %}>A la venta</option>
+            <option value="bloqueado" {% if request.GET.venta == "bloqueado" %}selected{% endif %}>Bloqueados (categoría o expansión)</option>
         </select>
         <button type="submit">Filtrar</button>
         <a href="{% url 'inventario:lista_productos' %}">Limpiar</a>
@@ -61,7 +66,7 @@
                         {% endif %}
                     </td>
                     <td>{{ producto.sku }}</td>
-                    <td>{{ producto.nombre }}</td>
+                    <td>{{ producto.nombre }}{% if producto.motivo_bloqueo %} <span class="estado estado-peligro" title="No se vende en la tienda ni en el POS">{{ producto.motivo_bloqueo }}</span>{% endif %}</td>
                     <td>{{ producto.categoria }}</td>
                     <td>{{ producto.expansion.codigo|default:"—" }}</td>
                     <td>{{ producto.precio|pesos }}</td>

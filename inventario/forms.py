@@ -65,6 +65,10 @@ class ProductoForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Solo categorías activas, pero se mantiene la actual al editar aunque la hayan desactivado
+        # Expansiones desactivadas (anuladas) no se ofrecen, salvo la que ya tiene al editar
+        self.fields["expansion"].queryset = Expansion.objects.filter(
+            Q(activa=True) | Q(pk=self.instance.expansion_id)
+        )
         self.fields["categoria"].queryset = categorias_de_tienda().filter(
             Q(activo=True) | Q(pk=self.instance.categoria_id)
         )
@@ -100,6 +104,13 @@ class CartaForm(forms.ModelForm):
         model = Carta
         fields = ("codigo", "variante", "nombre", "expansion", "rareza", "tipo", "color", "imagen")
         help_texts = {"imagen": AYUDA_IMAGEN, "codigo": "Como aparece en la carta, ej: GD01-001."}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Expansiones desactivadas (anuladas) no se ofrecen; las «Próximamente» sí, para precargar sus cartas
+        self.fields["expansion"].queryset = Expansion.objects.filter(
+            Q(activa=True) | Q(pk=self.instance.expansion_id)
+        )
 
     def clean_codigo(self):
         return validar_codigo_carta(self.cleaned_data["codigo"])

@@ -57,7 +57,7 @@
                 {% endif %}
                 <p class="dato">Precios con IVA incluido. Retiro en Av. Apoquindo 5681, Las Condes.</p>
             {% else %}
-                <p class="texto-vacio">{% if carta.en_venta %}Sin stock por ahora.{% else %}Por ahora no está a la venta.{% endif %}{% if not en_deseos %} Agrégala a tu lista de deseos y te avisamos por correo cuando llegue.{% endif %}</p>
+                <p class="texto-vacio">{% if carta.expansion.proximamente and carta.expansion.activa %}Próximamente: a la venta desde el {{ carta.expansion.fecha_lanzamiento|date:"d/m/Y" }}.{% elif carta.vendible %}Sin stock por ahora.{% else %}Por ahora no está a la venta.{% endif %}{% if not en_deseos %} Agrégala a tu lista de deseos y te avisamos por correo cuando llegue.{% endif %}</p>
             {% endif %}
 
             {% if user.is_authenticated %}

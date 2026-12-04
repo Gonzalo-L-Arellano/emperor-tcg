@@ -4,7 +4,7 @@ from config.validadores import (
     PRECIO_MAXIMO, TEXTO_LARGO_MAXIMO, validar_fecha_futura, validar_id_bandai, validar_nombre_persona, validar_texto,
 )
 from cuentas.models import Usuario
-from inventario.models import productos_de_tienda
+from inventario.models import productos_vendibles
 from ventas.models import Venta
 
 from .models import Torneo
@@ -29,7 +29,7 @@ class TorneoForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["cupos"].min_value = 1
         self.fields["cupos"].widget.attrs["min"] = 1
-        self.fields["premio_producto"].queryset = productos_de_tienda().filter(activo=True)
+        self.fields["premio_producto"].queryset = productos_vendibles()
         reparto = {}
         if self.instance.pk:
             self.fields["precio"].initial = self.instance.precio_inscripcion

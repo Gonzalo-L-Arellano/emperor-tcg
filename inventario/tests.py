@@ -1093,3 +1093,63 @@ class CodigoBarrasTests(DatosBase):
         self.assertContains(respuesta, "Booster Box GD01")
         respuesta = self.client.get(reverse("gestion:buscar"), {"q": self.CODIGO})
         self.assertEqual(respuesta.context["productos"], [self.producto])
+
+
+class ExpansionCategoriaBloqueoTests(DatosBase):
+    """Retroalimentación 04-12: expansiones y categorías desactivables bloquean la venta."""
+
+    def setUp(self):
+        super().setUp()
+        from datetime import timedelta
+
+        from django.utils import timezone
+        self.manana = timezone.localdate() + timedelta(days=1)
+        self.sobre = Producto.objects.create(
+            nombre="Sobre GD01", categoria=self.categoria, expansion=self.expansion, precio=4000
+        )
+        registrar_movimiento(self.sobre, Tipo.ENTRADA, 5, self.admin)
+        registrar_movimiento(self.stock_nm, Tipo.ENTRADA, 2, self.admin)
+
+    def vendibles(self):
+        from inventario.models import productos_vendibles, stocks_vendibles
+        return set(productos_vendibles()), set(stocks_vendibles())
+
+    def test_expansion_desactivada_bloquea_cartas_y_productos(self):
+        self.assertEqual(self.vendibles(), ({self.sobre, self.producto}, {self.stock_nm}))
+        self.client.force_login(self.admin)
+        self.client.post(reverse("inventario:cambiar_estado_expansion", args=[self.expansion.pk]), {"activar": "0"})
+        self.expansion.refresh_from_db()
+        self.assertTrue(self.expansion.bloqueada)
+        productos, cartas = self.vendibles()
+        self.assertNotIn(self.sobre, productos)
+        self.assertEqual(cartas, set())
+        self.assertFalse(self.carta.vendible)
+        # Sigue en el inventario, marcada
+        self.assertContains(self.client.get(reverse("inventario:lista_cartas")), "Expansión desactivada")
+        # No se ofrece al crear cartas nuevas
+        from inventario.forms import CartaForm
+        self.assertNotIn(self.expansion, CartaForm().fields["expansion"].queryset)
+        # El POS no la encuentra
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(reverse("ventas:pos"), {"busqueda": "GD01"})
+        self.assertEqual(list(respuesta.context["cartas"]), [])
+
+    def test_expansion_proximamente_por_fecha(self):
+        self.expansion.fecha_lanzamiento = self.manana
+        self.expansion.save()
+        self.assertEqual(self.expansion.estado, "Próximamente")
+        self.assertNotIn(self.stock_nm, self.vendibles()[1])
+        # Sí se pueden cargar cartas de una expansión «Próximamente»
+        from inventario.forms import CartaForm
+        self.assertIn(self.expansion, CartaForm().fields["expansion"].queryset)
+        respuesta = self.client.get(reverse("tienda:detalle_carta", args=[self.carta.pk]))
+        self.assertContains(respuesta, "Próximamente")
+
+    def test_categoria_desactivada_bloquea_sus_productos(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("inventario:cambiar_estado_categoria", args=[self.categoria.pk]), {"activar": "0"})
+        productos, cartas = self.vendibles()
+        self.assertEqual(productos, set())
+        self.assertEqual(cartas, {self.stock_nm})
+        self.assertEqual(self.client.get(reverse("tienda:detalle_producto", args=[self.sobre.pk])).status_code, 404)
+        self.assertContains(self.client.get(reverse("inventario:lista_productos")), "Categoría inactiva")

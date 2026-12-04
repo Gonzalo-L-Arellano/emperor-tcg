@@ -165,6 +165,8 @@ def importar_productos(archivo, usuario):
             expansion = Expansion.objects.filter(codigo=codigo_expansion).first()
             if expansion is None:
                 errores.append(f"Fila {fila}: la expansión '{codigo_expansion}' no existe (créela en el panel: Inventario → Expansiones).")
+            elif not expansion.activa:
+                errores.append(f"Fila {fila}: la expansión '{codigo_expansion}' está desactivada.")
 
         precio = _entero(datos.get("precio"), "precio", errores, fila, obligatorio=True, minimo=1)
         minimo = _entero(datos.get("stock_minimo"), "stock_minimo", errores, fila, por_defecto=5)
@@ -292,6 +294,8 @@ def _validar_carta_nueva(datos, codigo, variante, nombre, errores, fila):
     expansion = Expansion.objects.filter(codigo=codigo_expansion).first()
     if expansion is None:
         errores.append(f"Fila {fila}: la expansión '{codigo_expansion}' no existe (créela en el panel: Inventario → Expansiones).")
+    elif not expansion.activa:
+        errores.append(f"Fila {fila}: la expansión '{codigo_expansion}' está desactivada.")
     rareza = _opcion(datos.get("rareza"), Carta.Rareza.choices, "rareza", errores, fila)
     tipo = _opcion(datos.get("tipo"), Carta.Tipo.choices, "tipo", errores, fila)
     color = _opcion(datos.get("color"), Carta.Color.choices, "color", errores, fila, obligatorio=False)

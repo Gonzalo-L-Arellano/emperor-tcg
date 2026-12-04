@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from compras.models import Cita, Compra
 from cuentas.models import Usuario
-from inventario.models import Carta, StockCarta, productos_de_tienda
+from inventario.models import Carta, productos_de_tienda
 from torneos.models import Torneo
 from ventas.caja import resumen_del_dia
 from ventas.models import Venta, ventas_con_retiro

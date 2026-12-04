@@ -15,7 +15,7 @@
             · {{ stock_carta.carta.get_rareza_display }} · {{ stock_carta.carta.expansion }}
         </p>
         <p>{{ stock_carta.get_estado_display }}</p>
-        {% if stock_carta.carta.en_venta %}
+        {% if stock_carta.carta.vendible %}
             <p class="precio-grande">{{ stock_carta.precio|pesos }}</p>
             <p>{% if stock_carta.stock %}Disponible en tienda{% else %}Agotada{% endif %}</p>
         {% else %}

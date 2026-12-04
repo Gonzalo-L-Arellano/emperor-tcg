@@ -26,6 +26,7 @@ urlpatterns = [
     path("expansiones/", views.lista_expansiones, name="lista_expansiones"),
     path("expansiones/nueva/", views.crear_expansion, name="crear_expansion"),
     path("expansiones/<int:pk>/editar/", views.editar_expansion, name="editar_expansion"),
+    path("expansiones/<int:pk>/estado/", views.cambiar_estado_expansion, name="cambiar_estado_expansion"),
     path("categorias/", views.lista_categorias, name="lista_categorias"),
     path("categorias/nueva/", views.crear_categoria, name="crear_categoria"),
     path("categorias/<int:pk>/editar/", views.editar_categoria, name="editar_categoria"),

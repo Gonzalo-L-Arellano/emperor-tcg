@@ -22,7 +22,7 @@ from .forms import (
 from .importacion import ErrorImportacion, importar_cartas, importar_productos, plantilla_cartas, plantilla_productos
 from .models import (
     Apertura, Carta, Expansion, MovimientoStock, Producto, Proveedor, Recepcion, StockCarta, categorias_de_tienda,
-    productos_de_tienda,
+    productos_de_tienda, productos_vendibles, q_expansion_vendible,
 )
 from .recepciones import RecepcionError, registrar_recepcion
 from .stock import StockInsuficiente, ajustar_stock, cambiar_precio, registrar_movimiento
@@ -56,6 +56,12 @@ def _productos_filtrados(request):
         productos = productos.filter(stock__lte=F("stock_minimo"))
     elif alerta == "critico":
         productos = productos.filter(stock__lte=F("stock_critico"))
+    venta = request.GET.get("venta")
+    vendibles = productos_vendibles().values("pk")
+    if venta == "en_venta":
+        productos = productos.filter(pk__in=vendibles)
+    elif venta == "bloqueado":
+        productos = productos.exclude(pk__in=vendibles)
     return productos
 
 
@@ -66,7 +72,7 @@ def lista_productos(request):
     resumen = activos.aggregate(productos=Count("pk"), unidades=Sum("stock"))
     contexto = {
         "pagina": Paginator(productos, POR_PAGINA).get_page(request.GET.get("pagina")),
-        "categorias": categorias_de_tienda().filter(activo=True),
+        "categorias": categorias_de_tienda().order_by("-activo", "nombre"),
         "expansiones": Expansion.objects.all(),
         # Resumen de todo el producto activo (no depende de los filtros)
         "total_productos": resumen["productos"],
@@ -156,7 +162,9 @@ def _cartas_filtradas(request):
     if venta == "pausada":
         cartas = cartas.filter(en_venta=False)
     elif venta == "en_venta":
-        cartas = cartas.filter(en_venta=True)
+        cartas = cartas.filter(en_venta=True).filter(q_expansion_vendible("expansion__"))
+    elif venta == "bloqueada":
+        cartas = cartas.exclude(q_expansion_vendible("expansion__"))
     stock = request.GET.get("stock")
     if stock == "con":
         cartas = cartas.filter(stock_total__gt=0)
@@ -335,8 +343,9 @@ def movimiento_carta(request, pk):
 @solo_administrador
 def lista_expansiones(request):
     expansiones = Expansion.objects.annotate(
-        total_cartas=Count("cartas", distinct=True), total_productos=Count("productos", distinct=True)
-    ).order_by("-fecha_lanzamiento", "codigo")
+        total_cartas=Count("cartas", filter=Q(cartas__activo=True), distinct=True),
+        total_productos=Count("productos", filter=Q(productos__activo=True), distinct=True),
+    ).order_by("-activa", "-fecha_lanzamiento", "codigo")
     return render(request, "inventario/lista_expansiones.html", {"expansiones": expansiones})
 
 
@@ -357,8 +366,28 @@ def editar_expansion(request, pk):
 
 
 @solo_administrador
+@require_POST
+def cambiar_estado_expansion(request, pk):
+    """Desactivar una expansión (por ejemplo, anulada) bloquea la venta de sus cartas y productos;
+    siguen en el inventario. Al reactivarla vuelven a venderse (salvo que aún sea «Próximamente»)."""
+    expansion = get_object_or_404(Expansion, pk=pk)
+    expansion.activa = estado_pedido(request, expansion.activa)
+    expansion.save(update_fields=["activa"])
+    if expansion.activa:
+        detalle = " Sus cartas y productos vuelven a la venta." if not expansion.proximamente else (
+            f" Sigue como «Próximamente» hasta el {expansion.fecha_lanzamiento:%d/%m/%Y}."
+        )
+        messages.success(request, f"Expansión {expansion.codigo} activada.{detalle}")
+    else:
+        messages.success(request, f"Expansión {expansion.codigo} desactivada: sus cartas y productos no se venden.")
+    return redirect("inventario:lista_expansiones")
+
+
+@solo_administrador
 def lista_categorias(request):
-    categorias = categorias_de_tienda().annotate(total_productos=Count("productos")).order_by("-activo", "nombre")
+    categorias = categorias_de_tienda().annotate(
+        total_productos=Count("productos", filter=Q(productos__activo=True))
+    ).order_by("-activo", "nombre")
     return render(request, "inventario/lista_categorias.html", {"categorias": categorias})
 
 
@@ -381,12 +410,15 @@ def editar_categoria(request, pk):
 @solo_administrador
 @require_POST
 def cambiar_estado_categoria(request, pk):
-    """Una categoría desactivada deja de aparecer al crear productos; sus productos no cambian."""
+    """Una categoría desactivada deja de aparecer al crear productos y sus productos dejan de venderse
+    (tienda y POS); siguen en el inventario. Al reactivarla vuelven a la venta."""
     categoria = get_object_or_404(categorias_de_tienda(), pk=pk)
     categoria.activo = estado_pedido(request, categoria.activo)
     categoria.save(update_fields=["activo"])
-    estado = "activada" if categoria.activo else "desactivada"
-    messages.success(request, f"Categoría {categoria.nombre} {estado}.")
+    if categoria.activo:
+        messages.success(request, f"Categoría {categoria.nombre} activada: sus productos vuelven a la venta.")
+    else:
+        messages.success(request, f"Categoría {categoria.nombre} desactivada: sus productos no se venden.")
     return redirect("inventario:lista_categorias")
 
 
@@ -538,7 +570,7 @@ def precio_publico(request, pk):
         StockCarta.objects.select_related("carta__expansion"), pk=pk, carta__activo=True
     )
     otros = stock_carta.carta.stocks.exclude(pk=stock_carta.pk).filter(stock__gt=0)
-    if not stock_carta.carta.en_venta:
+    if not stock_carta.carta.vendible:
         otros = otros.none()
     return render(request, "inventario/precio_publico.html", {"stock_carta": stock_carta, "otros": otros})
 

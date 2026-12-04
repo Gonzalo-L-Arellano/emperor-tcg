@@ -8,7 +8,8 @@
         <a href="{% url 'inventario:crear_categoria' %}">+ Nueva categoría</a> ·
         <a href="{% url 'inventario:lista_productos' %}">Productos</a>
     </p>
-    <p>Una categoría desactivada deja de aparecer al crear productos; los productos que ya la tienen no cambian.</p>
+    <p>Una categoría desactivada deja de aparecer al crear productos y <strong>sus productos dejan de venderse</strong>
+       en la tienda y el POS; siguen en el inventario. Al reactivarla vuelven a la venta.</p>
 
     <table>
         <thead>
@@ -19,11 +20,13 @@
                 <tr>
                     <td>{{ categoria.nombre }}</td>
                     <td>{{ categoria.descripcion|default:"—"|truncatechars:60 }}</td>
-                    <td>{{ categoria.total_productos }}</td>
-                    <td>{% if categoria.activo %}Activa{% else %}Inactiva{% endif %}</td>
+                    <td><a href="{% url 'inventario:lista_productos' %}?categoria={{ categoria.pk }}">{{ categoria.total_productos }}</a></td>
+                    <td>{% if categoria.activo %}<span class="estado estado-ok">Activa</span>{% else %}<span class="estado estado-peligro">Inactiva</span>{% endif %}</td>
                     <td>
                         <a href="{% url 'inventario:editar_categoria' categoria.pk %}">Editar</a>
-                        <form method="post" action="{% url 'inventario:cambiar_estado_categoria' categoria.pk %}" class="en-linea">
+                        <form method="post" action="{% url 'inventario:cambiar_estado_categoria' categoria.pk %}" class="en-linea"
+                              {% if categoria.activo %}data-confirmar="Esto bloquea la venta de {{ categoria.total_productos }} producto{{ categoria.total_productos|pluralize }} de «{{ categoria.nombre }}» en la tienda y el POS. Seguirán en el inventario y podrás reactivarla cuando quieras."
+                              data-confirmar-titulo="¿Desactivar la categoría {{ categoria.nombre }}?" data-confirmar-boton="Desactivar" data-confirmar-peligro{% endif %}>
                             {% csrf_token %}
                             <input type="hidden" name="activar" value="{% if categoria.activo %}0{% else %}1{% endif %}">
                             <button type="submit"{% if categoria.activo %} class="boton-peligro"{% endif %}>{% if categoria.activo %}Desactivar{% else %}Activar{% endif %}</button>

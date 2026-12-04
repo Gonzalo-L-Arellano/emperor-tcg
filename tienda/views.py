@@ -2,7 +2,6 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
@@ -10,7 +9,9 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from config.filtros import filtrar_ids
 from cuentas.permisos import correo_verificado
-from inventario.models import Carta, Expansion, StockCarta, categorias_de_tienda, productos_de_tienda
+from inventario.models import (
+    Carta, Expansion, StockCarta, categorias_de_tienda, productos_de_tienda, q_expansion_vendible,
+)
 from inventario.stock import StockInsuficiente
 from torneos.models import Inscripcion, Torneo
 from torneos.servicios import TorneoError, inscribir_web
@@ -61,7 +62,7 @@ def catalogo_cartas(request):
 
     contexto = {
         "pagina": Paginator(cartas, POR_PAGINA).get_page(request.GET.get("pagina")),
-        "expansiones": Expansion.objects.all(),
+        "expansiones": Expansion.objects.filter(q_expansion_vendible()),
         "rarezas": Carta.Rareza.choices,
         "tipos": Carta.Tipo.choices,
         "colores": Carta.Color.choices,
@@ -126,7 +127,7 @@ def catalogo_sellado(request):
     contexto = {
         "pagina": Paginator(productos, POR_PAGINA).get_page(request.GET.get("pagina")),
         "categorias": categorias_de_tienda().filter(activo=True),
-        "expansiones": Expansion.objects.all(),
+        "expansiones": Expansion.objects.filter(q_expansion_vendible()),
         "opciones_orden": OPCIONES_ORDEN,
         "seccion_tienda": "sellado",
     }
@@ -136,7 +137,7 @@ def catalogo_sellado(request):
 def detalle_producto(request, pk):
     # productos_de_tienda: los productos de inscripción a torneos no tienen ficha pública
     producto = get_object_or_404(
-        productos_de_tienda().select_related("categoria", "expansion"), pk=pk, activo=True
+        productos_de_tienda().select_related("categoria", "expansion"), pk=pk, activo=True, categoria__activo=True
     )
     return render(request, "tienda/detalle_producto.html", {"producto": producto, "seccion_tienda": "sellado"})
 

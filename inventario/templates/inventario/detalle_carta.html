@@ -15,6 +15,12 @@
         {% if user.es_administrador %}· <a href="{% url 'inventario:editar_carta' carta.pk %}">Editar datos</a>{% endif %}
     </p>
 
+    {% if carta.expansion.bloqueada %}
+        <p class="mensaje warning">
+            <strong>Expansión {{ carta.expansion.codigo }} {{ carta.expansion.estado|lower }}</strong>{% if carta.expansion.proximamente and carta.expansion.activa %}: a la venta desde el {{ carta.expansion.fecha_lanzamiento|date:"d/m/Y" }}{% endif %}.
+            Esta carta no se vende en la tienda ni en el POS; sigue en el inventario.
+        </p>
+    {% endif %}
     {% if not carta.en_venta %}
         <p class="mensaje warning">
             <strong>Venta pausada</strong> desde el {{ carta.fecha_pausa|date:"d/m/Y" }}{% if carta.pausada_por %} por {{ carta.pausada_por.get_full_name|default:carta.pausada_por.username }}{% endif %}{% if carta.motivo_pausa %}: {{ carta.motivo_pausa }}{% endif %}.

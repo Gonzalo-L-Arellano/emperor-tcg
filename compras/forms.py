@@ -21,15 +21,15 @@ class CartaBuscadaForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Solo cartas con precio NM en inglés: es la base de la oferta
+        # Solo cartas con precio NM: es la base de la oferta (y de expansiones no desactivadas)
         self.fields["carta"].queryset = (
             Carta.objects.filter(
-                activo=True, stocks__estado=StockCarta.Estado.NM
+                activo=True, expansion__activa=True, stocks__estado=StockCarta.Estado.NM
             )
             .distinct()
             .order_by("codigo", "variante")
         )
-        self.fields["carta"].help_text = "Solo aparecen cartas que tienen precio NM en inglés."
+        self.fields["carta"].help_text = "Solo aparecen cartas que tienen precio NM."
         self.fields["vigente_hasta"].input_formats = ["%Y-%m-%dT%H:%M"]
         if self.instance.pk:
             # Con compras hechas no se cambia la carta (se perdería el historial)

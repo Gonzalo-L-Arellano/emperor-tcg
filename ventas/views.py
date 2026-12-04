@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 from config.excel import Hoja, respuesta_excel
 from config.filtros import fecha_valida
 from cuentas.permisos import solo_administrador, solo_personal
-from inventario.models import StockCarta, productos_de_tienda
+from inventario.models import productos_vendibles, stocks_vendibles
 from inventario.stock import StockInsuficiente
 
 from . import carrito_pos
@@ -37,18 +37,17 @@ def pos(request):
     if busqueda.isdigit():
         # Lector de código de barras: escribe el código y presiona Enter. Si coincide exacto, se
         # muestra solo ese producto con el botón Agregar enfocado (otro Enter lo suma al carrito).
-        escaneado = productos_de_tienda().filter(codigo_barras=busqueda, activo=True).first()
+        escaneado = productos_vendibles().filter(codigo_barras=busqueda).first()
     if escaneado:
         productos = [escaneado] if escaneado.stock > 0 else []
         if not productos:
             messages.warning(request, f"{escaneado} no tiene stock.")
     elif busqueda:
-        productos = productos_de_tienda().filter(
-            Q(nombre__icontains=busqueda) | Q(sku__icontains=busqueda), activo=True, stock__gt=0
+        productos = productos_vendibles().filter(
+            Q(nombre__icontains=busqueda) | Q(sku__icontains=busqueda) | Q(codigo_barras=busqueda), stock__gt=0
         )[:MAX_RESULTADOS]
-        cartas = StockCarta.objects.filter(
-            Q(carta__nombre__icontains=busqueda) | Q(carta__codigo__icontains=busqueda),
-            carta__activo=True, carta__en_venta=True, stock__gt=0,
+        cartas = stocks_vendibles().filter(
+            Q(carta__nombre__icontains=busqueda) | Q(carta__codigo__icontains=busqueda), stock__gt=0,
         ).select_related("carta")[:MAX_RESULTADOS]
 
     lineas = [
