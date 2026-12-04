@@ -22,7 +22,10 @@ from .forms import (
     LineasRecepcionFormSet, MovimientoForm, PrecioForm, ProductoCrearForm, ProductoForm, ProveedorForm,
     RecepcionForm, StockCartaForm, ultimos_costos,
 )
-from .importacion import ErrorImportacion, importar_cartas, importar_productos, plantilla_cartas, plantilla_productos
+from .importacion import (
+    ErrorImportacion, aplicar_cartas, aplicar_productos, leer_cartas, leer_productos, plantilla_cartas,
+    plantilla_productos, revisar_cartas, revisar_productos, vista_previa_cartas, vista_previa_productos,
+)
 from .models import (
     Apertura, Carta, Expansion, MovimientoStock, Producto, Proveedor, Recepcion, StockCarta, categorias_de_tienda,
     productos_de_tienda, productos_vendibles, q_expansion_vendible,
@@ -663,40 +666,98 @@ def imprimir_qr(request):
 # --- Importación Excel ---
 
 
-def _vista_importar(request, importar, titulo, plantilla_url):
+# Cada importación en dos pasos: se sube y revisa el archivo (vista previa) y después se confirma
+IMPORTACIONES = {
+    "productos": {
+        "titulo": "Importar productos", "plantilla": "inventario:plantilla_productos",
+        "leer": leer_productos, "revisar": revisar_productos, "vista_previa": vista_previa_productos,
+        "aplicar": aplicar_productos,
+    },
+    "cartas": {
+        "titulo": "Importar cartas", "plantilla": "inventario:plantilla_cartas",
+        "leer": leer_cartas, "revisar": revisar_cartas, "vista_previa": vista_previa_cartas,
+        "aplicar": aplicar_cartas,
+    },
+}
+MAX_FILAS_PREVIA = 300
+
+
+def _vista_importar(request, tipo):
+    """1. Subir: se revisa el archivo sin guardar y sus filas quedan en la sesión.
+    2. Vista previa (GET): qué se va a crear o cambiar.
+    3. Confirmar: se revisa otra vez (algo pudo cambiar entre medio) y se guarda todo junto. O cancelar.
+    """
+    importacion = IMPORTACIONES[tipo]
+    clave = f"importacion_{tipo}"
     errores = []
-    if request.method == "POST":
+    form = ImportarForm()
+
+    if request.method == "POST" and "cancelar" in request.POST:
+        request.session.pop(clave, None)
+        messages.info(request, "Importación cancelada: no se guardó nada.")
+        return redirect(request.path)
+
+    if request.method == "POST" and "confirmar" in request.POST:
+        pendiente = request.session.pop(clave, None)
+        if pendiente is None:  # ej. se presionó «Confirmar» dos veces
+            messages.warning(request, "No hay una importación por confirmar. Sube el archivo de nuevo.")
+            return redirect(request.path)
+        try:
+            resumen = importacion["aplicar"](importacion["revisar"](pendiente["filas"]), request.user)
+        except ErrorImportacion as error:
+            errores = error.errores
+        else:
+            detalle = ", ".join(f"{clave_resumen.replace('_', ' ')}: {valor}" for clave_resumen, valor in resumen.items())
+            messages.success(request, f"Importación completada ({detalle}).")
+            return redirect(request.path)
+
+    elif request.method == "POST":
+        request.session.pop(clave, None)  # un archivo nuevo reemplaza la vista previa anterior
         form = ImportarForm(request.POST, request.FILES)
         if form.is_valid():
+            archivo = form.cleaned_data["archivo"]
             try:
-                resumen = importar(form.cleaned_data["archivo"], request.user)
+                filas = importacion["leer"](archivo)
+                importacion["revisar"](filas)
             except ErrorImportacion as error:
                 errores = error.errores
             else:
-                detalle = ", ".join(f"{clave.replace('_', ' ')}: {valor}" for clave, valor in resumen.items())
-                messages.success(request, f"Importación completada ({detalle}).")
+                request.session[clave] = {"archivo": archivo.name, "filas": filas}
                 return redirect(request.path)
-    else:
-        form = ImportarForm()
+
+    previa = None
+    pendiente = request.session.get(clave)
+    if pendiente and not errores:
+        try:
+            previa = importacion["vista_previa"](importacion["revisar"](pendiente["filas"]))
+        except ErrorImportacion as error:  # algo cambió desde que se subió el archivo
+            request.session.pop(clave, None)
+            errores = error.errores
 
     contexto = {
         "form": form,
-        "titulo": titulo,
-        "plantilla_url": plantilla_url,
+        "tipo": tipo,
+        "titulo": importacion["titulo"],
+        "plantilla_url": importacion["plantilla"],
         "errores": errores[:MAX_ERRORES_VISIBLES],
         "errores_ocultos": max(len(errores) - MAX_ERRORES_VISIBLES, 0),
+        "previa": previa,
+        "archivo": pendiente["archivo"] if previa else "",
     }
+    if previa:
+        contexto["filas_previa"] = previa["filas"][:MAX_FILAS_PREVIA]
+        contexto["filas_ocultas"] = max(len(previa["filas"]) - MAX_FILAS_PREVIA, 0)
     return render(request, "inventario/importar.html", contexto)
 
 
 @solo_administrador
 def importar_productos_excel(request):
-    return _vista_importar(request, importar_productos, "Importar productos", "inventario:plantilla_productos")
+    return _vista_importar(request, "productos")
 
 
 @solo_administrador
 def importar_cartas_excel(request):
-    return _vista_importar(request, importar_cartas, "Importar cartas", "inventario:plantilla_cartas")
+    return _vista_importar(request, "cartas")
 
 
 def _descargar(libro, nombre):

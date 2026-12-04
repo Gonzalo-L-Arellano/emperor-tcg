@@ -1,10 +1,15 @@
 """
 Importación de productos y cartas desde Excel (.xlsx) y plantillas descargables.
 
-Funciona "todo o nada": primero se revisan TODAS las filas; si alguna tiene un
-error no se importa nada y se devuelve la lista de errores. Si todas están bien,
-se guardan dentro de una sola transacción, usando las funciones de stock.py
-(así quedan los movimientos y el historial de precios).
+Funciona "todo o nada" y en dos pasos (con vista previa):
+1. leer_*: lee las filas del Excel (valores simples, se pueden guardar en la sesión).
+2. revisar_*: revisa TODAS las filas sin guardar nada; si alguna tiene un error lanza
+   ErrorImportacion con la lista. Si están bien, devuelve el plan (qué se va a hacer).
+   vista_previa_* lo muestra para que la persona confirme.
+3. aplicar_*: al confirmar, guarda el plan en una sola transacción, usando las
+   funciones de stock.py (así quedan los movimientos y el historial de precios).
+La vista vuelve a revisar las filas al confirmar (algo pudo cambiar entre medio).
+importar_productos/importar_cartas hacen todo de una vez (los usan las pruebas).
 """
 
 from zipfile import BadZipFile
@@ -88,6 +93,13 @@ def _opcion(valor, choices, nombre, errores, fila, obligatorio=True, alias=None)
     return None
 
 
+def _simple(valor):
+    """Texto, número o vacío: así las filas se pueden guardar en la sesión mientras se confirma."""
+    if valor is None or isinstance(valor, (str, int, float)):
+        return valor
+    return str(valor)  # fechas u otros valores raros: como texto
+
+
 def leer_filas(archivo, columnas, obligatorias):
     """Devuelve una lista de (número de fila, diccionario columna → valor)."""
     try:
@@ -107,7 +119,9 @@ def leer_filas(archivo, columnas, obligatorias):
     for numero, valores in enumerate(filas, start=2):
         if all(_texto(valor) == "" for valor in valores):
             continue  # fila vacía
-        fila = {columna: valores[i] for i, columna in enumerate(encabezado) if columna in columnas and i < len(valores)}
+        fila = {
+            columna: _simple(valores[i]) for i, columna in enumerate(encabezado) if columna in columnas and i < len(valores)
+        }
         resultado.append((numero, fila))
         if len(resultado) > MAX_FILAS:
             libro.close()
@@ -122,25 +136,30 @@ def leer_filas(archivo, columnas, obligatorias):
 # --- Productos ---
 
 
-def importar_productos(archivo, usuario):
-    """Crea productos nuevos o suma stock a los existentes (si la fila trae SKU).
+def leer_productos(archivo):
+    return leer_filas(archivo, COLUMNAS_PRODUCTOS, ["nombre", "categoria", "precio"])
 
-    Devuelve un diccionario con los contadores. Lanza ErrorImportacion.
+
+def revisar_productos(filas):
+    """Revisa las filas sin guardar nada. Devuelve el plan: una acción por fila.
+
+    {"tipo": "crear", "fila", "datos", "stock"} o {"tipo": "sumar", "fila", "producto", "stock"}.
+    Lanza ErrorImportacion.
     """
     errores = []
-    acciones = []  # ("crear", datos, stock) o ("sumar", producto, stock)
+    acciones = []
     nombres_vistos = set()
 
-    for fila, datos in leer_filas(archivo, COLUMNAS_PRODUCTOS, ["nombre", "categoria", "precio"]):
+    for fila, datos in filas:
         sku = _texto(datos.get("sku")).upper()
         stock = _entero(datos.get("stock"), "stock", errores, fila, por_defecto=0)
 
         if sku:
-            producto = Producto.objects.filter(sku=sku).first()
+            producto = Producto.objects.select_related("categoria", "expansion").filter(sku=sku).first()
             if producto is None:
                 errores.append(f"Fila {fila}: no existe un producto con SKU {sku}.")
             elif stock:
-                acciones.append(("sumar", producto, stock))
+                acciones.append({"tipo": "sumar", "fila": fila, "producto": producto, "stock": stock})
             continue
 
         nombre = _texto(datos.get("nombre"))
@@ -174,41 +193,83 @@ def importar_productos(archivo, usuario):
         if minimo is not None and critico is not None and critico > minimo:
             errores.append(f"Fila {fila}: stock_critico no puede ser mayor que stock_minimo.")
 
-        acciones.append(("crear", dict(
+        acciones.append({"tipo": "crear", "fila": fila, "stock": stock, "datos": dict(
             nombre=nombre, categoria=categoria, expansion=expansion, precio=precio,
             stock_minimo=minimo, stock_critico=critico, descripcion=_texto(datos.get("descripcion")),
-        ), stock))
+        )})
 
     if errores:
         raise ErrorImportacion(errores)
+    return acciones
 
+
+def vista_previa_productos(acciones):
+    """Lo que se va a cargar, fila por fila, para que la persona lo confirme."""
+    filas = []
+    for accion in acciones:
+        if accion["tipo"] == "crear":
+            datos = accion["datos"]
+            filas.append({
+                "fila": accion["fila"], "accion": "Nuevo", "sku": "", "nombre": datos["nombre"],
+                "categoria": datos["categoria"], "expansion": datos["expansion"], "precio": datos["precio"],
+                "stock_actual": None, "stock_queda": accion["stock"],
+                "minimo": datos["stock_minimo"], "critico": datos["stock_critico"],
+            })
+        else:
+            producto = accion["producto"]
+            filas.append({
+                "fila": accion["fila"], "accion": "Suma stock", "sku": producto.sku, "nombre": producto.nombre,
+                "categoria": producto.categoria, "expansion": producto.expansion, "precio": producto.precio,
+                "stock_actual": producto.stock, "stock_queda": producto.stock + accion["stock"],
+                "minimo": producto.stock_minimo, "critico": producto.stock_critico,
+            })
+    resumen = [
+        ("Productos nuevos", sum(1 for accion in acciones if accion["tipo"] == "crear")),
+        ("Productos que suman stock", sum(1 for accion in acciones if accion["tipo"] == "sumar")),
+        ("Unidades que entran", sum(accion["stock"] for accion in acciones)),
+    ]
+    return {"filas": filas, "resumen": resumen}
+
+
+def aplicar_productos(acciones, usuario):
+    """Guarda el plan de revisar_productos. Devuelve un diccionario con los contadores."""
     resumen = {"creados": 0, "con_stock": 0}
     with transaction.atomic():
-        for accion, objeto, stock in acciones:
-            if accion == "crear":
-                objeto = Producto.objects.create(**objeto)
+        for accion in acciones:
+            if accion["tipo"] == "crear":
+                producto = Producto.objects.create(**accion["datos"])
                 resumen["creados"] += 1
-            if stock:
-                registrar_movimiento(objeto, MovimientoStock.Tipo.ENTRADA, stock, usuario, MOTIVO)
+            else:
+                producto = accion["producto"]
+            if accion["stock"]:
+                registrar_movimiento(producto, MovimientoStock.Tipo.ENTRADA, accion["stock"], usuario, MOTIVO)
                 resumen["con_stock"] += 1
     return resumen
+
+
+def importar_productos(archivo, usuario):
+    """Crea productos nuevos o suma stock a los existentes (si la fila trae SKU), sin vista previa."""
+    return aplicar_productos(revisar_productos(leer_productos(archivo)), usuario)
 
 
 # --- Cartas ---
 
 
-def importar_cartas(archivo, usuario):
-    """Cada fila es una carta en un estado. Crea lo que falte, suma stock y actualiza precios.
+def leer_cartas(archivo):
+    return leer_filas(archivo, COLUMNAS_CARTAS, ["codigo", "nombre", "expansion", "rareza", "tipo", "estado", "precio"])
 
-    Devuelve un diccionario con los contadores. Lanza ErrorImportacion.
+
+def revisar_cartas(filas):
+    """Cada fila es una carta en un estado. Revisa sin guardar nada y devuelve el plan:
+
+    {"cartas_nuevas": {(codigo, variante): datos}, "filas": [una por carta+estado]}. Lanza ErrorImportacion.
     """
     errores = []
     filas_validas = []
     cartas_nuevas = {}  # (codigo, variante) → datos de la carta, para crearla una sola vez
     estados_vistos = set()
 
-    obligatorias = ["codigo", "nombre", "expansion", "rareza", "tipo", "estado", "precio"]
-    for fila, datos in leer_filas(archivo, COLUMNAS_CARTAS, obligatorias):
+    for fila, datos in filas:
         codigo = _texto(datos.get("codigo")).upper()
         if not codigo:
             errores.append(f"Fila {fila}: falta codigo.")
@@ -253,13 +314,57 @@ def importar_cartas(archivo, usuario):
             continue
 
         filas_validas.append(dict(
-            clave_carta=(codigo, variante), stock_carta=stock_carta,
+            fila=fila, clave_carta=(codigo, variante), carta=carta, stock_carta=stock_carta,
             estado=estado, precio=precio, stock=stock,
         ))
 
     if errores:
         raise ErrorImportacion(errores)
+    return {"cartas_nuevas": cartas_nuevas, "filas": filas_validas}
 
+
+def vista_previa_cartas(plan):
+    """Lo que se va a cargar, fila por fila, para que la persona lo confirme."""
+    filas = []
+    for fila in plan["filas"]:
+        codigo, variante = fila["clave_carta"]
+        stock_carta = fila["stock_carta"]
+        nueva = fila["carta"] is None
+        if nueva:
+            accion = "Carta nueva"
+        elif stock_carta is None:
+            accion = "Estado nuevo"
+        else:
+            cambios = []
+            if fila["precio"] and fila["precio"] != stock_carta.precio:
+                cambios.append("cambia precio")
+            if fila["stock"]:
+                cambios.append("suma stock")
+            accion = " y ".join(cambios).capitalize() or "Sin cambios"
+        filas.append({
+            "fila": fila["fila"], "accion": accion, "codigo": codigo,
+            "variante": "" if variante == Carta.Variante.NORMAL else Carta.Variante(variante).label,
+            "nombre": plan["cartas_nuevas"][fila["clave_carta"]]["nombre"] if nueva else fila["carta"].nombre,
+            "estado": StockCarta.Estado(fila["estado"]).label,
+            "precio_actual": stock_carta.precio if stock_carta else None,
+            "precio_nuevo": fila["precio"] or (stock_carta.precio if stock_carta else None),
+            "stock_actual": stock_carta.stock if stock_carta else None,
+            "stock_queda": (stock_carta.stock if stock_carta else 0) + (fila["stock"] or 0),
+        })
+    resumen = [
+        ("Cartas nuevas", len(plan["cartas_nuevas"])),
+        ("Estados nuevos", sum(1 for fila in plan["filas"] if fila["stock_carta"] is None)),
+        ("Precios que cambian", sum(
+            1 for fila in filas if fila["precio_actual"] is not None and fila["precio_nuevo"] != fila["precio_actual"]
+        )),
+        ("Unidades que entran", sum(fila["stock"] or 0 for fila in plan["filas"])),
+    ]
+    return {"filas": filas, "resumen": resumen}
+
+
+def aplicar_cartas(plan, usuario):
+    """Guarda el plan de revisar_cartas. Devuelve un diccionario con los contadores."""
+    cartas_nuevas, filas_validas = plan["cartas_nuevas"], plan["filas"]
     resumen = {"cartas_creadas": 0, "estados_creados": 0, "precios_cambiados": 0, "con_stock": 0}
     with transaction.atomic():
         creadas = {}
@@ -284,6 +389,11 @@ def importar_cartas(archivo, usuario):
                 registrar_movimiento(stock_carta, MovimientoStock.Tipo.ENTRADA, fila["stock"], usuario, MOTIVO)
                 resumen["con_stock"] += 1
     return resumen
+
+
+def importar_cartas(archivo, usuario):
+    """Crea lo que falte, suma stock y actualiza precios, sin vista previa."""
+    return aplicar_cartas(revisar_cartas(leer_cartas(archivo)), usuario)
 
 
 def _validar_carta_nueva(datos, codigo, variante, nombre, errores, fila):

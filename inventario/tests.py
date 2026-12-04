@@ -654,12 +654,65 @@ class VistasImportacionTests(DatosBase):
         respuesta = self.client.post(reverse("inventario:importar_cartas"), {"archivo": archivo})
         self.assertContains(respuesta, "Solo se aceptan archivos .xlsx")
 
-    def test_vista_importa(self):
+    def test_vista_previa_y_confirmar(self):
         self.client.force_login(self.admin)
+        url = reverse("inventario:importar_cartas")
         archivo = excel(COLUMNAS_CARTAS, ["GD01-009", "", "X", "GD01", "C", "UNIDAD", "", "NM", 100, 1])
-        respuesta = self.client.post(reverse("inventario:importar_cartas"), {"archivo": archivo})
-        self.assertRedirects(respuesta, reverse("inventario:importar_cartas"))
+        self.assertRedirects(self.client.post(url, {"archivo": archivo}), url)
+        previa = self.client.get(url)
+        self.assertContains(previa, "Vista previa")
+        self.assertContains(previa, "Carta nueva")
+        self.assertFalse(Carta.objects.filter(codigo="GD01-009").exists())  # todavía no se guarda
+
+        respuesta = self.client.post(url, {"confirmar": "1"}, follow=True)
+        self.assertContains(respuesta, "Importación completada")
         self.assertTrue(Carta.objects.filter(codigo="GD01-009").exists())
+        # Confirmar dos veces no importa dos veces
+        self.assertContains(self.client.post(url, {"confirmar": "1"}, follow=True), "No hay una importación por confirmar")
+        self.assertEqual(Carta.objects.filter(codigo="GD01-009").count(), 1)
+
+    def test_cancelar_no_guarda_nada(self):
+        self.client.force_login(self.admin)
+        url = reverse("inventario:importar_productos")
+        archivo = excel(COLUMNAS_PRODUCTOS, ["", "Caja nueva", "Booster Box", "", 50000, 3, 5, 2])
+        self.client.post(url, {"archivo": archivo})
+        self.assertContains(self.client.get(url), "Caja nueva")
+        self.assertContains(self.client.post(url, {"cancelar": "1"}, follow=True), "Importación cancelada")
+        self.assertNotContains(self.client.get(url), "Vista previa")
+        self.assertFalse(Producto.objects.filter(nombre="Caja nueva").exists())
+
+    def test_al_confirmar_se_revisa_otra_vez(self):
+        self.client.force_login(self.admin)
+        url = reverse("inventario:importar_productos")
+        archivo = excel(COLUMNAS_PRODUCTOS, ["", "Caja nueva", "Booster Box", "", 50000, 3, 5, 2])
+        self.client.post(url, {"archivo": archivo})
+        Producto.objects.create(nombre="Caja nueva", categoria=self.categoria, precio=1000)  # alguien la creó entre medio
+        respuesta = self.client.post(url, {"confirmar": "1"})
+        self.assertContains(respuesta, "No se importó nada")
+        self.assertEqual(Producto.objects.filter(nombre="Caja nueva").count(), 1)
+
+    def test_vista_previa_de_productos_muestra_lo_que_cambia(self):
+        from .importacion import revisar_productos, vista_previa_productos, leer_productos
+        archivo = excel(
+            COLUMNAS_PRODUCTOS,
+            ["", "Caja nueva", "Booster Box", "", 50000, 3, 5, 2],
+            [self.producto.sku, "", "", "", "", 4, "", ""],
+        )
+        previa = vista_previa_productos(revisar_productos(leer_productos(archivo)))
+        nueva, suma = previa["filas"]
+        self.assertEqual((nueva["accion"], nueva["stock_actual"], nueva["stock_queda"]), ("Nuevo", None, 3))
+        self.assertEqual((suma["accion"], suma["stock_queda"]), ("Suma stock", self.producto.stock + 4))
+        self.assertEqual(dict(previa["resumen"]), {"Productos nuevos": 1, "Productos que suman stock": 1, "Unidades que entran": 7})
+        self.assertFalse(Producto.objects.filter(nombre="Caja nueva").exists())
+
+    def test_vista_previa_de_cartas_muestra_cambios_de_precio(self):
+        from .importacion import leer_cartas, revisar_cartas, vista_previa_cartas
+        archivo = excel(COLUMNAS_CARTAS, [self.carta.codigo, "", self.carta.nombre, "GD01", "", "", "", "NM", 18000, 2])
+        fila = vista_previa_cartas(revisar_cartas(leer_cartas(archivo)))["filas"][0]
+        self.assertEqual(fila["accion"], "Cambia precio y suma stock")
+        self.assertEqual((fila["precio_actual"], fila["precio_nuevo"]), (15000, 18000))
+        self.stock_nm.refresh_from_db()
+        self.assertEqual(self.stock_nm.precio, 15000)  # la vista previa no cambia nada
 
 
 # --- Expansiones y categorías ---

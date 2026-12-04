@@ -2291,6 +2291,14 @@ dialog.confirmacion p {
     gap: 0.6rem;
 }
 
+/* Botones «Confirmar importación» / «Cancelar» bajo la vista previa (inventario/importar.html) */
+.acciones-importacion {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+}
+
 /* ---------- Calendario desplegable de los campos de fecha (static/js/calendario.js) ---------- */
 .calendario {
     position: relative;
