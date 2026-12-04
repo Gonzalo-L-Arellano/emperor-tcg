@@ -5,6 +5,8 @@
    ========================================================================== */
 
 body.gestion {
+    /* Controles del navegador (ícono del calendario, barras de desplazamiento) en versión clara */
+    color-scheme: light;
     --neon: #a21caf;
     --neon-suave: #86198f;
     --neon-brillo: rgba(162, 28, 175, 0.25);

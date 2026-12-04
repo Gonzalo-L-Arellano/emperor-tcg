@@ -361,3 +361,12 @@ class ValidacionDosCapasTests(TestCase):
         self.assertIn(reverse("inventario:detalle_carta", args=[carta.pk]), datos["enlace"])
         self.assertFalse(self.client.get(url, {"tipo": "carta", "valor": "GD01-001", "junto": "PLUS"}).json()["existe"])
         self.assertFalse(self.client.get(url, {"tipo": "carta", "valor": "GD01-001", "excluir": carta.pk}).json()["existe"])
+
+
+class ArchivosEstaticosTests(TestCase):
+    def test_scripts_con_el_tipo_correcto(self):
+        """Con nosniff, un .js servido como texto plano (pasa en algunos Windows) no se ejecuta."""
+        import mimetypes
+
+        self.assertEqual(mimetypes.guess_type("validaciones.js")[0], "text/javascript")
+        self.assertEqual(mimetypes.guess_type("estilos.css")[0], "text/css")

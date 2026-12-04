@@ -6,6 +6,7 @@ base de datos) se leen desde el archivo .env, que NO se sube al repositorio.
 Usa .env.example como plantilla.
 """
 
+import mimetypes
 import os
 from pathlib import Path
 
@@ -31,6 +32,11 @@ SITIO_URL = os.environ.get("SITIO_URL", "").rstrip("/")
 # Cabeceras de seguridad (siempre): el navegador no adivina tipos de archivo, el sitio no se puede
 # mostrar dentro de otra página (evita «clickjacking») y no se envía la dirección completa a otros sitios.
 SECURE_CONTENT_TYPE_NOSNIFF = True
+
+# En Windows el registro a veces asocia .js con «text/plain»: con nosniff el navegador se niega a ejecutar los
+# scripts (validaciones, confirmaciones, filtros). Se fija el tipo correcto para que no dependa del equipo.
+mimetypes.add_type("text/javascript", ".js", strict=True)
+mimetypes.add_type("text/css", ".css", strict=True)
 X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "same-origin"
 SESSION_COOKIE_HTTPONLY = True

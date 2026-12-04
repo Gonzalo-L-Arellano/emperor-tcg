@@ -539,6 +539,19 @@
         document.querySelectorAll("form").forEach(prepararFormulario);
     });
 
+    // Fechas: el calendario se abre al hacer clic en cualquier parte del campo (no solo en el ícono)
+    document.addEventListener("click", function (evento) {
+        var campo = evento.target;
+        var tiposFecha = ["date", "datetime-local", "time", "month"];
+        if (campo.tagName === "INPUT" && tiposFecha.indexOf(campo.type) !== -1 && campo.showPicker && !campo.readOnly) {
+            try {
+                campo.showPicker();
+            } catch (error) {
+                // Algunos navegadores no lo permiten en ciertos casos: queda el ícono del calendario
+            }
+        }
+    });
+
     // Para las pruebas en el navegador y otros scripts
     window.EmperorValidaciones = { formatearRut: formatearRut, errorDe: errorDe, revisar: revisar };
 })();
