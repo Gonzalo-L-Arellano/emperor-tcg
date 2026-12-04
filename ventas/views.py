@@ -8,7 +8,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from config.excel import Hoja, respuesta_excel
-from config.filtros import fecha_valida
+from config.filtros import fecha_valida, filtrar_ids
+from cuentas.models import Usuario
 from cuentas.permisos import solo_administrador, solo_personal
 from inventario.models import productos_vendibles, stocks_vendibles
 from inventario.stock import StockInsuficiente
@@ -149,6 +150,7 @@ def _ventas_filtradas(request):
         valor = request.GET.get(campo)
         if valor:
             ventas = ventas.filter(**{campo: valor})
+    ventas = filtrar_ids(ventas, request, "vendedor")
     desde = fecha_valida(request.GET.get("desde"))  # fecha mal escrita = sin filtro
     hasta = fecha_valida(request.GET.get("hasta"))
     if desde:
@@ -169,6 +171,9 @@ def lista_ventas(request):
         "estados": Venta.Estado.choices,
         "canales": Venta.Canal.choices,
         "medios": Venta.MedioPago.choices,
+        "vendedores": Usuario.objects.filter(
+            rol__in=[Usuario.Rol.ADMINISTRADOR, Usuario.Rol.VENDEDOR]
+        ).order_by("username"),
     }
     return render(request, "ventas/lista_ventas.html", contexto)
 

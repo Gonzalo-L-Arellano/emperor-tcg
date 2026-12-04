@@ -6,18 +6,35 @@
     <h1>Historial de movimientos</h1>
 
     <form method="get" class="filtros">
-        <select name="tipo">
+        <input type="search" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Producto, carta, SKU o referencia" aria-label="Buscar">
+        <label>Desde <input type="date" name="desde" value="{{ request.GET.desde }}"></label>
+        <label>Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
+        <select name="tipo" aria-label="Tipo">
             <option value="">Todos los tipos</option>
             {% for valor, nombre in tipos %}
                 <option value="{{ valor }}" {% if request.GET.tipo == valor %}selected{% endif %}>{{ nombre }}</option>
             {% endfor %}
         </select>
+        <select name="causa" aria-label="Causa">
+            <option value="">Todas las causas</option>
+            {% for valor, nombre in causas %}
+                <option value="{{ valor }}" {% if request.GET.causa == valor %}selected{% endif %}>{{ nombre }}</option>
+            {% endfor %}
+        </select>
+        <select name="usuario" aria-label="Usuario">
+            <option value="">Todos los usuarios</option>
+            {% for usuario in usuarios %}
+                <option value="{{ usuario.pk }}" {% if request.GET.usuario == usuario.pk|stringformat:"s" %}selected{% endif %}>{{ usuario.username }}</option>
+            {% endfor %}
+        </select>
         <button type="submit">Filtrar</button>
+        <button type="submit" name="exportar" value="1" class="boton-secundario">Exportar a Excel</button>
+        <a href="{% url 'inventario:lista_movimientos' %}">Limpiar filtros</a>
     </form>
 
     <table>
         <thead>
-            <tr><th>Fecha</th><th>Ítem</th><th>Tipo</th><th>Cambio</th><th>Stock</th><th>Motivo</th><th>Referencia</th><th>Usuario</th></tr>
+            <tr><th>Fecha</th><th>Ítem</th><th>Tipo</th><th>Cambio</th><th>Stock</th><th>Causa y motivo</th><th>Referencia</th><th>Usuario</th></tr>
         </thead>
         <tbody>
             {% for movimiento in pagina %}
@@ -27,7 +44,7 @@
                     <td>{{ movimiento.get_tipo_display }}</td>
                     <td>{{ movimiento.cantidad|stringformat:"+d" }}</td>
                     <td>{{ movimiento.stock_anterior }} → {{ movimiento.stock_nuevo }}</td>
-                    <td>{{ movimiento.motivo }}</td>
+                    <td>{% if movimiento.causa %}{{ movimiento.get_causa_display }}: {% endif %}{{ movimiento.motivo }}</td>
                     <td>{{ movimiento.referencia|default:"—" }}</td>
                     <td>{{ movimiento.usuario.username|default:"—" }}</td>
                 </tr>

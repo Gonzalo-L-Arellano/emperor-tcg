@@ -522,6 +522,10 @@ class RegistrosAjenosTests(TestCase):
 class RetroalimentacionCuentasTests(TestCase):
     """Bloque 1 de la retroalimentación (04-12)."""
 
+    def test_enlace_de_restablecer_invalido_no_da_error(self):
+        respuesta = self.client.get(reverse("cuentas:restablecer_clave", args=["xx", "yy"]))
+        self.assertEqual(respuesta.status_code, 200)
+
     def test_apellido_paterno_y_materno_obligatorios(self):
         usuario = crear_usuario("cliente1", first_name="Ana", last_name="Pérez", email_verificado=True)
         self.assertTrue(usuario.falta_apellido_materno)

@@ -13,13 +13,14 @@ from django.views.decorators.http import require_POST
 from config.excel import Hoja, respuesta_excel
 from config.filtros import estado_pedido, fecha_valida, filtrar_ids, id_valido
 from config.validadores import normalizar_rut
+from cuentas.models import Usuario
 from cuentas.permisos import administrador_o_permiso, solo_administrador, solo_personal
 
 from . import qr
 from .forms import (
     AperturaForm, CartaForm, CartasAperturaFormSet, CategoriaForm, ExpansionForm, ImportarForm,
     LineasRecepcionFormSet, MovimientoForm, PrecioForm, ProductoCrearForm, ProductoForm, ProveedorForm,
-    RecepcionForm, StockCartaForm,
+    RecepcionForm, StockCartaForm, ultimos_costos,
 )
 from .importacion import ErrorImportacion, importar_cartas, importar_productos, plantilla_cartas, plantilla_productos
 from .models import (
@@ -243,8 +244,8 @@ def crear_carta(request):
         form = CartaForm(request.POST, request.FILES)
         if form.is_valid():
             carta = form.save()
-            messages.success(request, f"Carta {carta} creada. Agrega sus estados y precios.")
-            return redirect("inventario:detalle_carta", pk=carta.pk)
+            messages.success(request, f"Carta {carta} creada. Ahora agrega su primer estado con precio y stock.")
+            return redirect(reverse("inventario:detalle_carta", args=[carta.pk]) + "#agregar-estado")
     else:
         form = CartaForm()
 
@@ -482,14 +483,48 @@ def _vista_movimiento(request, item, movimientos, nombre):
 
 @solo_administrador
 def lista_movimientos(request):
+    """Historial de todos los movimientos con filtros (fechas, tipo, causa, usuario, producto o carta)
+    y exportación a Excel con los mismos filtros."""
     movimientos = MovimientoStock.objects.select_related("producto", "stock_carta__carta", "usuario")
+    desde = fecha_valida(request.GET.get("desde"))
+    hasta = fecha_valida(request.GET.get("hasta"))
+    if desde:
+        movimientos = movimientos.filter(fecha__date__gte=desde)
+    if hasta:
+        movimientos = movimientos.filter(fecha__date__lte=hasta)
     tipo = request.GET.get("tipo")
-    if tipo:
+    if tipo in MovimientoStock.Tipo.values:
         movimientos = movimientos.filter(tipo=tipo)
+    causa = request.GET.get("causa")
+    if causa in MovimientoStock.Causa.values:
+        movimientos = movimientos.filter(causa=causa)
+    movimientos = filtrar_ids(movimientos, request, "usuario")
+    busqueda = " ".join(request.GET.get("busqueda", "").split())[:100]
+    if busqueda:
+        movimientos = movimientos.filter(
+            Q(producto__nombre__icontains=busqueda) | Q(producto__sku__iexact=busqueda)
+            | Q(stock_carta__carta__nombre__icontains=busqueda) | Q(stock_carta__carta__codigo__icontains=busqueda)
+            | Q(referencia__iexact=busqueda)
+        )
+
+    if request.GET.get("exportar"):
+        filas = [
+            [m.fecha, str(m.item), m.get_tipo_display(), m.get_causa_display() if m.causa else "", m.cantidad,
+             m.stock_anterior, m.stock_nuevo, m.costo_unitario, m.motivo, m.referencia,
+             m.usuario.username if m.usuario else ""]
+            for m in movimientos
+        ]
+        return respuesta_excel("movimientos", [Hoja(
+            "Movimientos", ["Fecha", "Ítem", "Tipo", "Causa", "Cambio", "Stock anterior", "Stock nuevo",
+                            "Costo unitario", "Motivo", "Referencia", "Usuario"],
+            filas, pesos=["Costo unitario"],
+        )])
 
     contexto = {
         "pagina": Paginator(movimientos, POR_PAGINA).get_page(request.GET.get("pagina")),
         "tipos": MovimientoStock.Tipo.choices,
+        "causas": MovimientoStock.Causa.choices,
+        "usuarios": Usuario.objects.filter(rol__in=[Usuario.Rol.ADMINISTRADOR, Usuario.Rol.VENDEDOR]).order_by("username"),
     }
     return render(request, "inventario/lista_movimientos.html", contexto)
 
@@ -735,7 +770,7 @@ def lista_recepciones(request):
 def crear_recepcion(request):
     if request.method == "POST":
         form = RecepcionForm(request.POST)
-        formset = LineasRecepcionFormSet(request.POST, prefix="lineas")
+        formset = LineasRecepcionFormSet(request.POST, prefix="lineas", form_kwargs={"costos": ultimos_costos()})
         if form.is_valid() and formset.is_valid():
             lineas = [
                 (f.cleaned_data["producto"], f.cleaned_data["cantidad"], f.cleaned_data["costo_unitario"])
@@ -754,7 +789,7 @@ def crear_recepcion(request):
                 return redirect("inventario:detalle_recepcion", pk=recepcion.pk)
     else:
         form = RecepcionForm(initial={"fecha_documento": timezone.localdate()})
-        formset = LineasRecepcionFormSet(prefix="lineas")
+        formset = LineasRecepcionFormSet(prefix="lineas", form_kwargs={"costos": ultimos_costos()})
     return render(request, "inventario/recepcion_form.html", {"form": form, "formset": formset})
 
 

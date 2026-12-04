@@ -209,6 +209,8 @@ class IngresarForm(MensajesPropios, AuthenticationForm):
 def datos_para_comparar_clave(form):
     """La lista de requisitos del navegador compara la clave nueva con los datos del usuario."""
     usuario = form.user
+    if usuario is None:  # enlace de restablecer vencido o inválido: Django arma el formulario sin usuario
+        return
     datos = [usuario.username, usuario.first_name, usuario.last_name, usuario.apellido_materno, usuario.email]
     form.fields["new_password1"].widget.attrs["data-datos-usuario"] = "|".join(dato for dato in datos if dato)
 

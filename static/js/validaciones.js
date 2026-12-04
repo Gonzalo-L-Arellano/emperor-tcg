@@ -406,6 +406,30 @@
         });
     }
 
+    // ---------- Rellenar un campo desde la opción elegida (ej. costo según el producto) ----------
+
+    function prepararRellenos(form) {
+        form.querySelectorAll("select[data-rellena]").forEach(function (lista) {
+            // En los formsets el nombre lleva prefijo: «lineas-0-producto» → «lineas-0-costo_unitario»
+            var partes = lista.name.split("-");
+            partes[partes.length - 1] = lista.getAttribute("data-rellena");
+            var destino = campoDelFormulario(form, partes.join("-"));
+            if (!destino) {
+                return;
+            }
+            var propuesto = "";
+            lista.addEventListener("change", function () {
+                var opcion = lista.options[lista.selectedIndex];
+                var valor = opcion ? opcion.getAttribute("data-costo") || "" : "";
+                // Solo propone si el campo está vacío o tiene lo que propuso antes (no pisa lo que escribió la persona)
+                if (!destino.value || destino.value === propuesto) {
+                    destino.value = valor;
+                    propuesto = valor;
+                }
+            });
+        });
+    }
+
     // ---------- Aviso de duplicados ----------
 
     function prepararDuplicados(form) {
@@ -496,6 +520,7 @@
 
         prepararMostrarSi(form);
         prepararExpansionDesdeCodigo(form);
+        prepararRellenos(form);
         prepararDuplicados(form);
 
         // En fase de captura: si hay errores, la confirmación (confirmaciones.js) ni siquiera se abre

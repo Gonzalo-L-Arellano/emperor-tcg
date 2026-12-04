@@ -79,7 +79,7 @@
         </tbody>
     </table>
 
-    <h2>Agregar estado</h2>
+    <h2 id="agregar-estado">Agregar estado</h2>
     <form method="post" action="{% url 'inventario:agregar_stock_carta' carta.pk %}">
         {% csrf_token %}
         {{ form_stock.as_p }}

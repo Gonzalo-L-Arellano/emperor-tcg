@@ -14,7 +14,7 @@
 
     <div class="pos">
         <section>
-            <form method="get" class="filtros">
+            <form method="get" class="filtros" data-sin-auto>{# búsqueda del POS: se envía con Enter (lector de código de barras) #}
                 <input type="text" name="busqueda" value="{{ busqueda }}" placeholder="Nombre, código, SKU o escanea el código de barras" {% if not escaneado %}autofocus{% endif %}>
                 <button type="submit">Buscar</button>
             </form>

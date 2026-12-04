@@ -1153,3 +1153,31 @@ class ExpansionCategoriaBloqueoTests(DatosBase):
         self.assertEqual(cartas, {self.stock_nm})
         self.assertEqual(self.client.get(reverse("tienda:detalle_producto", args=[self.sobre.pk])).status_code, 404)
         self.assertContains(self.client.get(reverse("inventario:lista_productos")), "Categoría inactiva")
+
+
+class HistorialMovimientosTests(DatosBase):
+    """Retroalimentación 04-12: filtros del historial de movimientos y exportación."""
+
+    def test_filtros_y_exportacion(self):
+        registrar_movimiento(self.producto, Tipo.ENTRADA, 5, self.admin, "Llegada")
+        registrar_movimiento(self.producto, Tipo.SALIDA, 1, self.vendedor, "Caja rota", causa=MovimientoStock.Causa.MERMA)
+        registrar_movimiento(self.stock_nm, Tipo.ENTRADA, 2, self.vendedor, "Compra")
+        self.client.force_login(self.admin)
+        url = reverse("inventario:lista_movimientos")
+        self.assertEqual(self.client.get(url, {"causa": "MERMA"}).context["pagina"].paginator.count, 1)
+        self.assertEqual(self.client.get(url, {"usuario": self.vendedor.pk}).context["pagina"].paginator.count, 2)
+        self.assertEqual(self.client.get(url, {"busqueda": self.carta.codigo}).context["pagina"].paginator.count, 1)
+        self.assertEqual(self.client.get(url, {"desde": "2099-01-01"}).context["pagina"].paginator.count, 0)
+        libro = load_workbook(BytesIO(self.client.get(url, {"usuario": self.vendedor.pk, "exportar": 1}).content))
+        self.assertEqual(libro["Movimientos"].max_row, 3)  # encabezado + 2
+
+    def test_costo_sugerido_en_la_recepcion(self):
+        from .forms import LineaRecepcionForm, ultimos_costos
+        from .models import Proveedor
+        from .recepciones import registrar_recepcion
+        from datetime import date
+        proveedor = Proveedor.objects.create(nombre="Distribuidora", rut="76.086.428-5")
+        registrar_recepcion(proveedor, "F-1", date.today(), [(self.producto, 2, 61000)], self.admin)
+        self.assertEqual(ultimos_costos(), {self.producto.pk: 61000})
+        html = str(LineaRecepcionForm(costos=ultimos_costos())["producto"])
+        self.assertIn('data-costo="61000"', html)

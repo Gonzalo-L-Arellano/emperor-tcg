@@ -14,8 +14,8 @@ from config.validadores import (
 )
 
 from .models import (
-    Apertura, Carta, Categoria, Expansion, MovimientoStock, Producto, Proveedor, StockCarta, categorias_de_tienda,
-    productos_de_tienda,
+    Apertura, Carta, Categoria, DetalleRecepcion, Expansion, MovimientoStock, Producto, Proveedor, StockCarta,
+    categorias_de_tienda, productos_de_tienda,
 )
 
 MAX_IMAGEN_BYTES = 5 * 1024 * 1024
@@ -376,14 +376,43 @@ class RecepcionForm(Formulario):
         return fecha
 
 
+class SelectConCosto(forms.Select):
+    """Lista de productos que lleva en cada opción el último costo pagado (data-costo), para que el navegador
+    lo proponga en «Costo por unidad» al elegir el producto (se puede cambiar)."""
+
+    def __init__(self, *args, costos=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.costos = costos or {}
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        opcion = super().create_option(name, value, label, selected, index, subindex, attrs)
+        costo = self.costos.get(getattr(value, "value", value))
+        if costo:
+            opcion["attrs"]["data-costo"] = costo
+        return opcion
+
+
+def ultimos_costos():
+    """{producto_id: último costo por unidad pagado a un proveedor}."""
+    costos = {}
+    for producto_id, costo in DetalleRecepcion.objects.order_by("-recepcion__fecha", "-pk").values_list(
+        "producto_id", "costo_unitario"
+    ):
+        costos.setdefault(producto_id, costo)
+    return costos
+
+
 class LineaRecepcionForm(Formulario):
     producto = forms.ModelChoiceField(queryset=Producto.objects.none(), required=False)
     cantidad = forms.IntegerField(min_value=1, max_value=CANTIDAD_MAXIMA, required=False)
     costo_unitario = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, required=False, label="Costo por unidad ($)")
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, costos=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["producto"].queryset = productos_de_tienda().filter(activo=True).order_by("nombre")
+        self.fields["producto"].widget = SelectConCosto(
+            choices=self.fields["producto"].choices, costos=costos, attrs={"data-rellena": "costo_unitario"}
+        )
 
     def clean(self):
         datos = super().clean()
