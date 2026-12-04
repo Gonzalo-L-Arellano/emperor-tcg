@@ -1787,10 +1787,13 @@ td.numero {
     font-size: 1.1rem;
 }
 
+/* Las listas de datos (dl) tienen un estilo general de dos columnas con recuadro (Mi perfil):
+   aquí se reemplaza por el del comprobante */
 .comprobante-datos {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 0.5rem 1rem;
+    max-width: none;
     margin: 1rem 0;
 }
 
@@ -1810,15 +1813,22 @@ td.numero {
 
 .comprobante-totales {
     display: grid;
+    grid-template-columns: minmax(0, 20rem);  /* una sola columna, pegada a la derecha */
     justify-content: end;
-    gap: 0.25rem;
+    gap: 0.35rem;
+    max-width: none;
     margin: 1rem 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
 }
 
 .comprobante-totales > div {
-    display: grid;
-    grid-template-columns: 9rem 8rem;
+    display: flex;
+    justify-content: space-between;
     align-items: baseline;
+    gap: 1rem;
+    padding: 0 0.75rem;  /* mismo margen interior que el recuadro del total, así los montos quedan alineados */
 }
 
 .comprobante-totales dd {
@@ -1827,7 +1837,7 @@ td.numero {
     font-variant-numeric: tabular-nums;
 }
 
-.comprobante-total {
+.comprobante-totales > .comprobante-total {
     margin-top: 0.4rem;
     padding: 0.5rem 0.75rem;
     border: 2px solid var(--neon);
@@ -2008,6 +2018,26 @@ td.numero {
     .precio-publico table {
         display: table;
         white-space: normal;
+    }
+
+    /* El detalle del comprobante también: el nombre del ítem baja de línea y los montos quedan a la vista */
+    .comprobante table.comprobante-detalle {
+        display: table;
+        white-space: normal;
+        font-size: 0.85rem;
+    }
+
+    .comprobante-detalle th,
+    .comprobante-detalle td {
+        padding: 0.55rem 0.5rem;
+    }
+
+    .comprobante-detalle td.numero {
+        white-space: nowrap;
+    }
+
+    .comprobante {
+        padding: 1.1rem 1rem;
     }
 }
 
