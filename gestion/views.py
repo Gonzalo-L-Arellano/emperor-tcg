@@ -63,7 +63,8 @@ def detalle_cliente(request, pk):
         "cliente": cliente,
         "resumen": consultas.clientes().get(pk=cliente.pk),
         "ventas": cliente.compras.order_by("-fecha")[:20],
-        "citas": cliente.citas.order_by("-fecha_hora").prefetch_related("items__carta_buscada__carta")[:10],
+        "citas": cliente.citas.select_related("cerrada_por").order_by("-fecha_hora")
+        .prefetch_related("items__carta_buscada__carta")[:10],
         "compras_tienda": cliente.ventas_a_la_tienda.order_by("-fecha")[:10],
         "inscripciones": cliente.inscripciones.select_related("torneo", "venta").order_by("-torneo__fecha_hora")[:10],
         "deseos": cliente.deseos.select_related("carta").order_by("-fecha"),

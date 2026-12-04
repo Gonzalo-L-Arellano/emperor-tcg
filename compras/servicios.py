@@ -74,16 +74,25 @@ def _avisar_cita(cita, asunto, plantilla, url):
         )
 
 
+def _cerrar(cita, estado, usuario):
+    cita.estado = estado
+    cita.cerrada_por = usuario
+    cita.fecha_cierre = timezone.now()
+    cita.save(update_fields=["estado", "cerrada_por", "fecha_cierre"])
+
+
 @transaction.atomic
-def cerrar_cita(cita, estado):
-    """Cancela la cita o la marca como «No asistió» o «Atendida» (sin compra)."""
-    if estado not in (Cita.Estado.CANCELADA, Cita.Estado.NO_ASISTIO, Cita.Estado.ATENDIDA):
+def cerrar_cita(cita, estado, usuario):
+    """Cancela la visita o la marca como «No asistió» o «Atendida sin compra», y guarda quién lo hizo.
+
+    Con compra, la visita la cierra registrar_compra (queda «Atendida con compra»).
+    """
+    if estado not in (Cita.Estado.CANCELADA, Cita.Estado.NO_ASISTIO, Cita.Estado.SIN_COMPRA):
         raise CompraError("Estado no válido.")
     cita = Cita.objects.select_for_update().get(pk=cita.pk)
     if cita.estado != Cita.Estado.AGENDADA:
         raise CompraError("Esta visita ya no está agendada.")
-    cita.estado = estado
-    cita.save(update_fields=["estado"])
+    _cerrar(cita, estado, usuario)
     if estado == Cita.Estado.CANCELADA:
         _avisar_cita(cita, "Visita cancelada", "cita_cancelada", "compras:se_busca")
     return cita
@@ -111,7 +120,7 @@ def registrar_compra(cita, lineas, medio_pago, usuario, observacion=""):
         raise CompraError("La caja de hoy ya está cerrada: no se puede pagar en efectivo. Usa transferencia.")
     compradas = [linea for linea in lineas if linea[1] > 0]
     if not compradas:
-        raise CompraError("No hay cartas para comprar. Si no se compró nada, marca la visita como atendida sin compra.")
+        raise CompraError("No hay cartas para comprar. Si no se compró nada, marca la visita como «Sin compra» en la agenda.")
 
     compra = Compra.objects.create(
         cita=cita, cliente=cita.cliente, medio_pago=medio_pago, registrada_por=usuario, observacion=observacion.strip()
@@ -151,6 +160,5 @@ def registrar_compra(cita, lineas, medio_pago, usuario, observacion=""):
 
     compra.total = total
     compra.save(update_fields=["total"])
-    cita.estado = Cita.Estado.ATENDIDA
-    cita.save(update_fields=["estado"])
+    _cerrar(cita, Cita.Estado.ATENDIDA, usuario)
     return compra

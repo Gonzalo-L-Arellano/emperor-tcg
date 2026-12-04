@@ -44,16 +44,17 @@
 
     <h2>Visitas para vender cartas</h2>
     <table>
-        <thead><tr><th>Fecha</th><th>Cartas</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Cartas</th><th>Estado</th><th>Atendió o cerró</th></tr></thead>
         <tbody>
             {% for cita in citas %}
                 <tr>
                     <td>{{ cita.fecha_hora|date:"d/m/Y H:i" }}</td>
                     <td>{% for item in cita.items.all %}{{ item.cantidad }} x {{ item.carta_buscada.carta }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
                     <td>{{ cita.get_estado_display }}</td>
+                    <td>{% if cita.cancelada_por_el_cliente %}El cliente{% else %}{{ cita.cerrada_por.username|default:"—" }}{% endif %}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="3">Sin visitas.</td></tr>
+                <tr><td colspan="4">Sin visitas.</td></tr>
             {% endfor %}
         </tbody>
     </table>

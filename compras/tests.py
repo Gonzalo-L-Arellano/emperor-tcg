@@ -236,9 +236,38 @@ class CompraTests(DatosCompras):
     def test_sin_cartas_compradas_no_hay_compra(self):
         with self.assertRaises(CompraError):
             self.comprar(cantidad=0)
-        cerrar_cita(self.cita, Cita.Estado.ATENDIDA)
+        cerrar_cita(self.cita, Cita.Estado.SIN_COMPRA, self.vendedor)
         self.cita.refresh_from_db()
-        self.assertEqual(self.cita.estado, Cita.Estado.ATENDIDA)
+        self.assertEqual((self.cita.estado, self.cita.cerrada_por), (Cita.Estado.SIN_COMPRA, self.vendedor))
+        self.assertEqual(self.cita.get_estado_display(), "Atendida sin compra")
+        self.assertIsNotNone(self.cita.fecha_cierre)
+
+    def test_con_compra_queda_atendida_por_quien_la_registro(self):
+        self.comprar()
+        self.cita.refresh_from_db()
+        self.assertEqual((self.cita.estado, self.cita.cerrada_por), (Cita.Estado.ATENDIDA, self.vendedor))
+        self.assertEqual(self.cita.get_estado_display(), "Atendida con compra")
+
+    def test_atendida_con_compra_solo_al_registrar_la_compra(self):
+        with self.assertRaises(CompraError):
+            cerrar_cita(self.cita, Cita.Estado.ATENDIDA, self.vendedor)
+
+    def test_agenda_muestra_quien_atendio_o_cerro(self):
+        self.client.force_login(self.vendedor)
+        self.client.post(reverse("compras:cerrar_cita", args=[self.cita.pk]), {"estado": "SIN_COMPRA"})
+        self.cita.refresh_from_db()
+        self.assertEqual((self.cita.estado, self.cita.cerrada_por), (Cita.Estado.SIN_COMPRA, self.vendedor))
+        respuesta = self.client.get(reverse("compras:agenda"))
+        self.assertContains(respuesta, "Atendida sin compra")
+        self.assertContains(respuesta, self.vendedor.username)
+
+        otra = self.agendar(bloque=1)
+        self.client.force_login(self.cliente)
+        self.client.post(reverse("compras:cancelar_mi_cita", args=[otra.pk]))
+        otra.refresh_from_db()
+        self.assertTrue(otra.cancelada_por_el_cliente)
+        self.client.force_login(self.vendedor)
+        self.assertContains(self.client.get(reverse("compras:agenda")), "El cliente")
 
     def test_busqueda_completa_deja_de_mostrarse(self):
         CartaBuscada.objects.filter(pk=self.buscada.pk).update(cantidad=2)
@@ -278,12 +307,12 @@ class CorreosCitaTests(DatosCompras):
         self.assertIn(reverse("compras:mis_citas"), mail.outbox[0].body)
 
         with self.captureOnCommitCallbacks(execute=True):
-            cerrar_cita(cita, Cita.Estado.CANCELADA)
+            cerrar_cita(cita, Cita.Estado.CANCELADA, self.cliente)
         self.assertEqual(len(mail.outbox), 2)
         self.assertIn("cancelada", mail.outbox[1].subject)
 
     def test_sin_correo_no_envia_y_atendida_no_avisa(self):
         with self.captureOnCommitCallbacks(execute=True):
             cita = self.agendar()
-            cerrar_cita(cita, Cita.Estado.NO_ASISTIO)
+            cerrar_cita(cita, Cita.Estado.NO_ASISTIO, self.vendedor)
         self.assertEqual(len(mail.outbox), 0)

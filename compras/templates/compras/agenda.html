@@ -49,7 +49,7 @@
 
     <h2>Cerradas recientemente</h2>
     <table>
-        <thead><tr><th>Fecha</th><th>Cliente</th><th>Resultado</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Cliente</th><th>Resultado</th><th>Atendió o cerró</th></tr></thead>
         <tbody>
             {% for cita in recientes %}
                 <tr>
@@ -59,9 +59,14 @@
                         {{ cita.get_estado_display }}
                         {% if cita.compra %}· <a href="{% url 'compras:detalle_compra' cita.compra.pk %}">{{ cita.compra.folio }}</a> ({{ cita.compra.total|pesos }}){% endif %}
                     </td>
+                    <td>
+                        {% if cita.cancelada_por_el_cliente %}El cliente
+                        {% else %}{{ cita.cerrada_por.username|default:"—" }}{% endif %}
+                        {% if cita.fecha_cierre %}<br><small>{{ cita.fecha_cierre|date:"d/m H:i" }}</small>{% endif %}
+                    </td>
                 </tr>
             {% empty %}
-                <tr><td colspan="3">Aún no hay visitas cerradas.</td></tr>
+                <tr><td colspan="4">Aún no hay visitas cerradas.</td></tr>
             {% endfor %}
         </tbody>
     </table>

@@ -144,7 +144,7 @@ def cancelar_mi_cita(request, pk):
         messages.warning(request, "No encontramos esa visita entre las tuyas.")
         return redirect("compras:mis_citas")
     try:
-        cerrar_cita(cita, Cita.Estado.CANCELADA)
+        cerrar_cita(cita, Cita.Estado.CANCELADA, request.user)
     except CompraError as error:
         messages.error(request, str(error))
     else:
@@ -162,7 +162,8 @@ def agenda(request):
     contexto = {
         "proximas": citas.filter(estado=Cita.Estado.AGENDADA, fecha_hora__gte=inicio_de_hoy),
         "atrasadas": citas.filter(estado=Cita.Estado.AGENDADA, fecha_hora__lt=inicio_de_hoy),
-        "recientes": citas.exclude(estado=Cita.Estado.AGENDADA).select_related("compra").order_by("-fecha_hora")[:20],
+        "recientes": citas.exclude(estado=Cita.Estado.AGENDADA)
+        .select_related("compra", "cerrada_por").order_by("-fecha_hora")[:20],
     }
     return render(request, "compras/agenda.html", contexto)
 
@@ -213,7 +214,7 @@ def cerrar_cita_personal(request, pk):
     cita = get_object_or_404(Cita, pk=pk)
     estado = request.POST.get("estado")
     try:
-        cerrar_cita(cita, estado)
+        cerrar_cita(cita, estado, request.user)
     except CompraError as error:
         messages.error(request, str(error))
     else:
