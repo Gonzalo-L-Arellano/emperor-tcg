@@ -1,10 +1,12 @@
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -54,7 +56,11 @@ def pos(request):
     productos, cartas, escaneado = _buscar_en_pos(busqueda)
     if escaneado and not productos:
         messages.warning(request, f"{escaneado} no tiene stock.")
-    contexto_resultados = {"busqueda": busqueda, "escaneado": escaneado, "productos": productos, "cartas": cartas}
+    contexto_resultados = {
+        "busqueda": busqueda, "escaneado": escaneado, "productos": productos, "cartas": cartas,
+        # Volviendo de agregar o de cambiar el carrito: la búsqueda queda seleccionada para escribir o escanear otra
+        "mantener_busqueda": request.GET.get("seguir") == "1",
+    }
     # Búsqueda mientras se escribe (static/js/pos.js): solo la tabla de resultados
     if request.GET.get("parcial") == "1":
         return render(request, "ventas/_resultados_pos.html", contexto_resultados)
@@ -77,6 +83,15 @@ def pos(request):
     return render(request, "ventas/pos.html", contexto)
 
 
+def _volver_al_pos(request):
+    """Vuelve al POS conservando la búsqueda, así los resultados siguen a la vista para seguir agregando
+    (ej. varios sobres). La búsqueda se reemplaza al escribir o escanear otra cosa."""
+    busqueda = request.POST.get("busqueda", "").strip()[:100]
+    if not busqueda:
+        return redirect("ventas:pos")
+    return redirect(f"{reverse('ventas:pos')}?{urlencode({'busqueda': busqueda, 'seguir': '1'})}")
+
+
 @solo_personal
 @require_POST
 def pos_agregar(request):
@@ -86,7 +101,7 @@ def pos_agregar(request):
         item = carrito_pos.obtener_item(form.cleaned_data["tipo"], form.cleaned_data["item_id"])
     if item is None:
         messages.error(request, "El ítem no existe o no está disponible.")
-        return redirect("ventas:pos")
+        return _volver_al_pos(request)
 
     carrito = carrito_pos.leer(request)
     clave = carrito_pos.clave_de(item)
@@ -96,7 +111,8 @@ def pos_agregar(request):
     else:
         carrito[clave] = cantidad
         carrito_pos.guardar(request, carrito)
-    return redirect("ventas:pos")
+        messages.success(request, f"Agregado: {item} × {form.cleaned_data['cantidad']} (en el carrito: {cantidad}).")
+    return _volver_al_pos(request)
 
 
 @solo_personal
@@ -107,7 +123,7 @@ def pos_cantidad(request):
     clave = request.POST.get("clave", "")
     cantidad = request.POST.get("cantidad", "")
     if clave not in carrito or not cantidad.isdigit():
-        return redirect("ventas:pos")
+        return _volver_al_pos(request)
     cantidad = int(cantidad)
     tipo, _, pk = clave.partition("-")
     item = carrito_pos.obtener_item(tipo, pk)
@@ -118,7 +134,7 @@ def pos_cantidad(request):
     else:
         carrito[clave] = cantidad
     carrito_pos.guardar(request, carrito)
-    return redirect("ventas:pos")
+    return _volver_al_pos(request)
 
 
 @solo_personal
@@ -127,14 +143,14 @@ def pos_quitar(request):
     carrito = carrito_pos.leer(request)
     carrito.pop(request.POST.get("clave", ""), None)
     carrito_pos.guardar(request, carrito)
-    return redirect("ventas:pos")
+    return _volver_al_pos(request)
 
 
 @solo_personal
 @require_POST
 def pos_vaciar(request):
     carrito_pos.vaciar(request)
-    return redirect("ventas:pos")
+    return _volver_al_pos(request)
 
 
 @solo_personal

@@ -242,6 +242,22 @@ class PosTests(DatosBase):
         self.assertEqual(list(respuesta.context["productos"]), [self.producto])
         self.assertEqual(list(respuesta.context["cartas"]), [self.stock_nm])
 
+    def test_despues_de_agregar_siguen_los_resultados(self):
+        """Para agregar varios sobres seguidos: la búsqueda se conserva y queda seleccionada."""
+        respuesta = self.client.post(reverse("ventas:pos_agregar"),
+                                     {"tipo": "producto", "item_id": self.producto.pk, "cantidad": 1, "busqueda": "GD01"})
+        self.assertRedirects(respuesta, reverse("ventas:pos") + "?busqueda=GD01&seguir=1", fetch_redirect_response=False)
+        pagina = self.client.get(respuesta.url)
+        self.assertEqual(list(pagina.context["productos"]), [self.producto])  # los resultados siguen
+        self.assertContains(pagina, "data-seleccionar")
+        self.assertContains(pagina, "Agregado:")
+        # Los botones del carrito también vuelven con la búsqueda
+        clave = f"producto-{self.producto.pk}"
+        respuesta = self.client.post(reverse("ventas:pos_cantidad"), {"clave": clave, "cantidad": 2, "busqueda": "GD01"})
+        self.assertRedirects(respuesta, reverse("ventas:pos") + "?busqueda=GD01&seguir=1")
+        # Sin búsqueda, vuelve al POS limpio como antes
+        self.assertRedirects(self.agregar("producto", self.producto, 1), reverse("ventas:pos"))
+
     def test_flujo_completo_pos(self):
         self.agregar("producto", self.producto, 1)
         self.agregar("carta", self.stock_nm, 2)

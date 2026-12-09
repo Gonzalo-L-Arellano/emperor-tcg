@@ -40,7 +40,8 @@
                 {% icono "buscar" "pos-buscador-icono" %}
                 <label for="pos-busqueda" class="sr-only">Buscar producto o carta</label>
                 <input type="search" id="pos-busqueda" name="busqueda" value="{{ busqueda }}" autocomplete="off"
-                       placeholder="Nombre, código, SKU o escanea el código de barras" {% if not escaneado %}autofocus{% endif %}>
+                       placeholder="Nombre, código, SKU o escanea el código de barras" {% if not escaneado or mantener_busqueda %}autofocus{% endif %}
+                       {% if mantener_busqueda %}data-seleccionar{% endif %}>
                 <button type="submit" class="boton-secundario">{% icono "buscar" %} Buscar</button>
             </form>
             <div id="resultados-pos" aria-live="polite">
@@ -61,6 +62,7 @@
                             <div class="pos-linea-cantidad">
                                 <form method="post" action="{% url 'ventas:pos_cantidad' %}">
                                     {% csrf_token %}
+                    <input type="hidden" name="busqueda" value="{{ busqueda }}" data-busqueda-pos>
                                     <input type="hidden" name="clave" value="{{ linea.clave }}">
                                     <input type="hidden" name="cantidad" value="{{ linea.cantidad|add:'-1' }}">
                                     <button type="submit" class="boton-secundario boton-chico boton-icono" title="Una menos">{% icono "quitar" %}<span class="sr-only">Una menos</span></button>
@@ -68,6 +70,7 @@
                                 <span class="pos-cantidad">{{ linea.cantidad }}</span>
                                 <form method="post" action="{% url 'ventas:pos_cantidad' %}">
                                     {% csrf_token %}
+                    <input type="hidden" name="busqueda" value="{{ busqueda }}" data-busqueda-pos>
                                     <input type="hidden" name="clave" value="{{ linea.clave }}">
                                     <input type="hidden" name="cantidad" value="{{ linea.cantidad|add:'1' }}">
                                     <button type="submit" class="boton-secundario boton-chico boton-icono" title="Una más">{% icono "agregar" %}<span class="sr-only">Una más</span></button>
@@ -76,6 +79,7 @@
                             <strong class="pos-linea-subtotal">{{ linea.subtotal|pesos }}</strong>
                             <form method="post" action="{% url 'ventas:pos_quitar' %}">
                                 {% csrf_token %}
+                    <input type="hidden" name="busqueda" value="{{ busqueda }}" data-busqueda-pos>
                                 <input type="hidden" name="clave" value="{{ linea.clave }}">
                                 <button type="submit" class="boton-peligro boton-chico boton-icono" title="Quitar del carrito">{% icono "eliminar" %}<span class="sr-only">Quitar</span></button>
                             </form>
@@ -119,6 +123,7 @@
                 </form>
                 <form method="post" action="{% url 'ventas:pos_vaciar' %}" data-confirmar="Se quitarán todos los ítems del carrito." data-confirmar-titulo="¿Vaciar el carrito?" data-confirmar-boton="Vaciar">
                     {% csrf_token %}
+                    <input type="hidden" name="busqueda" value="{{ busqueda }}" data-busqueda-pos>
                     <button type="submit" class="boton-secundario boton-chico">{% icono "eliminar" %} Vaciar carrito</button>
                 </form>
             {% else %}

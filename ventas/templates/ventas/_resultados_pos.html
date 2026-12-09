@@ -12,11 +12,12 @@
                     <td class="acciones-columna">
                         <form method="post" action="{% url 'ventas:pos_agregar' %}" class="en-linea">
                             {% csrf_token %}
+                            <input type="hidden" name="busqueda" value="{{ busqueda }}">
                             <input type="hidden" name="tipo" value="producto">
                             <input type="hidden" name="item_id" value="{{ producto.pk }}">
                             <label class="sr-only" for="cant-p{{ producto.pk }}">Cantidad</label>
                             <input type="number" id="cant-p{{ producto.pk }}" name="cantidad" value="1" min="1" max="{{ producto.stock }}" class="cantidad">
-                            <button type="submit" class="boton-chico" {% if escaneado %}autofocus{% endif %}>{% icono "agregar-carrito" %} Agregar</button>
+                            <button type="submit" class="boton-chico" {% if escaneado and not mantener_busqueda %}autofocus{% endif %}>{% icono "agregar-carrito" %} Agregar</button>
                         </form>
                     </td>
                 </tr>
@@ -29,6 +30,7 @@
                     <td class="acciones-columna">
                         <form method="post" action="{% url 'ventas:pos_agregar' %}" class="en-linea">
                             {% csrf_token %}
+                            <input type="hidden" name="busqueda" value="{{ busqueda }}">
                             <input type="hidden" name="tipo" value="carta">
                             <input type="hidden" name="item_id" value="{{ stock.pk }}">
                             <label class="sr-only" for="cant-c{{ stock.pk }}">Cantidad</label>

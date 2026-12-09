@@ -3,6 +3,8 @@
  *
  * - Búsqueda mientras se escribe: pide al servidor solo la tabla de resultados (?parcial=1).
  *   Con Enter se busca de la forma normal (así funciona el lector de código de barras).
+ * - Después de agregar, los resultados siguen a la vista y la búsqueda queda seleccionada: escribir o
+ *   escanear otra cosa la reemplaza.
  * - Pago: muestra «Paga con» solo en efectivo, calcula el total con descuento y el vuelto,
  *   y los botones rápidos (Exacto, $10.000…) llenan «Paga con».
  */
@@ -23,6 +25,10 @@
         var espera;
         var ultima = campo.value;
         var pedido = 0;
+        if (campo.hasAttribute("data-seleccionar")) {
+            campo.focus();
+            campo.select();
+        }
         campo.addEventListener("input", function () {
             clearTimeout(espera);
             espera = setTimeout(function () {
@@ -40,6 +46,10 @@
                             return;  // llegó tarde: ya se escribió otra cosa
                         }
                         resultados.innerHTML = html;
+                        // Los botones del carrito vuelven con esta búsqueda
+                        document.querySelectorAll("[data-busqueda-pos]").forEach(function (oculto) {
+                            oculto.value = texto;
+                        });
                         var direccion = texto ? "?busqueda=" + encodeURIComponent(texto) : location.pathname;
                         history.replaceState(null, "", direccion);
                     })
