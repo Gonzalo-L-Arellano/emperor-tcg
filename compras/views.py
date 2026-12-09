@@ -179,22 +179,21 @@ def tasar(request, pk):
         messages.info(request, f"La visita de {cita.cliente} ya se cerró ({cita.get_estado_display().lower()}).")
         return redirect("compras:agenda")
     items = list(cita.items.select_related("carta_buscada__carta"))
+    # Una fila por copia: (ítem de la visita, número de copia). Las que superan lo que la tienda aún busca van desmarcadas.
+    copias = [(item, numero) for item in items for numero in range(1, item.cantidad + 1)]
     iniciales = [
-        {"cantidad": item.cantidad, "estado": item.carta_buscada.estado_minimo, "precio_unitario": item.carta_buscada.monto_maximo}
-        for item in items
+        {"comprar": numero <= item.carta_buscada.cantidad_pendiente, "estado": item.carta_buscada.estado_minimo,
+         "precio_unitario": item.carta_buscada.monto_maximo}
+        for item, numero in copias
     ]
     formset = LineasTasacionFormSet(request.POST or None, initial=iniciales)
     cierre = CierreCompraForm(request.POST or None)
 
     if request.method == "POST" and formset.is_valid() and cierre.is_valid():
-        if len(formset.forms) != len(items):
+        if len(formset.forms) != len(copias):
             messages.error(request, "El formulario no corresponde a esta visita. Vuelve a cargar la página.")
             return redirect("compras:tasar", cita.pk)
-        lineas = [
-            (item, f.cleaned_data["cantidad"], f.cleaned_data["estado"], f.cleaned_data["precio_unitario"] or 0,
-             f.cleaned_data["precio_venta"])
-            for item, f in zip(items, formset.forms)
-        ]
+        lineas = _lineas_de_compra(copias, formset.forms)
         try:
             compra = registrar_compra(
                 cita, lineas, cierre.cleaned_data["medio_pago"], request.user, cierre.cleaned_data["observacion"]
@@ -205,8 +204,34 @@ def tasar(request, pk):
             messages.success(request, f"Compra {compra.folio} registrada. Las cartas ya están en el inventario.")
             return redirect("compras:detalle_compra", compra.pk)
 
-    contexto = {"cita": cita, "filas": list(zip(items, formset.forms)), "formset": formset, "cierre": cierre}
+    filas = [(item, numero, form) for (item, numero), form in zip(copias, formset.forms)]
+    contexto = {"cita": cita, "filas": filas, "formset": formset, "cierre": cierre}
     return render(request, "compras/tasar.html", contexto)
+
+
+def _lineas_de_compra(copias, formularios):
+    """Convierte las copias marcadas en líneas para `registrar_compra`.
+
+    Las copias de una misma carta con igual estado y precio se juntan en una línea (cantidad 2, 3…); las que
+    difieren quedan en líneas separadas. El precio de venta de un estado nuevo basta con escribirlo en una copia.
+    """
+    lineas = {}
+    precios_venta = {}
+    for (item, _), form in zip(copias, formularios):
+        datos = form.cleaned_data
+        if not datos["comprar"]:
+            continue
+        clave = (item.pk, datos["estado"], datos["precio_unitario"])
+        if clave in lineas:
+            lineas[clave][1] += 1
+        else:
+            lineas[clave] = [item, 1, datos["estado"], datos["precio_unitario"]]
+        if datos["precio_venta"]:
+            precios_venta.setdefault((item.pk, datos["estado"]), datos["precio_venta"])
+    return [
+        (item, cantidad, estado, precio, precios_venta.get((item.pk, estado)))
+        for item, cantidad, estado, precio in lineas.values()
+    ]
 
 
 @solo_personal

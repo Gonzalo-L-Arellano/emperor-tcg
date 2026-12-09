@@ -88,14 +88,23 @@ class AgendarForm(Formulario):
 
 
 class LineaTasacionForm(Formulario):
-    """Una carta de la visita, revisada en la tienda."""
+    """Una copia de una carta de la visita, revisada en la tienda.
 
-    cantidad = forms.IntegerField(min_value=0, max_value=99, label="Compra")
+    Va una fila por copia: si el cliente trae 2 copias, cada una puede quedar con su propio estado y precio.
+    """
+
+    comprar = forms.BooleanField(required=False, label="Se compra")
     estado = forms.ChoiceField(choices=StockCarta.Estado.choices, label="Estado real")
-    precio_unitario = forms.IntegerField(min_value=0, max_value=PRECIO_MAXIMO, required=False, label="Pago por unidad")
+    precio_unitario = forms.IntegerField(min_value=0, max_value=PRECIO_MAXIMO, required=False, label="Pago")
     precio_venta = forms.IntegerField(
         min_value=1, max_value=PRECIO_MAXIMO, required=False, label="Precio de venta (solo si el estado es nuevo)"
     )
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("comprar") and not datos.get("precio_unitario"):
+            self.add_error("precio_unitario", "Indica cuánto pagas por esta copia.")
+        return datos
 
 
 LineasTasacionFormSet = formset_factory(LineaTasacionForm, extra=0)

@@ -280,9 +280,11 @@ class CompraTests(DatosCompras):
         self.client.force_login(self.vendedor)
         url = reverse("compras:tasar", args=[self.cita.pk])
         self.assertEqual(self.client.get(url).status_code, 200)
+        # El cliente trae 2 copias: una fila por copia; aquí solo se compra la primera
         datos = {
-            "form-TOTAL_FORMS": 1, "form-INITIAL_FORMS": 1,
-            "form-0-cantidad": 1, "form-0-estado": NM, "form-0-precio_unitario": 10000,
+            "form-TOTAL_FORMS": 2, "form-INITIAL_FORMS": 2,
+            "form-0-comprar": "on", "form-0-estado": NM, "form-0-precio_unitario": 10000,
+            "form-1-estado": NM, "form-1-precio_unitario": 10000,
             "medio_pago": "TRANSFERENCIA",
         }
         respuesta = self.client.post(url, datos)
@@ -290,6 +292,36 @@ class CompraTests(DatosCompras):
         self.assertRedirects(respuesta, reverse("compras:detalle_compra", args=[compra.pk]))
         self.assertEqual((compra.total, compra.medio_pago), (10000, "TRANSFERENCIA"))
         self.assertContains(self.client.get(respuesta.url), "Total pagado: $10.000")
+
+    def test_cada_copia_con_su_estado_y_precio(self):
+        """Dos copias de la misma carta tasadas distinto: NM a $11.000 y LP a $8.000 (estado nuevo en el inventario)."""
+        self.client.force_login(self.vendedor)
+        url = reverse("compras:tasar", args=[self.cita.pk])
+        self.assertContains(self.client.get(url), "1 de 2")
+        datos = {
+            "form-TOTAL_FORMS": 2, "form-INITIAL_FORMS": 2,
+            "form-0-comprar": "on", "form-0-estado": NM, "form-0-precio_unitario": 11000,
+            "form-1-comprar": "on", "form-1-estado": LP, "form-1-precio_unitario": 8000, "form-1-precio_venta": 12000,
+            "medio_pago": "TRANSFERENCIA",
+        }
+        self.client.post(url, datos)
+        compra = Compra.objects.get()
+        self.assertEqual(compra.total, 19000)
+        detalles = sorted((d.stock_carta.estado, d.cantidad, d.precio_unitario) for d in compra.detalles.all())
+        self.assertEqual(detalles, [(LP, 1, 8000), (NM, 1, 11000)])
+        lp = StockCarta.objects.get(carta=self.gundam, estado=LP)
+        self.assertEqual((lp.stock, lp.precio, lp.costo_promedio), (1, 12000, 8000))
+
+    def test_copias_iguales_se_juntan_y_marcada_sin_pago_avisa(self):
+        self.client.force_login(self.vendedor)
+        url = reverse("compras:tasar", args=[self.cita.pk])
+        base = {"form-TOTAL_FORMS": 2, "form-INITIAL_FORMS": 2, "medio_pago": "TRANSFERENCIA",
+                "form-0-comprar": "on", "form-0-estado": NM, "form-1-comprar": "on", "form-1-estado": NM}
+        respuesta = self.client.post(url, {**base, "form-0-precio_unitario": 11000, "form-1-precio_unitario": ""})
+        self.assertContains(respuesta, "Indica cuánto pagas por esta copia")
+        self.client.post(url, {**base, "form-0-precio_unitario": 11000, "form-1-precio_unitario": 11000})
+        detalle = Compra.objects.get().detalles.get()  # misma carta, estado y precio: una sola línea
+        self.assertEqual((detalle.cantidad, detalle.precio_unitario), (2, 11000))
 
     def test_tasar_es_del_personal(self):
         self.client.force_login(self.cliente)
