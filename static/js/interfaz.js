@@ -16,12 +16,12 @@
 
     // --- 1. Enviar al cambiar ---
     function prepararEnvioAlCambiar() {
-        document.querySelectorAll("select[data-enviar-al-cambiar]").forEach(function (campo) {
-            campo.addEventListener("change", function () {
-                if (campo.form) {
-                    campo.form.submit();
-                }
-            });
+        // Delegado en el documento: también sirve para la paginación que los filtros reemplazan sin recargar
+        document.addEventListener("change", function (evento) {
+            var campo = evento.target;
+            if (campo.matches && campo.matches("select[data-enviar-al-cambiar]") && campo.form) {
+                campo.form.submit();
+            }
         });
     }
 

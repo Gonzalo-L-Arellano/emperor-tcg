@@ -3197,3 +3197,11 @@ td.folio,
     color: var(--exito);
     box-shadow: none;
 }
+
+/* Mientras los filtros traen resultados nuevos (sin recargar), la lista se atenúa un instante */
+body.filtrando #contenido table,
+body.filtrando #contenido .grilla-cartas,
+body.filtrando #contenido .grilla-torneos {
+    opacity: 0.55;
+    transition: opacity 0.15s;
+}
