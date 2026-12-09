@@ -13,7 +13,16 @@
                 {% for deseo in deseos %}
                     <tr>
                         <td>{% if deseo.carta.imagen %}<img class="miniatura" src="{{ deseo.carta.imagen.url }}" alt="">{% endif %}</td>
-                        <td><a href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{{ deseo.carta.codigo }} {{ deseo.carta.nombre }}</a></td>
+                        <td>
+                            <div class="acciones">
+                                <a href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{{ deseo.carta.codigo }} {{ deseo.carta.nombre }}</a>
+                                {% if deseo.disponible %}
+                                    <a class="boton boton-chico" href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{% icono "agregar-carrito" %} Ver y comprar</a>
+                                {% else %}
+                                    <a class="boton boton-secundario boton-chico" href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{% icono "ver" %} Ver</a>
+                                {% endif %}
+                            </div>
+                        </td>
                         <td>
                             {% if deseo.disponible %}
                                 <strong class="stock-ok">{% icono "campana" %} ¡Disponible!</strong>
@@ -24,7 +33,6 @@
                         <td>{{ deseo.fecha|date:"d/m/Y" }}</td>
                         <td>
                             <div class="acciones">
-                                {% if deseo.disponible %}<a class="boton boton-chico" href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{% icono "agregar-carrito" %} Ver y comprar</a>{% endif %}
                                 <form method="post" action="{% url 'tienda:quitar_de_deseos' deseo.carta.pk %}">
                                     {% csrf_token %}
                                     <input type="hidden" name="volver" value="lista">
