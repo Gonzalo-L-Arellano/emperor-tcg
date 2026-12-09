@@ -237,7 +237,7 @@ def libro_de_caja(desde, hasta):
 
     Cada fila: {"fecha", "tipo", "detalle", "referencia", "entrada", "salida", "usuario"}.
     Junta aperturas, ventas en efectivo del local, ingresos, retiros, devoluciones en efectivo,
-    compras a clientes en efectivo y cierres (con su diferencia).
+    compras a clientes en efectivo, cierres (con su diferencia) y reaperturas (con el cierre que anularon).
     """
     filas = []
 
@@ -286,5 +286,13 @@ def libro_de_caja(desde, hasta):
         filas.append({"fecha": cierre.fecha_creacion, "tipo": "Cierre de caja", "detalle": resultado.replace(",", "."),
                       "referencia": "", "entrada": 0, "salida": 0, "usuario": nombre(cierre.usuario),
                       "clase": "cierre", "cierre_id": cierre.pk})
+    for reapertura in ReaperturaCaja.objects.filter(fecha_caja__range=(desde, hasta)).select_related(
+        "usuario", "cerrado_por"
+    ):
+        contado = f"${reapertura.efectivo_contado:,}".replace(",", ".")
+        detalle = (f"{reapertura.motivo}. Anuló el cierre de las {timezone.localtime(reapertura.fecha_cierre):%H:%M} "
+                   f"de {nombre(reapertura.cerrado_por)} (contado {contado})")
+        filas.append({"fecha": reapertura.fecha, "tipo": "Reapertura de caja", "detalle": detalle, "referencia": "",
+                      "entrada": 0, "salida": 0, "usuario": nombre(reapertura.usuario), "clase": "reapertura"})
     filas.sort(key=lambda fila: fila["fecha"], reverse=True)
     return filas

@@ -591,6 +591,19 @@ class CajaMovimientosTests(DatosBase):
         self.assertEqual(sorted(f["clase"] for f in filas), ["apertura", "cierre", "devolucion", "retiro", "venta"])
         self.assertEqual(sum(f["entrada"] for f in filas) - sum(f["salida"] for f in filas), 7000)
 
+    def test_la_reapertura_se_ve_en_la_caja_y_en_el_libro(self):
+        caja.abrir_caja(self.vendedor, 10000)
+        cierre = cerrar_caja(self.vendedor, efectivo_contado=10000)
+        caja.reabrir_caja(cierre, self.admin, "Faltó registrar una venta")
+        hoy = timezone.localdate()
+        reapertura = next(f for f in caja.libro_de_caja(hoy, hoy) if f["clase"] == "reapertura")
+        self.assertIn("Faltó registrar una venta. Anuló el cierre", reapertura["detalle"])
+        self.assertIn("contado $10.000", reapertura["detalle"])
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(reverse("ventas:caja"))
+        self.assertContains(respuesta, "La caja se reabrió hoy")
+        self.assertContains(respuesta, "Reapertura de caja")
+
 
 class VistasCajaTests(DatosBase):
     def test_abrir_registrar_retiro_y_ver_libro(self):

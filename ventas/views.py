@@ -439,6 +439,7 @@ def caja_del_dia(request):
         "estado": estado,
         "resumen": caja.resumen_del_dia(hoy),
         "movimientos": caja.libro_de_caja(hoy, hoy),
+        "reaperturas": ReaperturaCaja.objects.filter(fecha_caja=hoy).select_related("usuario"),
         "form_abrir": AbrirCajaForm(initial={"efectivo_inicial": caja.fondo_sugerido()}),
     }
     return render(request, "ventas/caja.html", contexto)

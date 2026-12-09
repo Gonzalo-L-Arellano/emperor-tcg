@@ -1219,6 +1219,11 @@ body.gestion .aviso-caja {
     color: #3730a3;
 }
 
+.estado-libro-reapertura {
+    background: #ffedd5;
+    color: #9a3412;
+}
+
 .acciones-comprobante {
     justify-content: center;
     margin-top: 1rem;

@@ -29,6 +29,12 @@
         </div>
     </div>
 
+    {% for reapertura in reaperturas %}
+        <p class="mensaje warning">{% icono "abrir-caja" %} La caja se reabrió hoy a las {{ reapertura.fecha|date:"H:i" }}
+            ({{ reapertura.usuario.get_full_name|default:reapertura.usuario.username }}): {{ reapertura.motivo }}.
+            El cierre anulado queda en el libro de caja y en «Cierres anteriores».</p>
+    {% endfor %}
+
     {% if estado == "sin_abrir" %}
         <form method="post" action="{% url 'ventas:abrir_caja' %}" class="tarjeta formulario-angosto">
             {% csrf_token %}
