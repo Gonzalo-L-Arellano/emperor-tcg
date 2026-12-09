@@ -5,10 +5,10 @@ from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
-from config.formularios import Formulario, FormularioModelo
+from config.formularios import Formulario, FormularioModelo, TelefonoField
 from config.imagenes import reducir_imagen
 from config.validadores import (
-    CANTIDAD_MAXIMA, PRECIO_MAXIMO, TEXTO_LARGO_MAXIMO, normalizar_rut, normalizar_telefono, validar_codigo_barras,
+    CANTIDAD_MAXIMA, PRECIO_MAXIMO, TEXTO_LARGO_MAXIMO, normalizar_rut, validar_codigo_barras,
     validar_codigo_carta, validar_codigo_expansion, validar_documento, validar_fecha_lanzamiento,
     validar_nombre_persona, validar_texto,
 )
@@ -144,6 +144,44 @@ class CartaForm(FormularioModelo):
         return validar_imagen(self.cleaned_data.get("imagen"))
 
 
+class CartaCrearForm(CartaForm):
+    """Nueva carta con sus estados en un solo paso: precio y stock inicial de cada estado que se tenga.
+
+    Los estados sin precio no se crean (se pueden agregar después desde la ficha).
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for valor, _ in StockCarta.Estado.choices:
+            self.fields[f"precio_{valor}"] = forms.IntegerField(
+                min_value=1, max_value=PRECIO_MAXIMO, required=False, label="Precio ($)"
+            )
+            self.fields[f"stock_{valor}"] = forms.IntegerField(
+                min_value=0, max_value=CANTIDAD_MAXIMA, required=False, label="Stock inicial"
+            )
+
+    def filas_estados(self):
+        """[(nombre del estado, campo precio, campo stock)] para dibujar la tabla de estados."""
+        return [
+            (nombre, self[f"precio_{valor}"], self[f"stock_{valor}"]) for valor, nombre in StockCarta.Estado.choices
+        ]
+
+    def estados(self):
+        """[(estado, precio, stock inicial)] de los estados con precio."""
+        return [
+            (valor, self.cleaned_data[f"precio_{valor}"], self.cleaned_data.get(f"stock_{valor}") or 0)
+            for valor, _ in StockCarta.Estado.choices
+            if self.cleaned_data.get(f"precio_{valor}")
+        ]
+
+    def clean(self):
+        datos = super().clean()
+        for valor, _ in StockCarta.Estado.choices:
+            if datos.get(f"stock_{valor}") and not datos.get(f"precio_{valor}"):
+                self.add_error(f"precio_{valor}", "Indica el precio de este estado (tiene stock).")
+        return datos
+
+
 class ExpansionForm(FormularioModelo):
     validaciones_navegador = {"codigo": "codigo-expansion", "fecha_lanzamiento": "fecha-lanzamiento"}
 
@@ -197,6 +235,11 @@ class StockCartaForm(Formulario):
     def __init__(self, *args, carta, **kwargs):
         self.carta = carta
         super().__init__(*args, **kwargs)
+        # Solo los estados que la carta aún no tiene
+        existentes = set(StockCarta.objects.filter(carta=carta).values_list("estado", flat=True))
+        self.fields["estado"].choices = [
+            (valor, nombre) for valor, nombre in StockCarta.Estado.choices if valor not in existentes
+        ]
 
     def clean(self):
         datos = super().clean()
@@ -259,7 +302,8 @@ class CartaAperturaForm(Formulario):
         return datos
 
 
-CartasAperturaFormSet = forms.formset_factory(CartaAperturaForm, extra=15)
+# 5 filas a la vista; el botón «Agregar fila» suma más (hasta 60)
+CartasAperturaFormSet = forms.formset_factory(CartaAperturaForm, extra=5, max_num=60, absolute_max=60)
 
 
 class ImportarForm(Formulario):
@@ -339,6 +383,11 @@ class ProveedorForm(FormularioModelo):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         avisar_duplicado(self, "rut", "proveedor")
+        # El prefijo del país va fuera del número; en Chile acepta fijo o celular
+        self.fields["telefono"] = TelefonoField(
+            required=False, solo_celular=False, label="Teléfono",
+            help_text="Elige el país y escribe el número sin el prefijo. En Chile, 9 dígitos (fijo 2 2345 6789 o celular 9 1234 5678).",
+        )
 
     def clean_nombre(self):
         return validar_texto(self.cleaned_data.get("nombre"), "El nombre")
@@ -347,7 +396,7 @@ class ProveedorForm(FormularioModelo):
         return validar_nombre_persona(self.cleaned_data.get("contacto"), "El nombre del contacto")
 
     def clean_telefono(self):
-        return normalizar_telefono(self.cleaned_data.get("telefono"))
+        return self.cleaned_data.get("telefono") or ""  # TelefonoField ya lo validó (fijo o celular)
 
     def clean_rut(self):
         rut = normalizar_rut(self.cleaned_data.get("rut"))
@@ -411,7 +460,8 @@ def ultimos_costos():
 class LineaRecepcionForm(Formulario):
     producto = forms.ModelChoiceField(queryset=Producto.objects.none(), required=False)
     cantidad = forms.IntegerField(min_value=1, max_value=CANTIDAD_MAXIMA, required=False)
-    costo_unitario = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, required=False, label="Costo por unidad ($)")
+    costo_unitario = forms.IntegerField(min_value=1, max_value=PRECIO_MAXIMO, required=False,
+                                        label="Costo neto por unidad ($, sin IVA)")
 
     def __init__(self, *args, costos=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -428,4 +478,5 @@ class LineaRecepcionForm(Formulario):
         return datos
 
 
-LineasRecepcionFormSet = forms.formset_factory(LineaRecepcionForm, extra=8)
+# 5 filas a la vista; el botón «Agregar fila» suma más (hasta 60)
+LineasRecepcionFormSet = forms.formset_factory(LineaRecepcionForm, extra=5, max_num=60, absolute_max=60)

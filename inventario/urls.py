@@ -22,6 +22,7 @@ urlpatterns = [
     path("cartas/<int:pk>/agregar-estado/", views.agregar_stock_carta, name="agregar_stock_carta"),
     path("cartas/stock/<int:pk>/precio/", views.cambiar_precio_carta, name="cambiar_precio_carta"),
     path("cartas/stock/<int:pk>/movimiento/", views.movimiento_carta, name="movimiento_carta"),
+    path("cartas/precios/", views.historial_precios, name="historial_precios"),
     # Expansiones y categorías (solo administrador)
     path("expansiones/", views.lista_expansiones, name="lista_expansiones"),
     path("expansiones/nueva/", views.crear_expansion, name="crear_expansion"),

@@ -9,6 +9,8 @@ from inventario.models import Carta, Expansion, MovimientoStock, StockCarta
 from inventario.stock import registrar_movimiento
 from torneos.models import Torneo
 from torneos.servicios import crear_torneo, suspender_torneo
+from config.formularios import TelefonoField
+from config.pruebas import abrir_caja
 
 CLAVE = "clave-segura-123"
 ENTRADA = MovimientoStock.Tipo.ENTRADA
@@ -126,6 +128,7 @@ class ErroresAmigablesTests(TestCase):
         )
         self.cita = Cita.objects.create(cliente=self.cliente, fecha_hora=timezone.now() + timedelta(days=1))
         ItemCita.objects.create(cita=self.cita, carta_buscada=buscada, cantidad=1)
+        abrir_caja()  # sin caja abierta no se vende en el local
 
     def test_filtros_con_valores_raros_no_rompen_las_listas(self):
         self.client.force_login(self.admin)
@@ -196,9 +199,9 @@ class ErroresAmigablesTests(TestCase):
         self.assertRedirects(respuesta, reverse("compras:agenda"))
         self.assertContains(respuesta, "ya se cerró")
 
-        cierre = cerrar_caja(self.admin, efectivo_inicial=0, efectivo_contado=0)
+        cierre = cerrar_caja(self.admin, efectivo_contado=0)
         reabrir = reverse("ventas:reabrir_caja", args=[cierre.pk])
-        self.assertRedirects(self.client.post(reabrir, {"motivo": "Prueba"}), reverse("ventas:pos"))
+        self.assertRedirects(self.client.post(reabrir, {"motivo": "Prueba"}), reverse("ventas:caja"))
         respuesta = self.client.post(reabrir, {"motivo": "Prueba"}, follow=True)
         self.assertContains(respuesta, "La caja ya estaba abierta")
 
@@ -307,6 +310,32 @@ class ValidacionesAuditoriaTests(TestCase):
 class ValidacionDosCapasTests(TestCase):
     """Retroalimentación 04-12: mensajes propios en el servidor y reglas para el navegador."""
 
+    def test_telefono_con_prefijo_del_pais_aparte(self):
+        from django import forms
+
+        from config.validadores import normalizar_telefono_pais, separar_telefono
+
+        self.assertEqual(normalizar_telefono_pais("56", "9 1234 5678"), "+56912345678")
+        self.assertEqual(normalizar_telefono_pais("54", "11 2345-6789"), "+541123456789")
+        self.assertEqual(normalizar_telefono_pais("56", "+54 11 2345 6789"), "+541123456789")  # pegado completo
+        self.assertEqual(normalizar_telefono_pais("56", "2 2345 6789", solo_celular=False), "+56223456789")
+        self.assertEqual(normalizar_telefono_pais("56", ""), "")
+        for codigo, numero in [("56", "2 2345 6789"), ("56", "12345"), ("54", "12a45678")]:
+            with self.assertRaises(forms.ValidationError):
+                normalizar_telefono_pais(codigo, numero)
+        self.assertEqual(separar_telefono("+541123456789"), ("54", "1123456789"))
+        self.assertEqual(separar_telefono("+56912345678"), ("56", "912345678"))
+
+        from cuentas.forms import RegistroClienteForm
+
+        datos = {"username": "nuevo", "first_name": "Ana", "last_name": "Soto", "apellido_materno": "Rojas",
+                 "email": "ana@correo.cl", "telefono_0": "54", "telefono_1": "11 2345 6789",
+                 "password1": "clave-segura-123", "password2": "clave-segura-123", "acepta_privacidad": "on"}
+        form = RegistroClienteForm(datos)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["telefono"], "+541123456789")
+        self.assertIn('value="54" selected', str(RegistroClienteForm(initial={"telefono": "+541123456789"})["telefono"]))
+
     def test_mensajes_propios_en_vez_de_los_de_django(self):
         from inventario.forms import MovimientoForm, ProductoForm
 
@@ -323,12 +352,13 @@ class ValidacionDosCapasTests(TestCase):
         from inventario.forms import CartaForm, MovimientoForm, ProveedorForm
 
         registro = RegistroClienteForm()
-        self.assertEqual(registro.fields["telefono"].widget.attrs["data-validar"], "celular")
+        self.assertIsInstance(registro.fields["telefono"], TelefonoField)  # país aparte; lo valida el servidor
+        self.assertTrue(registro.fields["telefono"].solo_celular)
         self.assertEqual(registro.fields["password1"].widget.attrs["data-validar"], "clave")
         self.assertIn("Debes aceptar", registro.fields["acepta_privacidad"].widget.attrs["data-mensaje-requerido"])
         proveedor = ProveedorForm()
         self.assertEqual(proveedor.fields["rut"].widget.attrs["data-validar"], "rut")
-        self.assertEqual(proveedor.fields["telefono"].widget.attrs["data-validar"], "telefono")
+        self.assertFalse(proveedor.fields["telefono"].solo_celular)  # proveedores: fijo o celular
         self.assertEqual(CartaForm().fields["codigo"].widget.attrs["data-duplicado"], "carta")
         movimiento = MovimientoForm(permitir_ajuste=True)
         self.assertEqual(movimiento.fields["causa"].widget.attrs["data-mostrar-si"], "tipo=SALIDA")
@@ -370,3 +400,38 @@ class ArchivosEstaticosTests(TestCase):
 
         self.assertEqual(mimetypes.guess_type("validaciones.js")[0], "text/javascript")
         self.assertEqual(mimetypes.guess_type("estilos.css")[0], "text/css")
+
+
+class BusquedaYPaginacionTests(TestCase):
+    """Retroalimentación: buscar sin importar tildes ni mayúsculas, y tablas paginadas con cantidad elegible."""
+
+    def test_buscar_sin_tildes_ni_mayusculas_y_por_palabras(self):
+        from config.busqueda import buscar
+
+        jose = Usuario.objects.create_user("u1", first_name="José", last_name="Pérez Ñuñoa")
+        Usuario.objects.create_user("u2", first_name="Josefa", last_name="Soto")
+        todos = Usuario.objects.all()
+        self.assertEqual(list(buscar(todos, "JOSE perez", "first_name", "last_name")), [jose])
+        self.assertEqual(list(buscar(todos, "nunoa", "first_name", "last_name")), [jose])
+        self.assertEqual(buscar(todos, "jos", "first_name").count(), 2)
+        self.assertEqual(buscar(todos, "   ", "first_name").count(), 2)  # sin texto no filtra
+
+    def test_paginar_con_cantidad_elegida_y_pagina_fuera_de_rango(self):
+        from django.test import RequestFactory
+
+        from config.paginacion import paginar
+
+        lista = list(range(60))
+        pagina = paginar(RequestFactory().get("/", {"por_pagina": "10", "pagina": "99"}), lista)
+        self.assertEqual((pagina.number, len(pagina), pagina.paginator.per_page), (6, 10, 10))  # la última
+        pagina = paginar(RequestFactory().get("/", {"por_pagina": "7"}), lista)  # no es una opción
+        self.assertEqual(pagina.paginator.per_page, 25)
+
+    def test_las_tablas_del_panel_estan_paginadas(self):
+        admin = Usuario.objects.create_user("admin1", rol=Usuario.Rol.ADMINISTRADOR)
+        self.client.force_login(admin)
+        for nombre in ["ventas:lista_ventas", "gestion:clientes", "inventario:lista_cartas", "inventario:lista_productos",
+                       "inventario:lista_movimientos", "compras:lista_compras", "compras:agenda", "gestion:torneos",
+                       "inventario:historial_precios", "ventas:lista_cierres", "ventas:reembolsos", "ventas:retiros"]:
+            respuesta = self.client.get(reverse(nombre), {"por_pagina": 50})
+            self.assertEqual(respuesta.context["pagina"].paginator.per_page, 50, nombre)

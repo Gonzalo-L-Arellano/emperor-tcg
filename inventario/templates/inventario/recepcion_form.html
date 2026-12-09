@@ -3,35 +3,64 @@
 {% block titulo %}Nueva recepción · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Nueva recepción de mercadería</h1>
-    <p>Registra lo que llegó del proveedor tal como viene en la factura o guía. Cada producto entra al stock
-       y su costo actualiza el costo promedio. <a href="{% url 'inventario:lista_recepciones' %}">« Volver</a></p>
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'inventario:lista_recepciones' %}">Recepciones</a></li><li>Nueva recepción</li></ol>
+            <h1>Nueva recepción de mercadería</h1>
+            <p class="subtitulo">Registra lo que llegó del proveedor tal como viene en la factura o guía. Cada producto entra al stock y su costo actualiza el costo promedio.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_recepciones' %}">{% icono "volver" %} Volver</a>
+        </div>
+    </div>
 
     <form method="post">
         {% csrf_token %}
-        {{ form.as_p }}
-
-        <h2>Productos</h2>
-        <p>Llena solo las filas que necesites; las vacías se ignoran. Al elegir un producto se propone el último costo pagado por él (puedes cambiarlo).</p>
-        {{ formset.management_form }}
-        {% if formset.non_form_errors %}<div class="mensaje error">{{ formset.non_form_errors }}</div>{% endif %}
-        <table>
-            <thead><tr><th>Producto</th><th>Cantidad</th><th>Costo por unidad ($)</th></tr></thead>
-            <tbody>
-                {% for linea in formset %}
-                    {% if linea.errors %}
-                        <tr><td colspan="3" class="mensaje error">
-                            {% for campo, errores in linea.errors.items %}{% for error in errores %}{{ error }} {% endfor %}{% endfor %}
-                        </td></tr>
-                    {% endif %}
-                    <tr>
-                        <td>{{ linea.producto }}</td>
-                        <td>{{ linea.cantidad }}</td>
-                        <td>{{ linea.costo_unitario }}</td>
-                    </tr>
+        <div class="columnas-2">
+            <section class="tarjeta">
+                <h2>Documento</h2>
+                {% for campo in form %}
+                    <p class="campo">{{ campo.label_tag }} {{ campo }}{% if campo.help_text %}<span class="helptext">{{ campo.help_text }}</span>{% endif %}{{ campo.errors }}</p>
                 {% endfor %}
-            </tbody>
-        </table>
-        <button type="submit">Registrar recepción</button>
+                {{ form.non_field_errors }}
+            </section>
+            <section class="tarjeta">
+                <h2>Productos recibidos</h2>
+                <p class="dato">Las filas vacías se ignoran. Al elegir un producto se propone el último costo pagado por él (puedes cambiarlo).</p>
+                {{ formset.management_form }}
+                {% if formset.non_form_errors %}<div class="mensaje error">{{ formset.non_form_errors }}</div>{% endif %}
+                <div data-filas="{{ formset.prefix }}">
+                    <table class="filas-formulario">
+                        <thead><tr><th>Producto</th><th>Cantidad</th><th>Costo neto por unidad<br><small>(sin IVA, como en la factura)</small></th></tr></thead>
+                        <tbody data-filas-cuerpo>
+                            {% for linea in formset %}
+                                {% if linea.errors %}
+                                    <tr><td colspan="3" class="mensaje error">
+                                        {% for campo, errores in linea.errors.items %}{% for error in errores %}{{ error }} {% endfor %}{% endfor %}
+                                    </td></tr>
+                                {% endif %}
+                                <tr>
+                                    <td>{{ linea.producto }}</td>
+                                    <td>{{ linea.cantidad }}</td>
+                                    <td>{{ linea.costo_unitario }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    <template data-fila-vacia>
+                        <tr>
+                            <td>{{ formset.empty_form.producto }}</td>
+                            <td>{{ formset.empty_form.cantidad }}</td>
+                            <td>{{ formset.empty_form.costo_unitario }}</td>
+                        </tr>
+                    </template>
+                    <button type="button" class="boton-secundario" data-agregar-fila hidden>{% icono "agregar" %} Agregar fila</button>
+                </div>
+            </section>
+        </div>
+        <div class="acciones-formulario">
+            <button type="submit">{% icono "recepcion" %} Registrar recepción</button>
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_recepciones' %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
     </form>
 {% endblock %}

@@ -1,0 +1,20 @@
+{% load precios %}
+{# Movimientos de efectivo de un día (ventas.caja.libro_de_caja) #}
+<table>
+    <thead><tr><th>Hora</th><th>Movimiento</th><th>Detalle</th><th>Folio</th><th class="numero">Entra</th><th class="numero">Sale</th><th>Usuario</th></tr></thead>
+    <tbody>
+        {% for fila in movimientos %}
+            <tr>
+                <td>{{ fila.fecha|date:"H:i" }}</td>
+                <td><span class="estado estado-libro-{{ fila.clase }}">{{ fila.tipo }}</span></td>
+                <td>{{ fila.detalle|default:"—" }}</td>
+                <td>{% if fila.venta_id %}<a href="{% url 'ventas:detalle_venta' fila.venta_id %}">{{ fila.referencia }}</a>{% elif fila.compra_id %}<a href="{% url 'compras:detalle_compra' fila.compra_id %}">{{ fila.referencia }}</a>{% else %}{{ fila.referencia|default:"—" }}{% endif %}</td>
+                <td class="numero">{% if fila.entrada %}{{ fila.entrada|pesos }}{% endif %}</td>
+                <td class="numero">{% if fila.salida %}{{ fila.salida|pesos }}{% endif %}</td>
+                <td>{{ fila.usuario|default:"—" }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="7">Sin movimientos de efectivo.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>

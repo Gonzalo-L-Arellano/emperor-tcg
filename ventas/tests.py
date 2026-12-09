@@ -14,12 +14,16 @@ from cuentas.models import Usuario
 from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Producto, StockCarta
 from inventario.stock import StockInsuficiente, registrar_movimiento
 
+from . import caja
 from .caja import CajaError, cerrar_caja, resumen_del_dia
-from .models import CierreCaja, ReaperturaCaja, Venta, ventas_con_retiro
+from .models import CierreCaja, MovimientoCaja, ReaperturaCaja, Venta, ventas_con_retiro
 from .servicios import (
     VentaError, anular_venta, calcular_iva, confirmar_pago, crear_venta, crear_venta_pendiente, marcar_entregada,
     marcar_lista_para_retiro, marcar_reembolsada,
 )
+from config.excel import TIPO_XLSX
+from config.pruebas import abrir_caja
+from ventas.models import AperturaCaja
 
 Tipo = MovimientoStock.Tipo
 CLAVE = "clave-segura-123"
@@ -73,6 +77,10 @@ class IvaTests(TestCase):
 
 
 class CrearVentaTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_venta_pos_descuenta_stock_y_calcula_totales(self):
         venta = crear_venta(
             [(self.producto, 1), (self.stock_nm, 2)], self.vendedor, canal=POS, medio_pago=EFECTIVO
@@ -140,6 +148,10 @@ class CrearVentaTests(DatosBase):
 
 
 class AnularVentaTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_anular_repone_stock(self):
         venta = crear_venta([(self.stock_nm, 2)], self.vendedor, canal=POS, medio_pago=EFECTIVO)
         anular_venta(venta, self.admin, "Error de cobro")
@@ -165,6 +177,10 @@ class AnularVentaTests(DatosBase):
 
 
 class VentaWebTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_pendiente_no_descuenta_stock(self):
         venta = crear_venta_pendiente([(self.stock_nm, 2)], self.cliente)
         self.recargar()
@@ -216,6 +232,7 @@ class PosTests(DatosBase):
     def setUp(self):
         super().setUp()
         self.client.force_login(self.vendedor)
+        abrir_caja()  # sin caja abierta no se vende en el local
 
     def agregar(self, tipo, item, cantidad=1):
         return self.client.post(reverse("ventas:pos_agregar"), {"tipo": tipo, "item_id": item.pk, "cantidad": cantidad})
@@ -269,6 +286,7 @@ class PosTests(DatosBase):
 class PermisosVentasTests(DatosBase):
     def setUp(self):
         super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
         self.venta = crear_venta([(self.stock_nm, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO)
 
     def test_cliente_no_entra_al_pos_ni_a_ventas(self):
@@ -327,6 +345,10 @@ class PermisosVentasTests(DatosBase):
 
 
 class CierreCajaTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def vender(self, cantidad, medio, item=None):
         return crear_venta([(item or self.stock_nm, cantidad)], self.vendedor, canal=POS, medio_pago=medio)
 
@@ -339,32 +361,36 @@ class CierreCajaTests(DatosBase):
         confirmar_pago(web)
 
         resumen = resumen_del_dia(timezone.localdate())
-        self.assertEqual(resumen["cantidad_ventas"], 2)
-        self.assertEqual((resumen["total_efectivo"], resumen["total_debito"], resumen["total_credito"]), (15000, 15000, 0))
-        self.assertEqual(resumen["total_ventas"], 30000)
+        # Ventas registradas en el local (también la que se anuló después: el dinero entró a la caja;
+        # su devolución se resta el día en que se registra)
+        self.assertEqual(resumen["cantidad_ventas"], 3)
+        self.assertEqual((resumen["total_efectivo"], resumen["total_debito"], resumen["total_credito"]), (15000, 15000, 89990))
+        self.assertEqual(resumen["total_ventas"], 119990)
         self.assertEqual((resumen["anuladas_cantidad"], resumen["anuladas_total"]), (1, 89990))
         self.assertEqual((resumen["web_cantidad"], resumen["web_total"]), (1, 89990))
+        self.assertEqual(resumen["devoluciones_otros"], 0)  # la devolución quedó pendiente en Reembolsos
 
     def test_cierre_que_cuadra(self):
         self.vender(2, EFECTIVO)
-        cierre = cerrar_caja(self.vendedor, efectivo_inicial=20000, efectivo_contado=50000)
+        AperturaCaja.objects.filter(fecha=timezone.localdate()).update(efectivo_inicial=20000)
+        cierre = cerrar_caja(self.vendedor, efectivo_contado=50000)
         self.assertEqual((cierre.total_efectivo, cierre.efectivo_esperado, cierre.diferencia), (30000, 50000, 0))
         self.assertEqual(cierre.fecha, timezone.localdate())
 
     def test_diferencia_exige_observacion(self):
         self.vender(1, EFECTIVO)
         with self.assertRaises(CajaError):
-            cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=14000)
-        cierre = cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=14000, observacion="Vuelto mal dado")
+            cerrar_caja(self.vendedor, efectivo_contado=14000)
+        cierre = cerrar_caja(self.vendedor, efectivo_contado=14000, observacion="Vuelto mal dado")
         self.assertEqual(cierre.diferencia, -1000)
 
     def test_no_se_cierra_dos_veces(self):
-        cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        cerrar_caja(self.vendedor, efectivo_contado=0)
         with self.assertRaises(CajaError):
-            cerrar_caja(self.admin, efectivo_inicial=0, efectivo_contado=0)
+            cerrar_caja(self.admin, efectivo_contado=0)
 
     def test_con_caja_cerrada_no_se_vende_en_pos(self):
-        cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        cerrar_caja(self.vendedor, efectivo_contado=0)
         with self.assertRaises(VentaError):
             self.vender(1, EFECTIVO)
         self.recargar()
@@ -389,11 +415,12 @@ class CierreCajaTests(DatosBase):
         self.comprar_a_cliente(5000, "TRANSFERENCIA")
         resumen = resumen_del_dia(timezone.localdate())
         self.assertEqual((resumen["compras_efectivo"], resumen["compras_transferencia"]), (8000, 5000))
-        cierre = cerrar_caja(self.vendedor, efectivo_inicial=20000, efectivo_contado=42000)
+        AperturaCaja.objects.filter(fecha=timezone.localdate()).update(efectivo_inicial=20000)
+        cierre = cerrar_caja(self.vendedor, efectivo_contado=42000)
         self.assertEqual((cierre.compras_efectivo, cierre.efectivo_esperado, cierre.diferencia), (8000, 42000, 0))
 
     def test_con_caja_cerrada_no_se_paga_en_efectivo(self):
-        cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        cerrar_caja(self.vendedor, efectivo_contado=0)
         with self.assertRaises(CompraError):
             self.comprar_a_cliente(8000, "EFECTIVO")
         self.assertEqual(self.comprar_a_cliente(8000, "TRANSFERENCIA").total, 8000)
@@ -408,11 +435,18 @@ class CierreCajaTests(DatosBase):
 
 
 class VistasCierreCajaTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_vendedor_cierra_desde_la_vista(self):
+        AperturaCaja.objects.filter(fecha=timezone.localdate()).update(efectivo_inicial=5000)
         crear_venta([(self.stock_nm, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO)
         self.client.force_login(self.vendedor)
         respuesta = self.client.get(reverse("ventas:cierre_caja"))
         self.assertEqual(respuesta.context["resumen"]["total_efectivo"], 15000)
+        # El efectivo contado viene propuesto con lo que el sistema espera (5.000 de fondo + 15.000)
+        self.assertEqual(respuesta.context["form"].initial["efectivo_contado"], 20000)
 
         respuesta = self.client.post(
             reverse("ventas:cierre_caja"), {"efectivo_inicial": 5000, "efectivo_contado": 20000, "observacion": ""}
@@ -426,11 +460,11 @@ class VistasCierreCajaTests(DatosBase):
     def test_vista_muestra_error_de_diferencia(self):
         self.client.force_login(self.vendedor)
         respuesta = self.client.post(reverse("ventas:cierre_caja"), {"efectivo_inicial": 0, "efectivo_contado": 500})
-        self.assertContains(respuesta, "explíquela en la observación")
+        self.assertContains(respuesta, "explícala en la observación")
         self.assertFalse(CierreCaja.objects.exists())
 
     def test_pos_rechaza_venta_con_caja_cerrada(self):
-        cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        cerrar_caja(self.vendedor, efectivo_contado=0)
         self.client.force_login(self.vendedor)
         self.assertTrue(self.client.get(reverse("ventas:pos")).context["caja_cerrada"])
         self.client.post(reverse("ventas:pos_agregar"), {"tipo": "carta", "item_id": self.stock_nm.pk, "cantidad": 1})
@@ -438,7 +472,7 @@ class VistasCierreCajaTests(DatosBase):
         self.assertEqual(Venta.objects.count(), 0)
 
     def test_historial_y_reabrir_solo_admin(self):
-        cierre = cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        cierre = cerrar_caja(self.vendedor, efectivo_contado=0)
         self.client.force_login(self.vendedor)
         self.assertEqual(self.client.get(reverse("ventas:lista_cierres")).status_code, 403)
         self.assertEqual(self.client.post(reverse("ventas:reabrir_caja", args=[cierre.pk])).status_code, 403)
@@ -476,6 +510,117 @@ class VistasCierreCajaTests(DatosBase):
         self.assertEqual(self.client.get(reverse("ventas:cierre_caja")).status_code, 403)
 
 
+# --- Caja: apertura, ingresos y retiros de efectivo, devoluciones y libro de caja ---
+
+INGRESO, RETIRO = MovimientoCaja.Tipo.INGRESO, MovimientoCaja.Tipo.RETIRO
+Motivo = MovimientoCaja.Motivo
+
+
+class CajaMovimientosTests(DatosBase):
+    def vender(self, medio=EFECTIVO, **extra):
+        return crear_venta([(self.stock_nm, 1)], self.vendedor, canal=POS, medio_pago=medio, **extra)
+
+    def test_sin_abrir_la_caja_no_se_vende_y_se_abre_una_sola_vez(self):
+        with self.assertRaisesMessage(VentaError, "no está abierta"):
+            self.vender()
+        apertura = caja.abrir_caja(self.vendedor, 10000, "Fondo de siempre")
+        self.assertEqual((caja.estado_caja(), apertura.efectivo_inicial), (caja.ABIERTA, 10000))
+        with self.assertRaises(CajaError):
+            caja.abrir_caja(self.admin, 5000)
+        self.assertEqual(caja.fondo_sugerido(), 10000)  # la próxima apertura propone el mismo fondo
+        self.vender()
+
+    def test_ingresos_y_retiros_cambian_el_efectivo_esperado(self):
+        caja.abrir_caja(self.vendedor, 10000)
+        self.vender()  # 15.000 en efectivo
+        caja.registrar_movimiento_caja(self.vendedor, INGRESO, Motivo.SENCILLO, 5000, "Monedas")
+        caja.registrar_movimiento_caja(self.admin, RETIRO, Motivo.RETIRO_DUENO, 20000)
+        resumen = resumen_del_dia(timezone.localdate())
+        self.assertEqual((resumen["ingresos_efectivo"], resumen["retiros_efectivo"]), (5000, 20000))
+        self.assertEqual(resumen["efectivo_esperado"], 10000)  # 10.000 + 15.000 + 5.000 − 20.000
+
+        with self.assertRaisesMessage(CajaError, "no alcanza"):  # no se saca más de lo que hay
+            caja.registrar_movimiento_caja(self.admin, RETIRO, Motivo.DEPOSITO, 10001)
+        with self.assertRaises(CajaError):  # un motivo de ingreso no sirve para un retiro
+            caja.registrar_movimiento_caja(self.admin, RETIRO, Motivo.SENCILLO, 1000)
+        with self.assertRaisesMessage(CajaError, "Explica"):  # «Otro» exige detalle
+            caja.registrar_movimiento_caja(self.admin, RETIRO, Motivo.OTRO_RETIRO, 1000)
+
+        cierre = cerrar_caja(self.vendedor, efectivo_contado=10000)
+        self.assertEqual((cierre.ingresos_efectivo, cierre.retiros_efectivo, cierre.diferencia), (5000, 20000, 0))
+        with self.assertRaises(CajaError):  # con la caja cerrada no hay movimientos
+            caja.registrar_movimiento_caja(self.vendedor, INGRESO, Motivo.SENCILLO, 1000)
+
+    def test_vuelto_y_efectivo_insuficiente(self):
+        caja.abrir_caja(self.vendedor, 0)
+        venta = self.vender(efectivo_recibido=20000)
+        self.assertEqual(venta.vuelto, 5000)
+        with self.assertRaisesMessage(VentaError, "El cliente pagó $10.000"):
+            self.vender(efectivo_recibido=10000)
+        self.recargar()
+        self.assertEqual(self.stock_nm.stock, 2)  # la venta rechazada no descontó stock
+
+    def test_devolucion_en_efectivo_sale_de_la_caja(self):
+        caja.abrir_caja(self.vendedor, 5000)
+        venta = self.vender()
+        anular_venta(venta, self.admin, "Se equivocó de carta", devolucion=Venta.MedioReembolso.EFECTIVO)
+        venta.refresh_from_db()
+        self.assertEqual((venta.reembolsada, venta.medio_reembolso), (True, Venta.MedioReembolso.EFECTIVO))
+        resumen = resumen_del_dia(timezone.localdate())
+        self.assertEqual((resumen["devoluciones_efectivo"], resumen["efectivo_esperado"]), (15000, 5000))
+
+        # Sin devolución en el momento queda pendiente; no se devuelve en efectivo más de lo que hay
+        otra = self.vender(Venta.MedioPago.DEBITO)
+        anular_venta(otra, self.admin, "Error")
+        otra.refresh_from_db()
+        self.assertTrue(otra.requiere_reembolso and not otra.reembolsada)
+        with self.assertRaisesMessage(VentaError, "no alcanza"):
+            marcar_reembolsada(otra, self.admin, Venta.MedioReembolso.EFECTIVO)
+        marcar_reembolsada(otra, self.admin, Venta.MedioReembolso.TARJETA)  # reversa en la máquina
+        with self.assertRaises(VentaError):  # Webpay no corresponde a una venta del local
+            anular_venta(self.vender(), self.admin, "x", devolucion=Venta.MedioReembolso.WEBPAY)
+
+    def test_libro_de_caja_junta_todo_el_efectivo(self):
+        caja.abrir_caja(self.vendedor, 10000)
+        venta = self.vender()
+        caja.registrar_movimiento_caja(self.admin, RETIRO, Motivo.GASTO, 3000, "Bolsas")
+        anular_venta(venta, self.admin, "Error", devolucion=Venta.MedioReembolso.EFECTIVO)
+        cerrar_caja(self.vendedor, efectivo_contado=7000)
+        hoy = timezone.localdate()
+        filas = caja.libro_de_caja(hoy, hoy)
+        self.assertEqual(sorted(f["clase"] for f in filas), ["apertura", "cierre", "devolucion", "retiro", "venta"])
+        self.assertEqual(sum(f["entrada"] for f in filas) - sum(f["salida"] for f in filas), 7000)
+
+
+class VistasCajaTests(DatosBase):
+    def test_abrir_registrar_retiro_y_ver_libro(self):
+        self.client.force_login(self.vendedor)
+        self.assertContains(self.client.get(reverse("ventas:caja")), "Abrir caja")
+        self.client.post(reverse("ventas:abrir_caja"), {"efectivo_inicial": 20000, "observacion": ""})
+        self.assertEqual(caja.estado_caja(), caja.ABIERTA)
+
+        url = reverse("ventas:movimiento_caja", args=["retiro"])
+        self.assertContains(self.client.get(url), "Retiro del dueño")
+        respuesta = self.client.post(url, {"motivo": "RETIRO_DUENO", "monto": 50000, "detalle": ""})
+        self.assertContains(respuesta, "no alcanza")  # solo hay 20.000
+        respuesta = self.client.post(url, {"motivo": "RETIRO_DUENO", "monto": 15000, "detalle": "Pago de luz"})
+        self.assertRedirects(respuesta, reverse("ventas:caja"))
+        self.assertEqual(MovimientoCaja.objects.get().usuario, self.vendedor)
+
+        self.assertEqual(self.client.get(reverse("ventas:libro_caja")).status_code, 403)  # solo el dueño
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("ventas:libro_caja")), "Retiro del dueño")
+        excel = self.client.get(reverse("ventas:libro_caja"), {"exportar": 1})
+        self.assertEqual(excel["Content-Type"], TIPO_XLSX)
+
+    def test_el_cierre_viene_prellenado_con_lo_esperado(self):
+        abrir_caja(efectivo_inicial=5000)
+        crear_venta([(self.stock_nm, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO)
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(reverse("ventas:cierre_caja"))
+        self.assertEqual(respuesta.context["form"].initial["efectivo_contado"], 20000)
+
+
 # --- Retiro en tienda y reembolsos (ventas web) ---
 
 
@@ -488,6 +633,10 @@ class DatosWeb(DatosBase):
 
 
 class RetiroReembolsoTests(DatosWeb):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_flujo_lista_y_entregada(self):
         venta = self.compra_web()
         self.assertEqual(venta.estado_retiro, "En preparación")
@@ -510,10 +659,10 @@ class RetiroReembolsoTests(DatosWeb):
     def test_retiros_y_comprobante_muestran_quien_preparo(self):
         venta = marcar_lista_para_retiro(self.compra_web(), self.vendedor)
         self.client.force_login(self.admin)
-        self.assertContains(self.client.get(reverse("ventas:retiros")), f"Preparó: {self.vendedor.username}")
+        self.assertContains(self.client.get(reverse("ventas:retiros")), f"<td>{self.vendedor.username}</td>", html=True)
         self.client.post(reverse("ventas:entregar", args=[venta.pk]))
-        respuesta = self.client.get(reverse("ventas:retiros"))
-        self.assertEqual(list(respuesta.context["entregadas"]), [venta])
+        respuesta = self.client.get(reverse("ventas:retiros"), {"estado": "entregada"})
+        self.assertEqual(list(respuesta.context["pagina"]), [venta])
         self.assertContains(respuesta, f"<td>{self.vendedor.username}</td>", html=True)
         comprobante = self.client.get(reverse("ventas:detalle_venta", args=[venta.pk]))
         self.assertContains(comprobante, "Preparada (sacada de bodega)")
@@ -549,10 +698,19 @@ class RetiroReembolsoTests(DatosWeb):
     def test_anular_venta_web_pagada_queda_para_reembolso(self):
         venta = anular_venta(self.compra_web(), self.admin, "Cliente se arrepintió")
         self.assertTrue(venta.requiere_reembolso)
+        # En el local también hay que devolver el dinero: sin indicar cómo, queda pendiente en Reembolsos
         en_local = anular_venta(
             crear_venta([(self.producto, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO), self.admin, "x"
         )
-        self.assertFalse(en_local.requiere_reembolso)
+        self.assertTrue(en_local.requiere_reembolso)
+        self.assertFalse(en_local.reembolsada)
+        # Indicando la devolución en el momento, queda registrada (en efectivo sale de la caja de hoy)
+        devuelta = anular_venta(
+            crear_venta([(self.producto, 1)], self.vendedor, canal=POS, medio_pago=EFECTIVO), self.admin, "x",
+            devolucion=Venta.MedioReembolso.EFECTIVO,
+        )
+        self.assertTrue(devuelta.reembolsada)
+        self.assertEqual(devuelta.medio_reembolso, Venta.MedioReembolso.EFECTIVO)
 
     def test_marcar_reembolsada(self):
         venta = anular_venta(self.compra_web(), self.admin, "Sin stock")
@@ -583,18 +741,22 @@ class RetiroReembolsoTests(DatosWeb):
 
 
 class VistasRetiroReembolsoTests(DatosWeb):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_personal_ve_retiros_y_entrega(self):
         venta = self.compra_web()
         self.client.force_login(self.vendedor)
         respuesta = self.client.get(reverse("ventas:retiros"))
-        self.assertEqual(list(respuesta.context["por_entregar"]), [venta])
+        self.assertEqual(list(respuesta.context["pagina"]), [venta])
 
         self.client.post(reverse("ventas:marcar_lista", args=[venta.pk]))
         self.client.post(reverse("ventas:entregar", args=[venta.pk]))
         venta.refresh_from_db()
         self.assertTrue(venta.entregada)
         self.assertIsNotNone(venta.fecha_lista_retiro)
-        self.assertEqual(list(self.client.get(reverse("ventas:retiros")).context["por_entregar"]), [])
+        self.assertEqual(list(self.client.get(reverse("ventas:retiros")).context["pagina"]), [])
 
     def test_permisos_de_retiros_y_reembolsos(self):
         venta = self.compra_web()

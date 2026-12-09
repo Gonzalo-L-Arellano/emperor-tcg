@@ -5,8 +5,14 @@
 
 {% block contenido %}
     <div class="titulo-con-acciones">
-        <h1>{{ cliente.get_full_name|default:cliente.username }}</h1>
-        <a href="{% url 'gestion:clientes' %}">← Volver a clientes</a>
+        <div>
+            <ol class="migas"><li><a href="{% url 'gestion:clientes' %}">Clientes</a></li><li>{{ cliente.username }}</li></ol>
+            <h1>{{ cliente.get_full_name|default:cliente.username }}</h1>
+        </div>
+        <div class="acciones">
+            {% if cliente.email %}<a class="boton boton-secundario" href="mailto:{{ cliente.email }}">{% icono "correo" %} Escribir correo</a>{% endif %}
+            <a class="boton boton-secundario" href="{% url 'gestion:clientes' %}">{% icono "volver" %} Volver a clientes</a>
+        </div>
     </div>
 
     <dl>
@@ -48,7 +54,7 @@
         <tbody>
             {% for cita in citas %}
                 <tr>
-                    <td>{{ cita.fecha_hora|date:"d/m/Y H:i" }}</td>
+                    <td>{{ cita.fecha_hora|date:"D d/m/Y \a \l\a\s H:i" }}</td>
                     <td>{% for item in cita.items.all %}{{ item.cantidad }} x {{ item.carta_buscada.carta }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
                     <td>{{ cita.get_estado_display }}</td>
                     <td>{% if cita.cancelada_por_el_cliente %}El cliente{% else %}{{ cita.cerrada_por.username|default:"—" }}{% endif %}</td>

@@ -20,6 +20,8 @@ from .models import (
 from .qr import url_publica
 from .stock import StockInsuficiente, ajustar_stock, cambiar_precio, registrar_movimiento
 from .templatetags.precios import pesos
+from config.excel import FILA_ENCABEZADO
+from config.pruebas import abrir_caja
 
 Tipo = MovimientoStock.Tipo
 CLAVE = "clave-segura-123"
@@ -190,6 +192,56 @@ class PrecioTests(DatosBase):
     def test_filtro_pesos(self):
         self.assertEqual(pesos(1234567), "$1.234.567")
         self.assertEqual(pesos(990), "$990")
+
+
+class HistorialPreciosTests(DatosBase):
+    """Retroalimentación IN2 / RF-IN-10 y 11: precio y costo en el tiempo, gráfico y consulta del dueño."""
+
+    def test_series_del_grafico(self):
+        from . import precios
+
+        registrar_movimiento(self.stock_nm, Tipo.ENTRADA, 2, self.admin, costo_unitario=10000)
+        registrar_movimiento(self.stock_nm, Tipo.ENTRADA, 2, self.admin, costo_unitario=12000)
+        cambiar_precio(self.stock_nm, 18000, self.admin)
+        cambiar_precio(self.stock_nm, 16000, self.admin)
+        self.stock_nm.refresh_from_db()
+
+        serie = precios.serie_precio(self.stock_nm)
+        self.assertEqual([valor for _, valor in serie], [15000, 18000, 16000, 16000])  # inicio, cambios y hoy
+        self.assertEqual([valor for _, valor in precios.serie_costo(self.stock_nm)], [10000, 11000, 11000])
+        publico = precios.datos_grafico(self.carta)["estados"][0]
+        self.assertNotIn("costo", publico)  # el cliente nunca ve el costo
+        self.assertIn("costo", precios.datos_grafico(self.carta, con_costo=True)["estados"][0])
+        self.assertEqual([c.variacion for c in precios.ultimos_cambios(self.carta)], [-11, 20])
+        self.assertEqual(precios.margen_bruto(11900, 7000), 30)  # sobre el neto ($10.000), como los reportes
+
+    def test_ficha_muestra_costo_solo_al_dueno_y_cliente_ve_solo_precio(self):
+        registrar_movimiento(self.stock_nm, Tipo.ENTRADA, 1, self.admin, costo_unitario=9000)
+        cambiar_precio(self.stock_nm, 18000, self.admin)
+        ficha = reverse("inventario:detalle_carta", args=[self.carta.pk])
+        self.client.force_login(self.vendedor)
+        self.assertNotIn("costo", self.client.get(ficha).context["datos_grafico"]["estados"][0])
+        self.client.force_login(self.admin)
+        self.assertIn("costo", self.client.get(ficha).context["datos_grafico"]["estados"][0])
+        publica = self.client.get(reverse("tienda:detalle_carta", args=[self.carta.pk]))
+        self.assertNotContains(publica, "9000")
+
+    def test_historial_filtra_y_exporta_solo_el_dueno(self):
+        otra = Carta.objects.create(codigo="GD01-002", nombre="Guncannon", expansion=self.expansion,
+                                    rareza=Carta.Rareza.RARA, tipo=Carta.Tipo.UNIDAD)
+        otra_nm = StockCarta.objects.create(carta=otra, estado="NM", precio=3000)
+        cambiar_precio(self.stock_nm, 18000, self.admin)
+        cambiar_precio(otra_nm, 2500, self.admin)
+        url = reverse("inventario:historial_precios")
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(len(self.client.get(url).context["pagina"]), 2)
+        self.assertEqual([c.stock_carta for c in self.client.get(url, {"direccion": "baja"}).context["pagina"]], [otra_nm])
+        self.assertEqual(len(self.client.get(url, {"busqueda": "gúncannon"}).context["pagina"]), 1)  # sin tildes
+        libro = load_workbook(BytesIO(self.client.get(url, {"exportar": 1}).content))
+        filas = list(libro["Cambios de precio"].iter_rows(min_row=FILA_ENCABEZADO + 1, values_only=True))
+        self.assertEqual([(f[1], f[5], f[6]) for f in filas], [("GD01-001", 15000, 18000), ("GD01-002", 3000, 2500)])
 
 
 # --- Vistas y permisos ---
@@ -488,7 +540,7 @@ class QrTests(DatosBase):
             reverse("inventario:imprimir_qr"), {"s": [self.stock_nm.pk], f"c{self.stock_nm.pk}": "3"}
         )
         self.assertEqual(len(respuesta.context["etiquetas"]), 3)
-        self.assertContains(respuesta, "<svg", count=3)
+        self.assertContains(respuesta, '<div class="etiqueta">', count=3)
         self.assertTrue(respuesta.context["sin_sitio_url"])
 
     def test_hoja_sin_seleccion_vuelve(self):
@@ -774,7 +826,7 @@ class ExpansionesCategoriasTests(DatosBase):
         interna = Categoria.objects.create(nombre=CATEGORIA_INSCRIPCIONES)
         self.client.force_login(self.admin)
         respuesta = self.client.get(reverse("inventario:lista_categorias"))
-        self.assertNotIn(interna, respuesta.context["categorias"])
+        self.assertNotIn(interna, respuesta.context["pagina"].object_list)
         self.assertEqual(self.client.get(reverse("inventario:editar_categoria", args=[interna.pk])).status_code, 404)
         self.assertNotIn(interna, ProductoForm().fields["categoria"].queryset)
 
@@ -887,7 +939,7 @@ class PausarVentaTests(DatosBase):
         self.assertEqual(self.stock_nm.stock, 3)  # el inventario no cambia
 
         ficha = self.client.get(reverse("inventario:detalle_carta", args=[self.carta.pk]))
-        self.assertContains(ficha, "Venta pausada")
+        self.assertContains(ficha, "Pausada en el catálogo")
         self.assertContains(ficha, "Subió de precio")
         lista = self.client.get(reverse("inventario:lista_cartas"), {"venta": "pausada"})
         self.assertContains(lista, "Gundam")
@@ -968,6 +1020,10 @@ class CargarCatalogoTests(TestCase):
 
 
 class CostoPromedioTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_promedio_ponderado(self):
         registrar_movimiento(self.producto, Tipo.ENTRADA, 10, self.admin, costo_unitario=60000)
         registrar_movimiento(self.producto, Tipo.ENTRADA, 5, self.admin, costo_unitario=75000)
@@ -1109,14 +1165,16 @@ class KardexTests(DatosBase):
         self.assertContains(respuesta, "Merma o daño")
         self.assertEqual((respuesta.context["entradas"], respuesta.context["salidas"]), (5, 2))
         libro = load_workbook(BytesIO(self.client.get(url, {"exportar": 1}).content))
-        filas = list(libro["Kardex"].iter_rows(min_row=2, values_only=True))
-        self.assertEqual([(f[4], f[5], f[6]) for f in filas], [(5, None, 5), (None, 2, 3)])
+        filas = list(libro["Kardex"].iter_rows(min_row=FILA_ENCABEZADO + 1, values_only=True))
+        self.assertEqual([(f[4], f[5], f[6]) for f in filas], [(5, None, 5), (None, 2, 3), (5, 2, None)])
+        self.assertEqual(filas[-1][0], "TOTAL")  # suma de entradas y salidas
+        self.assertIn("Kardex de", libro["Kardex"]["A1"].value)
 
     def test_kardex_de_carta(self):
         registrar_movimiento(self.stock_nm, Tipo.ENTRADA, 1, self.admin)
         self.client.force_login(self.admin)
         respuesta = self.client.get(reverse("inventario:kardex_carta", args=[self.stock_nm.pk]))
-        self.assertContains(respuesta, "sin costo registrado")
+        self.assertContains(respuesta, "Sin costo registrado")
 
 
 class CodigoBarrasTests(DatosBase):
@@ -1231,7 +1289,7 @@ class HistorialMovimientosTests(DatosBase):
         self.assertEqual(self.client.get(url, {"busqueda": self.carta.codigo}).context["pagina"].paginator.count, 1)
         self.assertEqual(self.client.get(url, {"desde": "2099-01-01"}).context["pagina"].paginator.count, 0)
         libro = load_workbook(BytesIO(self.client.get(url, {"usuario": self.vendedor.pk, "exportar": 1}).content))
-        self.assertEqual(libro["Movimientos"].max_row, 3)  # encabezado + 2
+        self.assertEqual(libro["Movimientos"].max_row, FILA_ENCABEZADO + 2)  # título, encabezado y 2 filas
 
     def test_costo_sugerido_en_la_recepcion(self):
         from .forms import LineaRecepcionForm, ultimos_costos

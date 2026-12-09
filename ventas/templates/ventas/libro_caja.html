@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Libro de caja · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'ventas:caja' %}">Caja</a></li><li>Libro de caja</li></ol>
+            <h1>Libro de caja</h1>
+            <p class="subtitulo">Todo el efectivo que entró y salió de la caja del local, con quién lo registró: aperturas, ventas en efectivo, ingresos, retiros, devoluciones, compras a clientes y cierres.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="?{{ request.GET.urlencode }}&amp;exportar=1">{% icono "excel" %} Exportar Excel</a>
+        </div>
+    </div>
+
+    <form method="get" class="filtros">
+        <label class="campo-filtro">Desde <input type="date" name="desde" value="{{ desde|date:'Y-m-d' }}" data-no-despues-de="hasta"></label>
+        <label class="campo-filtro">Hasta <input type="date" name="hasta" value="{{ hasta|date:'Y-m-d' }}"></label>
+        <label class="campo-filtro">Movimiento
+            <select name="tipo">
+                <option value="">Todos</option>
+                {% for valor, nombre in tipos %}
+                    <option value="{{ valor }}" {% if request.GET.tipo == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'ventas:libro_caja' %}">{% icono "limpiar" %} Últimos 7 días</a>
+    </form>
+
+    <div class="resumen">
+        <div class="resumen-tarjeta"><strong>{{ entradas|pesos }}</strong><span>Entradas</span><small>del {{ desde|date:"d/m" }} al {{ hasta|date:"d/m/Y" }}</small></div>
+        <div class="resumen-tarjeta"><strong>{{ salidas|pesos }}</strong><span>Salidas</span></div>
+    </div>
+
+    <table>
+        <thead><tr><th>Fecha</th><th>Movimiento</th><th>Detalle</th><th>Folio</th><th class="numero">Entra</th><th class="numero">Sale</th><th>Usuario</th></tr></thead>
+        <tbody>
+            {% for fila in pagina %}
+                <tr>
+                    <td>{{ fila.fecha|date:"d/m/Y H:i" }}</td>
+                    <td><span class="estado estado-libro-{{ fila.clase }}">{{ fila.tipo }}</span></td>
+                    <td>{% if fila.cierre_id %}<a href="{% url 'ventas:detalle_cierre' fila.cierre_id %}">{{ fila.detalle }}</a>{% else %}{{ fila.detalle|default:"—" }}{% endif %}</td>
+                    <td>{% if fila.venta_id %}<a href="{% url 'ventas:detalle_venta' fila.venta_id %}">{{ fila.referencia }}</a>{% elif fila.compra_id %}<a href="{% url 'compras:detalle_compra' fila.compra_id %}">{{ fila.referencia }}</a>{% else %}—{% endif %}</td>
+                    <td class="numero">{% if fila.entrada %}{{ fila.entrada|pesos }}{% endif %}</td>
+                    <td class="numero">{% if fila.salida %}{{ fila.salida|pesos }}{% endif %}</td>
+                    <td>{{ fila.usuario|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7">Sin movimientos de efectivo en esas fechas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include "_paginacion.html" %}
+{% endblock %}

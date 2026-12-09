@@ -5,37 +5,41 @@
 
 {% block contenido %}
     <div class="titulo-con-acciones">
-        <h1>Clientes</h1>
-        {% if user.es_administrador %}<a class="boton boton-secundario" href="{% url 'gestion:exportar_clientes' %}?q={{ texto|urlencode }}">Exportar a Excel</a>{% endif %}
+        <div>
+            <h1>Clientes</h1>
+            <p class="subtitulo">Clientes con cuenta en la tienda. La ficha reúne sus compras, visitas, ventas de cartas a la tienda, torneos y deseos.</p>
+        </div>
+        {% if user.es_administrador %}<div class="acciones"><a class="boton boton-secundario" href="{% url 'gestion:exportar_clientes' %}?q={{ texto|urlencode }}">{% icono "excel" %} Exportar Excel</a></div>{% endif %}
     </div>
 
     <form method="get" class="filtros">
-        <label for="q" class="sr-only">Buscar cliente</label>
-        <input type="search" id="q" name="q" value="{{ texto }}" placeholder="Nombre, usuario, correo o teléfono">
-        <button type="submit">Buscar</button>
-        {% if texto %}<a href="{% url 'gestion:clientes' %}">Limpiar</a>{% endif %}
+        <label class="campo-filtro campo-filtro-ancho">Buscar cliente
+            <input type="search" name="q" value="{{ texto }}" placeholder="Nombre y apellidos, usuario, correo o teléfono (sin importar tildes)">
+        </label>
+        <button type="submit">{% icono "buscar" %} Buscar</button>
+        {% if texto %}<a class="boton boton-secundario" href="{% url 'gestion:clientes' %}">{% icono "limpiar" %} Limpiar</a>{% endif %}
     </form>
 
     <table>
         <thead>
-            <tr><th>Usuario</th><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Compras</th><th>Total comprado</th><th>Última compra</th><th></th></tr>
+            <tr><th>Cliente</th><th>Usuario</th><th>Correo</th><th>Teléfono</th><th class="numero">Compras</th><th class="numero">Total comprado</th><th>Última compra</th><th class="acciones-columna">Acciones</th></tr>
         </thead>
         <tbody>
-            {% for cliente in clientes %}
+            {% for cliente in pagina %}
                 <tr>
-                    <td><a href="{% url 'gestion:detalle_cliente' cliente.pk %}">{{ cliente.username }}</a>{% if not cliente.is_active %} <span class="estado estado-peligro">Inactivo</span>{% endif %}</td>
-                    <td>{{ cliente.get_full_name|default:"—" }}</td>
+                    <td><strong>{{ cliente.get_full_name|default:"—" }}</strong>{% if not cliente.is_active %} <span class="estado estado-peligro">Inactivo</span>{% endif %}</td>
+                    <td>{{ cliente.username }}</td>
                     <td>{{ cliente.email|default:"—" }}</td>
                     <td>{{ cliente.telefono|default:"—" }}</td>
-                    <td>{{ cliente.cantidad_compras }}</td>
-                    <td>{{ cliente.total_comprado|pesos }}</td>
+                    <td class="numero">{{ cliente.cantidad_compras }}</td>
+                    <td class="numero">{{ cliente.total_comprado|pesos }}</td>
                     <td>{{ cliente.ultima_compra|date:"d/m/Y"|default:"—" }}</td>
-                    <td><a class="boton boton-secundario boton-chico" href="{% url 'gestion:detalle_cliente' cliente.pk %}">Ver ficha</a></td>
+                    <td class="acciones-columna"><a class="boton boton-chico" href="{% url 'gestion:detalle_cliente' cliente.pk %}">{% icono "ver" %} Ver ficha</a></td>
                 </tr>
             {% empty %}
                 <tr><td colspan="8">{% if texto %}Ningún cliente coincide con «{{ texto }}».{% else %}Todavía no hay clientes registrados.{% endif %}</td></tr>
             {% endfor %}
         </tbody>
     </table>
-    <p class="dato">Se muestran hasta 100 clientes, los que compraron más recientemente primero.</p>
+    {% include "_paginacion.html" %}
 {% endblock %}

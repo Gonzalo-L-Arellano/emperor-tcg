@@ -18,6 +18,8 @@ from ventas.models import Venta
 from ventas.servicios import anular_venta, crear_venta
 
 from . import consultas
+from config.excel import FILA_ENCABEZADO, FORMATO_PESOS
+from config.pruebas import abrir_caja
 
 CLAVE = "clave-segura-123"
 EFECTIVO = Venta.MedioPago.EFECTIVO
@@ -56,6 +58,10 @@ class DatosReportes(TestCase):
 
 
 class ConsultasTests(DatosReportes):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_resumen_ventas_solo_pagadas(self):
         self.vender([(self.sobre, 2)])
         self.vender([(self.sobre, 1)], medio=Venta.MedioPago.DEBITO, descuento=1000)
@@ -82,33 +88,36 @@ class ConsultasTests(DatosReportes):
         self.assertEqual([f["unidades"] for f in filas], [2, 1])
         self.assertNotIn("Inscripción", " ".join(f["descripcion"] for f in filas))
 
-    def test_ganancia_con_costo_promedio(self):
+    def test_margen_bruto_con_costo_promedio(self):
         self.comprar_nm(1, 6000)
         self.comprar_nm(1, 8000)  # costo promedio 7.000
         self.vender([(self.nm, 2), (self.lp, 1)])
-        ganancia = consultas.ganancia(self.hoy, self.hoy)["cartas"]
-        self.assertEqual((ganancia["ingreso"], ganancia["costo"], ganancia["ganancia"]), (20000, 14000, 6000))
-        self.assertEqual(ganancia["margen"], 30)
-        self.assertEqual((ganancia["unidades_sin_costo"], ganancia["ingreso_sin_costo"]), (1, 8000))
+        margen = consultas.margen_bruto(self.hoy, self.hoy)["cartas"]
+        # Ingresos 20.000 con IVA → 16.807 netos + 3.193 de IVA; el margen es sobre el neto
+        self.assertEqual((margen["ingreso"], margen["neto"], margen["iva"]), (20000, 16807, 3193))
+        self.assertEqual((margen["costo"], margen["margen"], margen["porcentaje"]), (14000, 2807, 17))
+        self.assertEqual((margen["unidades_sin_costo"], margen["ingreso_sin_costo"]), (1, 8000))
         self.assertEqual(consultas.resumen_compras(self.hoy, self.hoy)["total"], 14000)
 
-    def test_ganancia_del_sellado_con_recepcion(self):
+    def test_margen_del_sellado_con_recepcion(self):
         proveedor = Proveedor.objects.create(nombre="Distribuidora", rut="76.086.428-5")
         # 20 sobres sin costo + 10 a $2.500: el promedio parte en 2.500 (antes no había costo)
         registrar_recepcion(proveedor, "F-1", self.hoy, [(self.sobre, 10, 2500)], self.admin)
         self.vender([(self.sobre, 2)])
-        sellado = consultas.ganancia(self.hoy, self.hoy)["sellado"]
-        self.assertEqual((sellado["ingreso"], sellado["costo"], sellado["ganancia"]), (8000, 5000, 3000))
-        total = consultas.ganancia(self.hoy, self.hoy)["total"]
-        self.assertEqual(total["ganancia"], 3000)
+        sellado = consultas.margen_bruto(self.hoy, self.hoy)["sellado"]
+        self.assertEqual((sellado["ingreso"], sellado["neto"], sellado["costo"], sellado["margen"]), (8000, 6723, 5000, 1723))
+        total = consultas.margen_bruto(self.hoy, self.hoy)["total"]
+        self.assertEqual(total["margen"], 1723)
+        egresos = consultas.egresos(self.hoy, self.hoy)
+        self.assertEqual((egresos["proveedores"], egresos["cantidad_recepciones"], egresos["total"]), (25000, 1, 25000))
         valor = consultas.valorizacion_inventario()["sellado"]
         self.assertEqual((valor["unidades"], valor["a_costo"], valor["a_precio"]), (28, 28 * 2500, 28 * 4000))
 
-    def test_la_ganancia_usa_el_costo_del_momento_de_la_venta(self):
+    def test_el_margen_usa_el_costo_del_momento_de_la_venta(self):
         self.comprar_nm(1, 6000)
         self.vender([(self.nm, 1)])
         self.comprar_nm(1, 8000)  # el nuevo costo no cambia la venta anterior
-        self.assertEqual(consultas.ganancia(self.hoy, self.hoy)["cartas"]["costo"], 6000)
+        self.assertEqual(consultas.margen_bruto(self.hoy, self.hoy)["cartas"]["costo"], 6000)
 
     def test_mermas_por_causa_y_sellado_abierto(self):
         proveedor = Proveedor.objects.create(nombre="Distribuidora", rut="76.086.428-5")
@@ -133,6 +142,10 @@ class ConsultasTests(DatosReportes):
 
 
 class VistaReportesTests(DatosReportes):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_solo_administrador(self):
         url = reverse("reportes:panel")
         self.assertEqual(self.client.get(url).status_code, 302)
@@ -154,6 +167,10 @@ class VistaReportesTests(DatosReportes):
 
 
 class ExportarExcelTests(DatosReportes):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def libro(self, respuesta):
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta["Content-Type"], TIPO_XLSX)
@@ -164,11 +181,13 @@ class ExportarExcelTests(DatosReportes):
         libro = libro_excel([Hoja("Prueba", ["Nombre", "Fecha", "Monto"],
                                   [["=1+1", timezone.now(), 5000], ["@SUMA(A1)", None, 0]], pesos=["Monto"])])
         hoja = libro["Prueba"]
-        self.assertEqual(hoja["A2"].data_type, "s")  # texto, no fórmula
-        self.assertEqual(hoja["A3"].data_type, "s")
-        self.assertEqual(hoja["C2"].number_format, '"$"#,##0')
-        self.assertIsNone(hoja["B2"].value.tzinfo)
-        self.assertEqual(hoja.freeze_panes, "A2")
+        primera = FILA_ENCABEZADO + 1  # arriba van el título, la fecha y el encabezado
+        self.assertEqual(hoja[f"A{primera}"].data_type, "s")  # texto, no fórmula
+        self.assertEqual(hoja[f"A{primera + 1}"].data_type, "s")
+        self.assertEqual(hoja[f"C{primera}"].number_format, FORMATO_PESOS)
+        self.assertIsNone(hoja[f"B{primera}"].value.tzinfo)
+        self.assertEqual(hoja.freeze_panes, f"A{primera}")
+        self.assertEqual(hoja["A1"].value, "Emperor TCG · Prueba")
 
     def test_solo_administrador(self):
         urls = [reverse("ventas:exportar_ventas"), reverse("inventario:exportar_cartas"),
@@ -187,27 +206,32 @@ class ExportarExcelTests(DatosReportes):
         self.vender([(self.lp, 1)], medio=Venta.MedioPago.DEBITO)
         self.client.force_login(self.admin)
         libro = self.libro(self.client.get(reverse("ventas:exportar_ventas"), {"medio_pago": "DEBITO", "desde": "mal"}))
-        ventas = list(libro["Ventas"].iter_rows(min_row=2, values_only=True))
-        self.assertEqual(len(ventas), 1)
-        self.assertEqual((ventas[0][6], ventas[0][10]), ("Débito", 8000))
-        detalle = list(libro["Detalle"].iter_rows(min_row=2, values_only=True))
-        self.assertEqual([(d[4], d[6]) for d in detalle], [(1, 8000)])
+        ventas = list(libro["Ventas"].iter_rows(min_row=FILA_ENCABEZADO + 1, values_only=True))
+        self.assertEqual(len(ventas), 2)  # la venta y la fila TOTAL
+        self.assertEqual((ventas[0][6], ventas[0][11]), ("Débito", 8000))
+        self.assertEqual((ventas[1][0], ventas[1][11]), ("TOTAL", 8000))
+        detalle = list(libro["Detalle"].iter_rows(min_row=FILA_ENCABEZADO + 1, values_only=True))
+        self.assertEqual([(d[4], d[6]) for d in detalle], [(1, 8000), (1, 8000)])  # línea y TOTAL
+        self.assertIn("Medio de pago: Débito", libro["Ventas"]["A2"].value)
 
     def test_inventario_y_clientes(self):
         self.client.force_login(self.admin)
-        cartas = list(self.libro(self.client.get(reverse("inventario:exportar_cartas")))["Cartas"].iter_rows(min_row=2, values_only=True))
+        cartas = list(self.libro(self.client.get(reverse("inventario:exportar_cartas")))["Cartas"].iter_rows(min_row=FILA_ENCABEZADO + 1, values_only=True))
+        cartas = [c for c in cartas if c[0] != "TOTAL"]
         self.assertEqual({(c[0], c[7], c[9]) for c in cartas}, {("GD01-001", "Near Mint (NM)", 0), ("GD01-001", "Lightly Played (LP)", 3)})
-        productos = list(self.libro(self.client.get(reverse("inventario:exportar_productos")))["Productos"].iter_rows(min_row=2, values_only=True))
+        productos = list(self.libro(self.client.get(reverse("inventario:exportar_productos")))["Productos"].iter_rows(min_row=FILA_ENCABEZADO + 1, values_only=True))
         self.assertEqual((productos[0][1], productos[0][5], productos[0][8]), ("Sobre GD01", 20, 80000))
         clientes = self.libro(self.client.get(reverse("gestion:exportar_clientes")))["Clientes"]
-        self.assertEqual([c[0] for c in clientes.iter_rows(min_row=2, values_only=True)], ["cliente1"])
+        self.assertEqual([c[0] for c in clientes.iter_rows(min_row=FILA_ENCABEZADO + 1, values_only=True)], ["cliente1", "TOTAL"])
 
     def test_reportes_del_periodo(self):
         self.vender([(self.sobre, 2)])
         self.client.force_login(self.admin)
         libro = self.libro(self.client.get(reverse("reportes:exportar"), {"desde": self.hoy, "hasta": self.hoy}))
-        self.assertEqual(libro.sheetnames, ["Resumen", "Por canal", "Por medio de pago", "Por día", "Más vendidos",
-                                            "Ganancia", "Mermas y salidas", "Valor del inventario", "Regla 70-30"])
-        resumen = dict(libro["Resumen"].values)
-        self.assertEqual(resumen["Ventas pagadas (total)"], 8000)
-        self.assertEqual(list(libro["Por canal"].values)[1][0], "Local (POS)")
+        self.assertEqual(libro.sheetnames, ["Resumen", "Ingresos por canal", "Ingresos por medio de pago",
+                                            "Ingresos por día", "Más vendidos", "Margen bruto", "Mermas y salidas",
+                                            "Valor del inventario", "Regla 70-30"])
+        resumen = {fila[0]: fila[1] for fila in libro["Resumen"].iter_rows(min_row=FILA_ENCABEZADO + 1, values_only=True)}
+        self.assertEqual(resumen["Ingresos por ventas (con IVA)"], 8000)
+        self.assertEqual((resumen["Ingresos netos (sin IVA)"], resumen["IVA de las ventas (19%)"]), (6723, 1277))
+        self.assertEqual(list(libro["Ingresos por canal"].values)[FILA_ENCABEZADO][0], "Local (POS)")

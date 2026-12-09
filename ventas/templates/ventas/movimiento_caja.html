@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}{% if ingreso %}Ingreso{% else %}Retiro{% endif %} de efectivo · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'ventas:caja' %}">Caja</a></li><li>{% if ingreso %}Ingreso{% else %}Retiro{% endif %} de efectivo</li></ol>
+            <h1>{% if ingreso %}{% icono "ingreso" %} Registrar ingreso de efectivo{% else %}{% icono "retiro" %} Registrar retiro de efectivo{% endif %}</h1>
+            <p class="subtitulo">
+                {% if ingreso %}Dinero que se agrega a la caja y que no es una venta: sencillo para vueltos, un aporte del dueño…
+                {% else %}Dinero que sale de la caja y que no es una devolución ni una compra a cliente: el dueño saca plata, un depósito en el banco, el pago de un gasto…{% endif %}
+                Queda registrado a tu nombre y no se puede borrar: si te equivocas, registra el movimiento contrario.
+            </p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'ventas:caja' %}">{% icono "volver" %} Volver a la caja</a>
+        </div>
+    </div>
+
+    <form method="post" class="tarjeta formulario-angosto">
+        {% csrf_token %}
+        <p class="mensaje">Efectivo en la caja ahora (según el sistema): <strong>{{ disponible|pesos }}</strong>{% if not ingreso %}. No se puede retirar más que eso.{% endif %}</p>
+        {{ form.as_p }}
+        <div class="acciones-formulario">
+            <button type="submit">{% icono "guardar" %} {% if ingreso %}Registrar ingreso{% else %}Registrar retiro{% endif %}</button>
+            <a class="boton boton-secundario" href="{% url 'ventas:caja' %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
+    </form>
+{% endblock %}

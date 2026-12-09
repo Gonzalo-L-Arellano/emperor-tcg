@@ -416,6 +416,10 @@
 
     function prepararRellenos(form) {
         form.querySelectorAll("select[data-rellena]").forEach(function (lista) {
+            if (lista.dataset.rellenoListo) {
+                return;  // ya preparado (las filas nuevas de un formulario vuelven a llamar esta función)
+            }
+            lista.dataset.rellenoListo = "1";
             // En los formsets el nombre lleva prefijo: «lineas-0-producto» → «lineas-0-costo_unitario»
             var partes = lista.name.split("-");
             partes[partes.length - 1] = lista.getAttribute("data-rellena");
@@ -553,6 +557,14 @@
 
     document.addEventListener("DOMContentLoaded", function () {
         document.querySelectorAll("form").forEach(prepararFormulario);
+    });
+
+    // Filas agregadas con «Agregar fila» (interfaz.js): también proponen el costo al elegir el producto
+    document.addEventListener("emperor:filas-agregadas", function (evento) {
+        var form = evento.detail && evento.detail.fila ? evento.detail.fila.closest("form") : null;
+        if (form) {
+            prepararRellenos(form);
+        }
     });
 
 

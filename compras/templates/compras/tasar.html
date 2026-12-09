@@ -4,11 +4,17 @@
 {% block titulo %}Atender visita · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Atender visita</h1>
-    <p>
-        {{ cita.cliente.get_full_name|default:cita.cliente.username }} · {{ cita.fecha_hora|date:"l d/m/Y H:i"|capfirst }}
-        {% if cita.comentario %}<br>Comentario: {{ cita.comentario }}{% endif %}
-    </p>
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'compras:agenda' %}">Agenda de visitas</a></li><li>Atender visita</li></ol>
+            <h1>Atender visita de {{ cita.cliente.get_full_name|default:cita.cliente.username }}</h1>
+            <p class="subtitulo">{{ cita.fecha_hora|date:"l d/m/Y"|capfirst }} a las {{ cita.fecha_hora|time:"H:i" }} h
+                {% if cita.comentario %} · Comentario: {{ cita.comentario }}{% endif %}</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'compras:agenda' %}">{% icono "volver" %} Volver a la agenda</a>
+        </div>
+    </div>
     <p>Revisa autenticidad y estado de cada carta. Indica cuántas compras, el estado real y cuánto pagas por unidad (nunca más que el máximo publicado). Lo que pagas queda como costo de compra. Si no compras una carta, deja la cantidad en 0.</p>
 
     <form method="post">
@@ -33,11 +39,16 @@
             </tbody>
         </table>
 
-        {{ cierre.as_p }}
-        <button type="submit">Registrar compra</button>
-        <a href="{% url 'compras:agenda' %}">Volver a la agenda</a>
+        <div class="tarjeta formulario-angosto">
+            {{ cierre.as_p }}
+            <p class="dato">Pagar en efectivo requiere la caja del día abierta (sale de la caja).</p>
+            <div class="acciones-formulario">
+                <button type="submit">{% icono "compra-cliente" %} Registrar compra</button>
+                <a class="boton boton-secundario" href="{% url 'compras:agenda' %}">{% icono "cancelar" %} Volver a la agenda</a>
+            </div>
+        </div>
     </form>
 
     <h2>¿No se compró nada?</h2>
-    {% include "compras/_acciones_cita.html" %}
+    <div class="acciones">{% include "compras/_acciones_cita.html" %}</div>
 {% endblock %}

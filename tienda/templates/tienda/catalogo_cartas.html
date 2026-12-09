@@ -34,8 +34,8 @@
         </select>
         {% include "tienda/_orden.html" %}
         <label class="en-linea"><input type="checkbox" name="agotadas" value="1" {% if incluir_agotadas %}checked{% endif %}> Incluir agotadas</label>
-        <button type="submit">Filtrar</button>
-        <a href="{% url 'tienda:catalogo_cartas' %}">Limpiar</a>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'tienda:catalogo_cartas' %}">{% icono "limpiar" %} Limpiar</a>
     </form>
 
     <p class="dato">{{ pagina.paginator.count }} carta{{ pagina.paginator.count|pluralize }}{% if not incluir_agotadas %} disponible{{ pagina.paginator.count|pluralize }}{% endif %}</p>

@@ -17,6 +17,7 @@ from ventas.servicios import crear_venta
 from . import carrito, webpay
 from .deseos import agregar_deseo
 from .models import Deseo, ItemCarrito, PagoWebpay
+from config.pruebas import abrir_caja
 
 ENTRADA = MovimientoStock.Tipo.ENTRADA
 
@@ -139,6 +140,7 @@ class CarritoTests(DatosCatalogo):
         self.nm = self.gundam.stocks.get(estado="NM")
         self.sobre = self.crear_producto("Sobre GD01", 4990, 10)
         self.client.force_login(self.cliente)
+        abrir_caja()  # sin caja abierta no se vende en el local
 
     def agregar_carta(self, stock_carta, cantidad=1):
         return self.client.post(reverse("tienda:agregar_carta", args=[stock_carta.pk]), {"cantidad": cantidad})
@@ -214,12 +216,39 @@ class CarritoTests(DatosCatalogo):
     def test_encabezado_muestra_unidades_y_ficha_pide_sesion_sin_cuenta(self):
         self.agregar_carta(self.nm, 2)
         ficha = reverse("tienda:detalle_carta", args=[self.gundam.pk])
-        self.assertContains(self.client.get(ficha), "Carrito (2)")
+        self.assertContains(self.client.get(ficha), 'class="contador-carrito" data-contador-carrito >2</span>')
         self.client.logout()
         respuesta = self.client.get(ficha)
         self.assertContains(respuesta, "Inicia sesión para comprar")
         self.assertNotContains(respuesta, reverse("tienda:agregar_carta", args=[self.nm.pk]))
 
+
+    def test_botones_del_catalogo_sin_recargar_y_comprar_ahora(self):
+        """Retroalimentación TW1: «Agregar» suma sin salir del catálogo y «Comprar ahora» lleva al carrito."""
+        ajax = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
+        respuesta = self.client.post(reverse("tienda:agregar_carta", args=[self.nm.pk]), {"cantidad": 1}, **ajax)
+        self.assertEqual(respuesta.json(), {"ok": True, "mensaje": "Agregado al carrito: GD01-001 Gundam · NM.",
+                                            "cantidad_carrito": 1})
+        respuesta = self.client.post(reverse("tienda:agregar_carta", args=[self.nm.pk]), {"cantidad": 5}, **ajax)
+        self.assertFalse(respuesta.json()["ok"])  # no hay 6 unidades
+        self.assertEqual(respuesta.json()["cantidad_carrito"], 1)
+
+        respuesta = self.client.post(reverse("tienda:agregar_producto", args=[self.sobre.pk]),
+                                     {"cantidad": 1, "comprar_ahora": "1"})
+        self.assertRedirects(respuesta, reverse("tienda:carrito"))
+        # Sin AJAX vuelve a la página de origen, solo si es de este sitio
+        volver = reverse("tienda:catalogo_sellado") + "?pagina=2"
+        respuesta = self.client.post(reverse("tienda:agregar_producto", args=[self.sobre.pk]),
+                                     {"cantidad": 1, "siguiente": volver})
+        self.assertRedirects(respuesta, volver, fetch_redirect_response=False)
+        respuesta = self.client.post(reverse("tienda:agregar_producto", args=[self.sobre.pk]),
+                                     {"cantidad": 1, "siguiente": "https://otro-sitio.example.com/"})
+        self.assertNotIn("otro-sitio", respuesta["Location"])
+
+    def test_tarjeta_del_catalogo_trae_los_tres_botones(self):
+        respuesta = self.client.get(reverse("tienda:catalogo_cartas"))
+        for texto in ("Agregar", "Agregar y pagar ahora", reverse("tienda:agregar_a_deseos", args=[self.gundam.pk])):
+            self.assertContains(respuesta, texto)
 
 # --- T3: pago con Webpay (Transbank se simula; las pruebas nunca se conectan) ---
 
@@ -263,6 +292,10 @@ class ConTransbankSimulado(DatosCatalogo):
 
 
 class WebpayTests(ConTransbankSimulado):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_pagar_crea_venta_pendiente_y_envia_a_webpay(self):
         respuesta, pago = self.pagar_carrito()
         self.assertEqual((pago.venta.estado, pago.monto, pago.estado), (Venta.Estado.PENDIENTE, 25000, "INICIADO"))
@@ -396,7 +429,7 @@ class InscripcionWebTests(ConTransbankSimulado):
         self.assertContains(respuesta, reverse("tienda:inscribirse_torneo", args=[self.torneo.pk]))
         self.client.logout()
         respuesta = self.client.get(reverse("torneos:detalle_torneo", args=[self.torneo.pk]))
-        self.assertContains(respuesta, "Inicia sesión para inscribirte")
+        self.assertContains(respuesta, "Ingresar para inscribirme")
 
 
 # --- Lista de deseos ---
@@ -408,6 +441,7 @@ class DeseosTests(DatosCatalogo):
         self.cliente = Usuario.objects.create_user("cliente1", "cliente@correo.cl", "clave-segura-123", email_verificado=True)
         self.agotada = self.crear_carta("GD01-050", "Zeta", [("NM", 9000, 0)])
         self.nm = self.agotada.stocks.get()
+        abrir_caja()  # sin caja abierta no se vende en el local
 
     def entrar(self, cantidad=1):
         with self.captureOnCommitCallbacks(execute=True):
@@ -460,7 +494,7 @@ class DeseosTests(DatosCatalogo):
         self.entrar()
         respuesta = self.client.get(reverse("tienda:mis_deseos"))
         self.assertContains(respuesta, "Disponible")
-        self.assertContains(respuesta, "1 disponible")  # aviso en el menú
+        self.assertContains(respuesta, "1 llegó")  # aviso en el menú
 
         self.client.post(reverse("tienda:quitar_de_deseos", args=[self.agotada.pk]), {"volver": "lista"})
         self.assertFalse(Deseo.objects.exists())

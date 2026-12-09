@@ -3,16 +3,20 @@
 {% block titulo %}Mis solicitudes · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Mis solicitudes</h1>
-    <p>Para corregir tu nombre, anular una venta o arreglar un movimiento mal digitado, se envía una solicitud y el
-       administrador la aprueba o la rechaza. Se piden desde tu perfil, la ficha de la venta o la página de stock del producto o carta.</p>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Mis solicitudes</h1>
+            <p class="subtitulo">Para corregir tu nombre, anular una venta o arreglar un movimiento mal digitado, se envía una solicitud y el
+               administrador la aprueba o la rechaza. Se piden desde tu perfil (nombre), el comprobante de la venta («Pedir anulación») o la página de stock del producto o carta («Pedir corrección»).</p>
+        </div>
+    </div>
 
     <table>
         <thead><tr><th>Folio</th><th>Fecha</th><th>Qué pediste</th><th>Motivo</th><th>Estado</th><th>Respuesta</th></tr></thead>
         <tbody>
             {% for solicitud in pagina %}
                 <tr>
-                    <td>{{ solicitud.folio }}</td>
+                    <td class="folio">{{ solicitud.folio }}</td>
                     <td>{{ solicitud.fecha|date:"d/m/Y H:i" }}</td>
                     <td><strong>{{ solicitud.get_tipo_display }}</strong><br>{{ solicitud.detalle }}</td>
                     <td>{{ solicitud.motivo }}</td>

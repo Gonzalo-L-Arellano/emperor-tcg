@@ -29,6 +29,7 @@
     <script src="{% static 'js/confirmaciones.js' %}" defer></script>
     <script src="{% static 'js/filtros.js' %}" defer></script>
     <script src="{% static 'js/calendario.js' %}" defer></script>
+    <script src="{% static 'js/interfaz.js' %}" defer></script>
     {% block head_extra %}{% endblock %}
 </head>
 <body>
@@ -51,24 +52,24 @@
             <nav class="menu-cuenta" aria-label="Tu cuenta">
                 {% if user.is_authenticated %}
                     <span class="saludo">Hola, {{ user.username }}</span>
-                    <a class="enlace-pildora" href="{% url 'tienda:carrito' %}" {% if request.resolver_match.view_name == "tienda:carrito" %}aria-current="page"{% endif %}>Carrito{% if cantidad_carrito %} ({{ cantidad_carrito }}){% endif %}</a>
+                    <a class="enlace-pildora enlace-carrito" href="{% url 'tienda:carrito' %}" data-icono-carrito {% if request.resolver_match.view_name == "tienda:carrito" %}aria-current="page"{% endif %}>{% icono "carrito" %} Carrito <span class="contador-carrito" data-contador-carrito {% if not cantidad_carrito %}hidden{% endif %}>{{ cantidad_carrito|default:0 }}</span></a>
                     {% if user.es_cliente %}
-                        <a class="enlace-pildora" href="{% url 'ventas:mis_compras' %}">Mis compras</a>
-                        <a class="enlace-pildora" href="{% url 'compras:mis_citas' %}">Mis visitas</a>
-                        <a class="enlace-pildora" href="{% url 'tienda:mis_deseos' %}">Deseos{% if deseos_disponibles %} <span class="aviso-pildora" title="Cartas de tu lista con stock">{{ deseos_disponibles }} disponible{{ deseos_disponibles|pluralize }}</span>{% endif %}</a>
+                        <a class="enlace-pildora" href="{% url 'ventas:mis_compras' %}">{% icono "comprobante" %} Mis compras</a>
+                        <a class="enlace-pildora" href="{% url 'compras:mis_citas' %}">{% icono "calendario" %} Mis visitas</a>
+                        <a class="enlace-pildora enlace-deseos" href="{% url 'tienda:mis_deseos' %}">{% icono "deseo" %} Deseos{% if deseos_disponibles %} <span class="aviso-pildora" title="Cartas de tu lista que ya llegaron">{% icono "campana" %} {{ deseos_disponibles }} {% if deseos_disponibles == 1 %}llegó{% else %}llegaron{% endif %}</span>{% endif %}</a>
                     {% endif %}
                     {% if user.es_administrador or user.es_vendedor %}
-                        <a class="boton boton-chico" href="{% url 'gestion:inicio' %}">Panel de gestión</a>
+                        <a class="boton boton-chico" href="{% url 'gestion:inicio' %}">{% icono "inicio" %} Panel de gestión</a>
                     {% endif %}
-                    <a class="enlace-pildora" href="{% url 'cuentas:perfil' %}">Mi perfil</a>
+                    <a class="enlace-pildora" href="{% url 'cuentas:perfil' %}">{% icono "usuario" %} Mi perfil</a>
                     {# Cerrar sesión es por POST (Django 5 no acepta GET) #}
                     <form method="post" action="{% url 'cuentas:logout' %}" class="en-linea">
                         {% csrf_token %}
-                        <button type="submit" class="boton-secundario boton-chico">Salir</button>
+                        <button type="submit" class="boton-secundario boton-chico">{% icono "salir" %} Salir</button>
                     </form>
                 {% else %}
-                    <a class="enlace-pildora" href="{% url 'cuentas:login' %}">Ingresar</a>
-                    <a class="boton boton-chico" href="{% url 'cuentas:registro' %}">Crear cuenta</a>
+                    <a class="enlace-pildora" href="{% url 'cuentas:login' %}">{% icono "usuario" %} Ingresar</a>
+                    <a class="boton boton-chico" href="{% url 'cuentas:registro' %}">{% icono "nuevo-usuario" %} Crear cuenta</a>
                 {% endif %}
             </nav>
         </div>

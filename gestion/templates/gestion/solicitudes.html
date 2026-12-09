@@ -3,13 +3,17 @@
 {% block titulo %}Solicitudes · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Solicitudes de corrección</h1>
-    <p>Los vendedores no corrigen directamente su nombre, una venta ni un movimiento mal digitado: lo piden aquí con
-       un motivo. Al <strong>aprobar</strong> el cambio se aplica (queda registrado a tu nombre); al <strong>rechazar</strong>,
-       explícale al vendedor por qué.</p>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Solicitudes de corrección</h1>
+            <p class="subtitulo">Los vendedores no corrigen directamente su nombre, una venta ni un movimiento mal digitado: lo piden aquí con
+               un motivo. Al <strong>aprobar</strong> el cambio se aplica (queda registrado a tu nombre); al <strong>rechazar</strong>,
+               explícale al vendedor por qué.</p>
+        </div>
+    </div>
 
     <form method="get" class="filtros">
-        <label>Estado
+        <label class="campo-filtro">Estado
             <select name="estado">
                 {% for valor, nombre in estados %}
                     <option value="{{ valor }}" {% if estado == valor %}selected{% endif %}>{{ nombre }}s</option>
@@ -17,22 +21,22 @@
                 <option value="todas" {% if estado == "todas" %}selected{% endif %}>Todas</option>
             </select>
         </label>
-        <button type="submit">Filtrar</button>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
     </form>
 
     <table>
         <thead>
-            <tr><th>Folio</th><th>Fecha</th><th>Vendedor</th><th>Qué pide</th><th>Motivo</th><th>Estado</th><th>Acciones</th></tr>
+            <tr><th>Folio</th><th>Fecha</th><th>Vendedor</th><th>Qué pide</th><th>Motivo</th><th>Estado</th><th class="acciones-columna">Acciones</th></tr>
         </thead>
         <tbody>
             {% for solicitud in pagina %}
                 <tr>
-                    <td>{{ solicitud.folio }}</td>
+                    <td class="folio">{{ solicitud.folio }}</td>
                     <td>{{ solicitud.fecha|date:"d/m/Y H:i" }}</td>
                     <td>{{ solicitud.solicitante.get_full_name|default:solicitud.solicitante.username }}</td>
                     <td>
                         <strong>{{ solicitud.get_tipo_display }}</strong><br>
-                        {% if solicitud.venta %}<a href="{% url 'ventas:detalle_venta' solicitud.venta.pk %}">{{ solicitud.detalle }}</a>
+                        {% if solicitud.venta %}{{ solicitud.detalle }} <a class="boton boton-secundario boton-chico" href="{% url 'ventas:detalle_venta' solicitud.venta.pk %}">{% icono "comprobante" %} Ver venta</a>
                         {% elif solicitud.tipo == "DATOS" %}{{ solicitud.detalle }}<br><small>Actual: {{ solicitud.solicitante.get_full_name|default:"—" }}</small>
                         {% else %}{{ solicitud.detalle }}{% endif %}
                     </td>
@@ -51,7 +55,7 @@
                                 {% csrf_token %}
                                 <input type="hidden" name="accion" value="aprobar">
                                 <input type="text" name="comentario" maxlength="255" placeholder="Comentario (opcional)" aria-label="Comentario al aprobar">
-                                <button type="submit">Aprobar</button>
+                                <button type="submit" class="boton-chico boton-exito">{% icono "confirmar" %} Aprobar</button>
                             </form>
                             <form method="post" action="{% url 'gestion:resolver_solicitud' solicitud.pk %}" class="en-linea"
                                   data-confirmar="El vendedor verá tu comentario. No se cambiará nada."
@@ -59,7 +63,7 @@
                                 {% csrf_token %}
                                 <input type="hidden" name="accion" value="rechazar">
                                 <input type="text" name="comentario" required minlength="3" maxlength="255" placeholder="¿Por qué se rechaza?" aria-label="Motivo del rechazo">
-                                <button type="submit" class="boton-peligro">Rechazar</button>
+                                <button type="submit" class="boton-peligro boton-chico">{% icono "anular" %} Rechazar</button>
                             </form>
                         {% elif solicitud.movimiento_correccion %}
                             Corrección registrada (movimiento #{{ solicitud.movimiento_correccion_id }})

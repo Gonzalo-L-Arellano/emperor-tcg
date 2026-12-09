@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load precios %}
+{% load precios static %}
 
 {% block titulo %}{{ carta.nombre }} ({{ carta.codigo }}) · Emperor TCG{% endblock %}
 {% block descripcion %}{{ carta.nombre }} ({{ carta.codigo }}){% if estados %} desde {{ estados.0.precio|pesos }}{% endif %} en Emperor TCG, Las Condes.{% endblock %}
@@ -8,7 +8,7 @@
 {% block og_imagen %}{% if carta.imagen %}{{ url_sitio }}{{ carta.imagen.url }}{% else %}{{ block.super }}{% endif %}{% endblock %}
 
 {% block contenido %}
-    <p><a href="{% url 'tienda:catalogo_cartas' %}">« Cartas sueltas</a></p>
+    <p><a class="boton boton-secundario boton-chico" href="{% url 'tienda:catalogo_cartas' %}">{% icono "volver" %} Cartas sueltas</a></p>
 
     <div class="ficha">
         <div class="ficha-imagen{% if not carta.imagen %} color-{{ carta.color|lower }}{% endif %}">
@@ -47,10 +47,11 @@
                                 <td>{{ estado.stock }}</td>
                                 {% if user.is_authenticated %}
                                     <td>
-                                        <form method="post" action="{% url 'tienda:agregar_carta' estado.pk %}" class="en-linea">
+                                        <form method="post" action="{% url 'tienda:agregar_carta' estado.pk %}" class="en-linea" data-ajax-carrito>
                                             {% csrf_token %}
                                             <input type="number" name="cantidad" value="1" min="1" max="{{ estado.stock }}" class="cantidad" aria-label="Cantidad">
-                                            <button type="submit">Agregar</button>
+                                            <button type="submit" class="boton-chico" title="Agregar al carrito">{% icono "agregar-carrito" %} Agregar</button>
+                                            <button type="submit" name="comprar_ahora" value="1" class="boton-secundario boton-chico" title="Agregar y pagar ahora">{% icono "comprar" %} Comprar</button>
                                         </form>
                                     </td>
                                 {% endif %}
@@ -59,7 +60,7 @@
                     </tbody>
                 </table>
                 {% if not user.is_authenticated %}
-                    <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.get_full_path|urlencode }}">Inicia sesión para comprar</a></p>
+                    <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.get_full_path|urlencode }}">{% icono "usuario" %} Inicia sesión para comprar</a></p>
                 {% endif %}
                 <p class="dato">Precios con IVA incluido. Retiro en Av. Apoquindo 5681, Las Condes.</p>
             {% else %}
@@ -70,17 +71,30 @@
                 {% if en_deseos %}
                     <form method="post" action="{% url 'tienda:quitar_de_deseos' carta.pk %}">
                         {% csrf_token %}
-                        <p>Está en tu <a href="{% url 'tienda:mis_deseos' %}">lista de deseos</a>. <button type="submit" class="boton-secundario boton-chico">Quitar</button></p>
+                        <p class="acciones">{% icono "deseo" "icono-deseo-lleno" %} Está en tu <a href="{% url 'tienda:mis_deseos' %}">lista de deseos</a>. <button type="submit" class="boton-secundario boton-chico">{% icono "eliminar" %} Quitar</button></p>
                     </form>
                 {% else %}
                     <form method="post" action="{% url 'tienda:agregar_a_deseos' carta.pk %}">
                         {% csrf_token %}
-                        <button type="submit" class="boton-secundario">{% if estados %}Agregar a mi lista de deseos{% else %}Avísame cuando llegue{% endif %}</button>
+                        <button type="submit" class="boton-secundario">{% icono "deseo" %} {% if estados %}Agregar a mi lista de deseos{% else %}Avísame cuando llegue{% endif %}</button>
                     </form>
                 {% endif %}
             {% elif not estados %}
-                <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.get_full_path|urlencode }}">Inicia sesión para que te avisemos</a></p>
+                <p><a class="boton" href="{% url 'cuentas:login' %}?next={{ request.get_full_path|urlencode }}">{% icono "campana" %} Inicia sesión para que te avisemos</a></p>
             {% endif %}
         </div>
     </div>
+
+    {% if datos_grafico and datos_grafico.estados %}
+        <section class="seccion-grafico">
+            <h2>{% icono "grafico" %} Historial de precios</h2>
+            <p class="dato">Cómo ha cambiado el precio de esta carta en la tienda. Elige el estado y el rango de fechas; pasa el mouse sobre el gráfico para ver el precio de cada día.</p>
+            {{ datos_grafico|json_script:"datos-grafico" }}
+            <div class="grafico" data-grafico="datos-grafico" data-estado-inicial="{{ estado_grafico }}">
+                <noscript><p class="dato">Activa JavaScript para ver el gráfico.</p></noscript>
+            </div>
+        </section>
+    {% endif %}
 {% endblock %}
+
+{% block scripts %}{% if datos_grafico %}<script src="{% static 'js/grafico_precios.js' %}" defer></script>{% endif %}{% endblock %}

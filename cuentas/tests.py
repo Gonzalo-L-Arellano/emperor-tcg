@@ -15,6 +15,7 @@ from ventas.models import Venta
 from ventas.servicios import crear_venta
 
 from .models import Usuario
+from config.pruebas import abrir_caja
 
 
 class UsuarioTests(TestCase):
@@ -228,6 +229,7 @@ class PerfilActividadTests(TestCase):
         categoria = Categoria.objects.create(nombre="Booster Pack")
         self.sobre = Producto.objects.create(nombre="Sobre GD01", categoria=categoria, precio=5000)
         registrar_movimiento(self.sobre, MovimientoStock.Tipo.ENTRADA, 10, self.admin, "Compra a distribuidor")
+        abrir_caja()  # sin caja abierta no se vende en el local
 
     def vender(self, vendedor, cantidad, cliente=None):
         return crear_venta(
@@ -495,6 +497,10 @@ class LimiteIntentosProxyTests(TestCase):
 
 class RegistrosAjenosTests(TestCase):
     """RF-CU-20: un cliente que cambia el número en la dirección ve un aviso, no un error ni datos ajenos."""
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
 
     def test_compra_visita_y_pago_ajenos(self):
         dueno = crear_usuario("cliente1", email_verificado=True)

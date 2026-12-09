@@ -4,48 +4,66 @@
 {% block titulo %}Cierres de caja · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Historial de cierres de caja</h1>
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'ventas:caja' %}">Caja</a></li><li>Cierres anteriores</li></ol>
+            <h1>Cierres de caja</h1>
+            <p class="subtitulo">Un cierre por día, con su arqueo. Las reaperturas quedan registradas abajo.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'ventas:libro_caja' %}">{% icono "lista" %} Libro de caja</a>
+        </div>
+    </div>
+
+    <form method="get" class="filtros">
+        <label class="campo-filtro">Desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
+        <label class="campo-filtro">Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
+        <label class="campo-filtro">Diferencia
+            <select name="diferencia">
+                <option value="">Todos</option>
+                <option value="con" {% if request.GET.diferencia == "con" %}selected{% endif %}>Solo con diferencia</option>
+            </select>
+        </label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'ventas:lista_cierres' %}">{% icono "limpiar" %} Limpiar filtros</a>
+    </form>
+
     <table>
-        <thead>
-            <tr><th>Fecha</th><th>Ventas</th><th>Total</th><th>Efectivo esperado</th><th>Contado</th><th>Diferencia</th><th>Cerró</th></tr>
-        </thead>
+        <thead><tr><th>Día</th><th class="numero">Ventas</th><th class="numero">Total ventas</th><th class="numero">Esperado</th><th class="numero">Contado</th><th>Diferencia</th><th>Cerró</th><th class="acciones-columna">Acciones</th></tr></thead>
         <tbody>
             {% for cierre in pagina %}
                 <tr>
-                    <td><a href="{% url 'ventas:detalle_cierre' cierre.pk %}">{{ cierre.fecha|date:"d/m/Y" }}</a></td>
-                    <td>{{ cierre.cantidad_ventas }}</td>
-                    <td>{{ cierre.total_ventas|pesos }}</td>
-                    <td>{{ cierre.efectivo_esperado|pesos }}</td>
-                    <td>{{ cierre.efectivo_contado|pesos }}</td>
-                    <td class="{% if cierre.diferencia < 0 %}stock-critico{% elif cierre.diferencia > 0 %}stock-bajo{% endif %}">{{ cierre.diferencia }}</td>
+                    <td>{{ cierre.fecha|date:"D d/m/Y" }}</td>
+                    <td class="numero">{{ cierre.cantidad_ventas }}</td>
+                    <td class="numero">{{ cierre.total_ventas|pesos }}</td>
+                    <td class="numero">{{ cierre.efectivo_esperado|pesos }}</td>
+                    <td class="numero">{{ cierre.efectivo_contado|pesos }}</td>
+                    <td>{% if cierre.diferencia < 0 %}<span class="estado estado-peligro">Faltan {{ cierre.diferencia_absoluta|pesos }}</span>{% elif cierre.diferencia > 0 %}<span class="estado estado-aviso">Sobran {{ cierre.diferencia|pesos }}</span>{% else %}<span class="estado estado-ok">Cuadra</span>{% endif %}</td>
                     <td>{{ cierre.usuario.username }}</td>
+                    <td class="acciones-columna"><a class="boton boton-chico" href="{% url 'ventas:detalle_cierre' cierre.pk %}">{% icono "ver" %} Ver cierre</a></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="7">Aún no hay cierres.</td></tr>
+                <tr><td colspan="8">Aún no hay cierres.</td></tr>
             {% endfor %}
         </tbody>
     </table>
-
     {% include "_paginacion.html" %}
 
-    <h2>Reaperturas de caja</h2>
-    <p>Cada vez que se reabre una caja, el cierre se anula y queda aquí con quién la reabrió y por qué.</p>
-    <table>
-        <thead>
-            <tr><th>Caja del día</th><th>Reabrió</th><th>Cuándo</th><th>Motivo</th><th>Cierre anulado (quién · total · diferencia)</th></tr>
-        </thead>
-        <tbody>
-            {% for reapertura in reaperturas %}
-                <tr>
-                    <td>{{ reapertura.fecha_caja|date:"d/m/Y" }}</td>
-                    <td>{{ reapertura.usuario.username }}</td>
-                    <td>{{ reapertura.fecha|date:"d/m/Y H:i" }}</td>
-                    <td>{{ reapertura.motivo }}</td>
-                    <td>{{ reapertura.cerrado_por.username }} · {{ reapertura.total_ventas|pesos }} · {{ reapertura.diferencia }}</td>
-                </tr>
-            {% empty %}
-                <tr><td colspan="5">No se han reabierto cajas.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    {% if reaperturas %}
+        <h2>Reaperturas</h2>
+        <table>
+            <thead><tr><th>Caja del día</th><th>Reabrió</th><th>Cuándo</th><th>Motivo</th><th>Cierre anulado</th></tr></thead>
+            <tbody>
+                {% for r in reaperturas %}
+                    <tr>
+                        <td>{{ r.fecha_caja|date:"d/m/Y" }}</td>
+                        <td>{{ r.usuario.username }}</td>
+                        <td>{{ r.fecha|date:"d/m/Y H:i" }}</td>
+                        <td>{{ r.motivo }}</td>
+                        <td>Cerrado por {{ r.cerrado_por.username }} a las {{ r.fecha_cierre|date:"H:i" }}: ventas {{ r.total_ventas|pesos }}, contado {{ r.efectivo_contado|pesos }}, diferencia {{ r.diferencia|pesos }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
 {% endblock %}

@@ -1,11 +1,13 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from config.filtros import estado_pedido
+from config.busqueda import buscar
+from config.filtros import estado_pedido, fecha_valida
+from config.paginacion import paginar
 from cuentas.permisos import correo_verificado, solo_administrador, solo_personal
 
 from . import horario
@@ -131,7 +133,7 @@ def mis_citas(request):
         .prefetch_related("items__carta_buscada__carta")
         .order_by("-fecha_hora")
     )
-    pagina = Paginator(citas, POR_PAGINA).get_page(request.GET.get("pagina"))
+    pagina = paginar(request, citas, por_defecto=10)
     return render(request, "compras/mis_citas.html", {"pagina": pagina, "ahora": timezone.now()})
 
 
@@ -162,8 +164,8 @@ def agenda(request):
     contexto = {
         "proximas": citas.filter(estado=Cita.Estado.AGENDADA, fecha_hora__gte=inicio_de_hoy),
         "atrasadas": citas.filter(estado=Cita.Estado.AGENDADA, fecha_hora__lt=inicio_de_hoy),
-        "recientes": citas.exclude(estado=Cita.Estado.AGENDADA)
-        .select_related("compra", "cerrada_por").order_by("-fecha_hora")[:20],
+        "pagina": paginar(request, citas.exclude(estado=Cita.Estado.AGENDADA)
+                          .select_related("compra", "cerrada_por").order_by("-fecha_hora"), por_defecto=10),
     }
     return render(request, "compras/agenda.html", contexto)
 
@@ -225,8 +227,23 @@ def cerrar_cita_personal(request, pk):
 @solo_personal
 def lista_compras(request):
     compras = Compra.objects.select_related("cliente", "registrada_por")
-    pagina = Paginator(compras, POR_PAGINA).get_page(request.GET.get("pagina"))
-    return render(request, "compras/lista_compras.html", {"pagina": pagina})
+    compras = buscar(compras, request.GET.get("busqueda", "")[:100], "folio", "cliente__username",
+                     "cliente__first_name", "cliente__last_name", "cliente__apellido_materno", "cliente__email")
+    medio = request.GET.get("medio_pago")
+    if medio in Compra.MedioPago.values:
+        compras = compras.filter(medio_pago=medio)
+    desde = fecha_valida(request.GET.get("desde"))
+    hasta = fecha_valida(request.GET.get("hasta"))
+    if desde:
+        compras = compras.filter(fecha__date__gte=desde)
+    if hasta:
+        compras = compras.filter(fecha__date__lte=hasta)
+    contexto = {
+        "pagina": paginar(request, compras),
+        "medios": Compra.MedioPago.choices,
+        "total_pagado": compras.aggregate(suma=Sum("total"))["suma"] or 0,
+    }
+    return render(request, "compras/lista_compras.html", contexto)
 
 
 @solo_personal

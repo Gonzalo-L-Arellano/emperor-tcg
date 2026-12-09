@@ -4,26 +4,52 @@
 {% block titulo %}Compras a clientes · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Compras a clientes</h1>
-    <p>
-        <a href="{% url 'compras:agenda' %}">Agenda</a>
-        {% if user.es_administrador %}· <a href="{% url 'compras:lista_buscadas' %}">Cartas buscadas</a>{% endif %}
-    </p>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Compras a clientes</h1>
+            <p class="subtitulo">Cartas que la tienda les compró a sus clientes en las visitas. Lo pagado queda como costo de compra de cada carta.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'compras:agenda' %}">{% icono "calendario" %} Agenda de visitas</a>
+            {% if user.es_administrador %}<a class="boton boton-secundario" href="{% url 'compras:lista_buscadas' %}">{% icono "se-busca" %} Cartas buscadas</a>{% endif %}
+        </div>
+    </div>
+
+    <form method="get" class="filtros">
+        <label class="campo-filtro campo-filtro-ancho">Buscar <input type="search" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Folio (C-…) o cliente"></label>
+        <label class="campo-filtro">Pago
+            <select name="medio_pago">
+                <option value="">Todos</option>
+                {% for valor, nombre in medios %}
+                    <option value="{{ valor }}" {% if request.GET.medio_pago == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
+        <label class="campo-filtro">Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'compras:lista_compras' %}">{% icono "limpiar" %} Limpiar filtros</a>
+    </form>
+
+    <div class="resumen">
+        <div class="resumen-tarjeta"><strong>{{ total_pagado|pesos }}</strong><span>Pagado a clientes</span><small>con estos filtros</small></div>
+    </div>
 
     <table>
-        <thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Pago</th><th>Total pagado</th><th>Registró</th></tr></thead>
+        <thead><tr><th>Folio</th><th>Fecha y hora</th><th>Cliente</th><th>Pago</th><th class="numero">Total pagado</th><th>Registró</th><th class="acciones-columna">Acciones</th></tr></thead>
         <tbody>
             {% for compra in pagina %}
                 <tr>
-                    <td><a href="{% url 'compras:detalle_compra' compra.pk %}">{{ compra.folio }}</a></td>
+                    <td class="folio"><strong>{{ compra.folio }}</strong></td>
                     <td>{{ compra.fecha|date:"d/m/Y H:i" }}</td>
                     <td>{{ compra.cliente.get_full_name|default:compra.cliente.username }}</td>
                     <td>{{ compra.get_medio_pago_display }}</td>
-                    <td>{{ compra.total|pesos }}</td>
+                    <td class="numero">{{ compra.total|pesos }}</td>
                     <td>{{ compra.registrada_por.username }}</td>
+                    <td class="acciones-columna"><a class="boton boton-chico" href="{% url 'compras:detalle_compra' compra.pk %}">{% icono "comprobante" %} Ver detalle</a></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="6">Aún no hay compras registradas.</td></tr>
+                <tr><td colspan="7">No hay compras con estos filtros.</td></tr>
             {% endfor %}
         </tbody>
     </table>

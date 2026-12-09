@@ -4,17 +4,20 @@
 {% block titulo %}Productos · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Producto sellado</h1>
-    <p>
-        <a href="{% url 'inventario:crear_producto' %}">+ Nuevo producto</a> ·
-        <a href="{% url 'inventario:lista_aperturas' %}">Aperturas</a>
-        {% if user.es_administrador %}
-            · <a href="{% url 'inventario:importar_productos' %}">Importar Excel</a>
-            · <a href="{% url 'inventario:exportar_productos' %}?{{ request.GET.urlencode }}">Exportar a Excel</a>
-            · <a href="{% url 'inventario:lista_categorias' %}">Categorías</a>
-            · <a href="{% url 'inventario:lista_expansiones' %}">Expansiones</a>
-        {% endif %}
-    </p>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Producto sellado</h1>
+            <p class="subtitulo">Sobres, cajas, mazos y accesorios. El stock se mueve con «Stock» (entradas, salidas y ajustes), con las recepciones de proveedores o al abrir producto para cartas sueltas.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton" href="{% url 'inventario:crear_producto' %}">{% icono "agregar" %} Nuevo producto</a>
+            {% if user.es_administrador %}
+                <a class="boton boton-secundario" href="{% url 'inventario:crear_recepcion' %}">{% icono "recepcion" %} Nueva recepción</a>
+                <a class="boton boton-secundario" href="{% url 'inventario:importar_productos' %}">{% icono "importar" %} Importar Excel</a>
+                <a class="boton boton-secundario" href="{% url 'inventario:exportar_productos' %}?{{ request.GET.urlencode }}">{% icono "excel" %} Exportar Excel</a>
+            {% endif %}
+        </div>
+    </div>
 
     <div class="resumen">
         <div class="resumen-tarjeta"><strong>{{ total_productos }}</strong><span>Productos activos</span></div>
@@ -24,26 +27,41 @@
     </div>
 
     <form method="get" class="filtros">
-        <input type="text" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre, SKU o código de barras">
-        <select name="categoria">
-            <option value="">Todas las categorías</option>
-            {% for categoria in categorias %}
-                <option value="{{ categoria.pk }}" {% if request.GET.categoria == categoria.pk|stringformat:"s" %}selected{% endif %}>{{ categoria.nombre }}{% if not categoria.activo %} (inactiva){% endif %}</option>
-            {% endfor %}
-        </select>
-        <select name="expansion">
-            <option value="">Todas las expansiones</option>
-            {% for expansion in expansiones %}
-                <option value="{{ expansion.pk }}" {% if request.GET.expansion == expansion.pk|stringformat:"s" %}selected{% endif %}>{{ expansion }}{% if expansion.bloqueada %} ({{ expansion.estado|lower }}){% endif %}</option>
-            {% endfor %}
-        </select>
-        <select name="venta">
-            <option value="">Venta</option>
-            <option value="en_venta" {% if request.GET.venta == "en_venta" %}selected{% endif %}>A la venta</option>
-            <option value="bloqueado" {% if request.GET.venta == "bloqueado" %}selected{% endif %}>Bloqueados (categoría o expansión)</option>
-        </select>
-        <button type="submit">Filtrar</button>
-        <a href="{% url 'inventario:lista_productos' %}">Limpiar</a>
+        <label class="campo-filtro campo-filtro-ancho">Buscar
+            <input type="search" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre, SKU o código de barras">
+        </label>
+        <label class="campo-filtro">Categoría
+            <select name="categoria">
+                <option value="">Todas</option>
+                {% for categoria in categorias %}
+                    <option value="{{ categoria.pk }}" {% if request.GET.categoria == categoria.pk|stringformat:"s" %}selected{% endif %}>{{ categoria.nombre }}{% if not categoria.activo %} (inactiva){% endif %}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Expansión
+            <select name="expansion">
+                <option value="">Todas</option>
+                {% for expansion in expansiones %}
+                    <option value="{{ expansion.pk }}" {% if request.GET.expansion == expansion.pk|stringformat:"s" %}selected{% endif %}>{{ expansion }}{% if expansion.bloqueada %} ({{ expansion.estado|lower }}){% endif %}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Alerta de stock
+            <select name="alerta">
+                <option value="">Todos</option>
+                <option value="bajo" {% if request.GET.alerta == "bajo" %}selected{% endif %}>Stock bajo</option>
+                <option value="critico" {% if request.GET.alerta == "critico" %}selected{% endif %}>Stock crítico</option>
+            </select>
+        </label>
+        <label class="campo-filtro">Venta
+            <select name="venta">
+                <option value="">Todos</option>
+                <option value="en_venta" {% if request.GET.venta == "en_venta" %}selected{% endif %}>A la venta</option>
+                <option value="bloqueado" {% if request.GET.venta == "bloqueado" %}selected{% endif %}>Bloqueados (categoría o expansión)</option>
+            </select>
+        </label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'inventario:lista_productos' %}">{% icono "limpiar" %} Limpiar filtros</a>
     </form>
 
     <p class="leyenda-stock" aria-label="Niveles de stock">
@@ -53,7 +71,7 @@
     </p>
     <table>
         <thead>
-            <tr><th><span class="sr-only">Imagen</span></th><th>SKU</th><th>Nombre</th><th>Categoría</th><th>Expansión</th><th>Precio</th><th>Stock</th><th>Acciones</th></tr>
+            <tr><th><span class="sr-only">Imagen</span></th><th>SKU</th><th>Nombre</th><th>Categoría</th><th>Expansión</th><th class="numero">Precio</th><th>Stock</th><th class="acciones-columna">Acciones</th></tr>
         </thead>
         <tbody>
             {% for producto in pagina %}
@@ -69,7 +87,7 @@
                     <td>{{ producto.nombre }}{% if producto.motivo_bloqueo %} <span class="estado estado-peligro" title="No se vende en la tienda ni en el POS">{{ producto.motivo_bloqueo }}</span>{% endif %}</td>
                     <td>{{ producto.categoria }}</td>
                     <td>{{ producto.expansion.codigo|default:"—" }}</td>
-                    <td>{{ producto.precio|pesos }}</td>
+                    <td class="numero">{{ producto.precio|pesos }}</td>
                     <td>
                         <span class="nivel-stock nivel-{{ producto.estado_stock|lower }}"
                               title="Bajo: {{ producto.stock_minimo }} o menos · Crítico: {{ producto.stock_critico }} o menos">
@@ -77,24 +95,26 @@
                             {% if producto.estado_stock == "CRITICO" %}<small>Crítico</small>{% elif producto.estado_stock == "BAJO" %}<small>Bajo</small>{% endif %}
                         </span>
                     </td>
-                    <td>
-                        <a href="{% url 'inventario:movimiento_producto' producto.pk %}">Stock</a>
-                        {% if producto.stock %}· <a href="{% url 'inventario:crear_apertura' %}?producto={{ producto.pk }}">Abrir</a>{% endif %}
-                        {% if user.es_administrador %}
-                            · <a href="{% url 'inventario:editar_producto' producto.pk %}">Editar</a>
-                            · <a href="{% url 'inventario:kardex_producto' producto.pk %}">Kardex</a>
-                            <form method="post" action="{% url 'inventario:cambiar_estado_producto' producto.pk %}" class="en-linea"
-                                  data-confirmar="{{ producto.nombre }} dejará de aparecer en el inventario y en la tienda. Su historial se conserva."
-                                  data-confirmar-titulo="¿Dar de baja este producto?" data-confirmar-boton="Dar de baja" data-confirmar-peligro>
-                                {% csrf_token %}
-                                <input type="hidden" name="activar" value="0">
-                                <button type="submit" class="boton-peligro">Dar de baja</button>
-                            </form>
-                        {% endif %}
+                    <td class="acciones-columna">
+                        <div class="acciones">
+                            <a class="boton boton-chico" href="{% url 'inventario:movimiento_producto' producto.pk %}" title="Registrar entrada, salida o ajuste">{% icono "stock" %} Stock</a>
+                            {% if producto.stock %}<a class="boton boton-secundario boton-chico" href="{% url 'inventario:crear_apertura' %}?producto={{ producto.pk }}" title="Abrir para sacar cartas sueltas">{% icono "abrir" %} Abrir</a>{% endif %}
+                            {% if user.es_administrador %}
+                                <a class="boton boton-secundario boton-chico" href="{% url 'inventario:editar_producto' producto.pk %}">{% icono "editar" %} Editar</a>
+                                <a class="boton boton-secundario boton-chico" href="{% url 'inventario:kardex_producto' producto.pk %}">{% icono "kardex" %} Kardex</a>
+                                <form method="post" action="{% url 'inventario:cambiar_estado_producto' producto.pk %}"
+                                      data-confirmar="{{ producto.nombre }} dejará de aparecer en el inventario y en la tienda. Su historial se conserva."
+                                      data-confirmar-titulo="¿Dar de baja este producto?" data-confirmar-boton="Dar de baja" data-confirmar-peligro>
+                                    {% csrf_token %}
+                                    <input type="hidden" name="activar" value="0">
+                                    <button type="submit" class="boton-peligro boton-chico">{% icono "baja" %} Dar de baja</button>
+                                </form>
+                            {% endif %}
+                        </div>
                     </td>
                 </tr>
             {% empty %}
-                <tr><td colspan="8">No hay productos.</td></tr>
+                <tr><td colspan="8">No hay productos con estos filtros.</td></tr>
             {% endfor %}
         </tbody>
     </table>

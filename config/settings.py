@@ -121,6 +121,8 @@ TEMPLATES = [
                 "gestion.context_processors.panel",
                 "config.datos_tienda.contexto",
             ],
+            # {% icono "editar" %} disponible en todas las plantillas sin {% load %}
+            "builtins": ["config.iconos"],
         },
     },
 ]

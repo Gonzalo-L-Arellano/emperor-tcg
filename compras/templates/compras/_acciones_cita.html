@@ -4,18 +4,18 @@
       data-confirmar="Quedará registrado que la atendiste y que no se compró nada."
       data-confirmar-titulo="¿Cerrar la visita de {{ nombre }} sin compra?" data-confirmar-boton="Sí, sin compra">
     {% csrf_token %}
-    <button type="submit" name="estado" value="SIN_COMPRA" class="boton-secundario">Sin compra</button>
+    <button type="submit" name="estado" value="SIN_COMPRA" class="boton-secundario boton-chico">{% icono "confirmar" %} Sin compra</button>
 </form>
 <form method="post" action="{% url 'compras:cerrar_cita' cita.pk %}" class="en-linea"
       data-confirmar="La visita quedará cerrada como «No asistió»."
       data-confirmar-titulo="¿{{ nombre }} no vino?" data-confirmar-boton="Sí, no asistió">
     {% csrf_token %}
-    <button type="submit" name="estado" value="NO_ASISTIO" class="boton-secundario">No asistió</button>
+    <button type="submit" name="estado" value="NO_ASISTIO" class="boton-secundario boton-chico">{% icono "reloj" %} No asistió</button>
 </form>
 <form method="post" action="{% url 'compras:cerrar_cita' cita.pk %}" class="en-linea"
       data-confirmar="Se le avisará al cliente por correo y se liberará el horario."
       data-confirmar-titulo="¿Cancelar la visita de {{ nombre }}?" data-confirmar-boton="Cancelar visita" data-confirmar-peligro>
     {% csrf_token %}
-    <button type="submit" name="estado" value="CANCELADA" class="boton-peligro">Cancelar</button>
+    <button type="submit" name="estado" value="CANCELADA" class="boton-peligro boton-chico">{% icono "anular" %} Cancelar</button>
 </form>
 {% endwith %}

@@ -12,6 +12,7 @@ from inventario.models import Carta, Categoria, Expansion, MovimientoStock, Prod
 from inventario.stock import registrar_movimiento
 from ventas.models import Venta
 from ventas.servicios import anular_venta, confirmar_pago, crear_venta, crear_venta_pendiente
+from config.pruebas import abrir_caja
 
 CLAVE = "clave-segura-123"
 EFECTIVO = Venta.MedioPago.EFECTIVO
@@ -110,6 +111,10 @@ class DisenoYAccesoTests(DatosGestion):
 
 
 class InicioTests(DatosGestion):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_resumen_del_dia(self):
         self.vender(cantidad=2)
         self.compra_web(self.cliente)
@@ -119,7 +124,8 @@ class InicioTests(DatosGestion):
         hoy = respuesta.context["hoy"]
         self.assertEqual((hoy["ventas_cantidad"], hoy["ventas_total"], hoy["ventas_web"]), (2, 18000, 1))
         self.assertEqual(hoy["por_preparar"], 1)
-        self.assertEqual(hoy["efectivo_neto"], 8000)
+        # La venta anulada sigue en la caja hasta que se registre la devolución del dinero (en «Reembolsos»)
+        self.assertEqual(hoy["efectivo_neto"], 12000)
 
     def test_visitas_de_hoy_y_reembolsos_solo_admin(self):
         buscada = CartaBuscada.objects.create(
@@ -133,20 +139,24 @@ class InicioTests(DatosGestion):
         self.client.force_login(self.vendedor)
         respuesta = self.client.get(reverse("gestion:inicio"))
         self.assertContains(respuesta, "Visita de Diego Muñoz")
-        self.assertNotContains(respuesta, "reembolso")
+        self.assertNotContains(respuesta, "devolución de dinero pendiente")
         self.client.force_login(self.admin)
-        self.assertContains(self.client.get(reverse("gestion:inicio")), "1 reembolso pendiente")
+        self.assertContains(self.client.get(reverse("gestion:inicio")), "1 devolución de dinero pendiente")
 
 
 class ClientesTests(DatosGestion):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_lista_con_totales_y_busqueda(self):
         self.vender(self.cliente, 2)
         anular_venta(self.vender(self.cliente), self.admin, "error")  # no cuenta
         self.client.force_login(self.vendedor)
         respuesta = self.client.get(reverse("gestion:clientes"))
-        fila = next(c for c in respuesta.context["clientes"] if c.pk == self.cliente.pk)
+        fila = next(c for c in respuesta.context["pagina"] if c.pk == self.cliente.pk)
         self.assertEqual((fila.cantidad_compras, fila.total_comprado), (1, 8000))
-        self.assertNotIn(self.vendedor, list(respuesta.context["clientes"]))  # solo clientes
+        self.assertNotIn(self.vendedor, list(respuesta.context["pagina"]))  # solo clientes
 
         for texto in ["muñoz", "diego@", "1111"]:
             respuesta = self.client.get(reverse("gestion:clientes"), {"q": texto})
@@ -177,6 +187,7 @@ class BuscarTests(DatosGestion):
     def setUp(self):
         super().setUp()
         self.client.force_login(self.vendedor)
+        abrir_caja()  # sin caja abierta no se vende en el local
 
     def buscar(self, texto):
         return self.client.get(reverse("gestion:buscar"), {"q": texto})
@@ -201,6 +212,10 @@ class BuscarTests(DatosGestion):
 
 class SolicitudesTests(DatosGestion):
     """Retroalimentación 04-12: el vendedor pide correcciones y el administrador las aprueba o rechaza."""
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
 
     def test_anulacion_pedida_por_el_vendedor_y_aprobada(self):
         from gestion.models import Solicitud

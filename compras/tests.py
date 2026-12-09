@@ -13,6 +13,7 @@ from . import horario
 from .forms import CartaBuscadaForm
 from .models import CartaBuscada, Cita, Compra, estados_aceptados
 from .servicios import CompraError, agendar_cita, cartas_buscadas_vigentes, cerrar_cita, registrar_compra
+from config.pruebas import abrir_caja
 
 CLAVE = "clave-segura-123"
 NM = StockCarta.Estado.NM
@@ -199,6 +200,7 @@ class CompraTests(DatosCompras):
         super().setUp()
         self.cita = self.agendar(cantidad=2)
         self.item = self.cita.items.get()
+        abrir_caja()  # sin caja abierta no se vende en el local
 
     def comprar(self, cantidad=2, estado=NM, precio=11000, precio_venta=None):
         return registrar_compra(self.cita, [(self.item, cantidad, estado, precio, precio_venta)], "EFECTIVO", self.vendedor)

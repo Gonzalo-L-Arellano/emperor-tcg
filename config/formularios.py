@@ -134,6 +134,8 @@ class MensajesPropios:
 
     def _poner_regla(self, nombre, campo):
         regla = self.validaciones_navegador.get(nombre, VALIDACION_POR_NOMBRE.get(nombre))
+        if isinstance(campo.widget, forms.MultiWidget):
+            regla = None  # campos compuestos (ej. teléfono con país): los valida el servidor
         if regla:
             campo.widget.attrs.setdefault("data-validar", regla)
         if nombre in MINIMO_POR_NOMBRE:
@@ -159,3 +161,53 @@ class Formulario(MensajesPropios, forms.Form):
 
 class FormularioModelo(MensajesPropios, forms.ModelForm):
     """forms.ModelForm con mensajes propios y reglas para el navegador."""
+
+
+# --- Teléfono con el prefijo del país fuera del número ---
+
+
+class TelefonoWidget(forms.MultiWidget):
+    """Lista de países (prefijo «+56») y el número al lado. Guarda «+56912345678»."""
+
+    template_name = "widgets/telefono.html"
+
+    def __init__(self, attrs=None):
+        from .validadores import PAISES_TELEFONO
+
+        numero = {"inputmode": "tel", "autocomplete": "tel-national", "placeholder": "9 1234 5678"}
+        numero.update(attrs or {})
+        super().__init__([
+            forms.Select(choices=PAISES_TELEFONO, attrs={"aria-label": "País (prefijo)", "class": "telefono-pais"}),
+            forms.TextInput(attrs=numero),
+        ])
+
+    def decompress(self, value):
+        from .validadores import separar_telefono
+
+        return list(separar_telefono(value)) if value else ["56", ""]
+
+    def value_from_datadict(self, data, files, name):
+        # También acepta el número en un solo campo «telefono» (formularios antiguos y pruebas)
+        if f"{name}_1" not in data and name in data:
+            return [None, data.get(name, "")]
+        return super().value_from_datadict(data, files, name)
+
+
+class TelefonoField(forms.Field):
+    """Campo de teléfono con país. `solo_celular=True`: en Chile solo celulares (clientes y personal)."""
+
+    widget = TelefonoWidget
+
+    def __init__(self, *args, solo_celular=True, **kwargs):
+        self.solo_celular = solo_celular
+        super().__init__(*args, **kwargs)
+
+    def to_python(self, value):
+        from .validadores import normalizar_telefono_pais
+
+        codigo, numero = (value or [None, ""])[:2] if isinstance(value, (list, tuple)) else (None, value)
+        return normalizar_telefono_pais(codigo, numero, self.solo_celular)
+
+    def validate(self, value):
+        if self.required and not value:
+            raise forms.ValidationError(self.error_messages["required"], code="required")

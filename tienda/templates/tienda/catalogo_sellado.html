@@ -21,8 +21,8 @@
             {% endfor %}
         </select>
         {% include "tienda/_orden.html" %}
-        <button type="submit">Filtrar</button>
-        <a href="{% url 'tienda:catalogo_sellado' %}">Limpiar</a>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'tienda:catalogo_sellado' %}">{% icono "limpiar" %} Limpiar</a>
     </form>
 
     <p class="dato">{{ pagina.paginator.count }} producto{{ pagina.paginator.count|pluralize }} disponible{{ pagina.paginator.count|pluralize }}</p>

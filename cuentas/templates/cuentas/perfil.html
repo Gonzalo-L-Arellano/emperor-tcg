@@ -15,10 +15,10 @@
         <dt>Teléfono</dt><dd>{{ user.telefono|default:"—" }}</dd>
         <dt>Rol</dt><dd>{{ user.get_rol_display }}</dd>
     </dl>
-    <p>
-        <a href="{% url 'cuentas:editar_perfil' %}">Editar datos</a> ·
-        <a href="{% url 'cuentas:cambiar_clave' %}">Cambiar contraseña</a>
-    </p>
+    <div class="acciones" style="margin: 1rem 0 1.5rem">
+        <a class="boton" href="{% url 'cuentas:editar_perfil' %}">{% icono "editar" %} Editar mis datos</a>
+        <a class="boton boton-secundario" href="{% url 'cuentas:cambiar_clave' %}">{% icono "clave" %} Cambiar contraseña</a>
+    </div>
 
     {% if actividad %}
         <h2>Tu actividad</h2>
@@ -91,6 +91,6 @@
                 {% endfor %}
             </tbody>
         </table>
-        <p><a href="{% url 'ventas:mis_compras' %}">Ver todas mis compras</a></p>
+        <p><a class="boton boton-secundario" href="{% url 'ventas:mis_compras' %}">{% icono "comprobante" %} Ver todas mis compras</a></p>
     {% endif %}
 {% endblock %}

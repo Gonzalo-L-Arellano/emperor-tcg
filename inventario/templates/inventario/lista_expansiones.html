@@ -3,25 +3,26 @@
 {% block titulo %}Expansiones · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Expansiones</h1>
-    <p>
-        <a href="{% url 'inventario:crear_expansion' %}">+ Nueva expansión</a> ·
-        <a href="{% url 'inventario:lista_cartas' %}">Cartas</a> ·
-        <a href="{% url 'inventario:lista_productos' %}">Productos</a>
-    </p>
-
-    <p>Una expansión <strong>desactivada</strong> (por ejemplo, anulada) o <strong>«Próximamente»</strong> (su fecha de
-       lanzamiento aún no llega) no vende sus cartas ni productos; siguen en el inventario. En una «Próximamente»
-       se pueden cargar cartas y recibir mercadería para tener todo listo el día del lanzamiento.</p>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Expansiones</h1>
+            <p class="subtitulo">Una expansión <strong>desactivada</strong> (por ejemplo, anulada) o <strong>«Próximamente»</strong> (su fecha de
+               lanzamiento aún no llega) no vende sus cartas ni productos; siguen en el inventario. En una «Próximamente»
+               se pueden cargar cartas y recibir mercadería para tener todo listo el día del lanzamiento.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton" href="{% url 'inventario:crear_expansion' %}">{% icono "agregar" %} Nueva expansión</a>
+        </div>
+    </div>
 
     <table>
         <thead>
-            <tr><th>Código</th><th>Nombre</th><th>Lanzamiento</th><th>Estado</th><th class="numero">Cartas</th><th class="numero">Productos</th><th>Acciones</th></tr>
+            <tr><th>Código</th><th>Nombre</th><th>Lanzamiento</th><th>Estado</th><th class="numero">Cartas</th><th class="numero">Productos</th><th class="acciones-columna">Acciones</th></tr>
         </thead>
         <tbody>
-            {% for expansion in expansiones %}
+            {% for expansion in pagina %}
                 <tr>
-                    <td>{{ expansion.codigo }}</td>
+                    <td><strong>{{ expansion.codigo }}</strong></td>
                     <td>{{ expansion.nombre }}</td>
                     <td>{{ expansion.fecha_lanzamiento|date:"d/m/Y"|default:"—" }}</td>
                     <td>
@@ -29,17 +30,25 @@
                         {% elif expansion.proximamente %}<span class="estado estado-aviso">Próximamente</span>
                         {% else %}<span class="estado estado-ok">Activa</span>{% endif %}
                     </td>
-                    <td class="numero"><a href="{% url 'inventario:lista_cartas' %}?expansion={{ expansion.pk }}">{{ expansion.total_cartas }}</a></td>
-                    <td class="numero"><a href="{% url 'inventario:lista_productos' %}?expansion={{ expansion.pk }}">{{ expansion.total_productos }}</a></td>
-                    <td>
-                        <a href="{% url 'inventario:editar_expansion' expansion.pk %}">Editar</a>
-                        <form method="post" action="{% url 'inventario:cambiar_estado_expansion' expansion.pk %}" class="en-linea"
-                              {% if expansion.activa %}data-confirmar="Esto bloquea la venta de {{ expansion.total_cartas }} carta{{ expansion.total_cartas|pluralize }} y {{ expansion.total_productos }} producto{{ expansion.total_productos|pluralize }} de {{ expansion.codigo }} en la tienda y el POS. Seguirán en el inventario y podrás reactivarla cuando quieras."
-                              data-confirmar-titulo="¿Desactivar la expansión {{ expansion.codigo }}?" data-confirmar-boton="Desactivar" data-confirmar-peligro{% endif %}>
-                            {% csrf_token %}
-                            <input type="hidden" name="activar" value="{% if expansion.activa %}0{% else %}1{% endif %}">
-                            <button type="submit"{% if expansion.activa %} class="boton-peligro"{% endif %}>{% if expansion.activa %}Desactivar{% else %}Activar{% endif %}</button>
-                        </form>
+                    <td class="numero">{{ expansion.total_cartas }}</td>
+                    <td class="numero">{{ expansion.total_productos }}</td>
+                    <td class="acciones-columna">
+                        <div class="acciones">
+                            <a class="boton boton-secundario boton-chico" href="{% url 'inventario:lista_cartas' %}?expansion={{ expansion.pk }}">{% icono "cartas" %} Cartas</a>
+                            <a class="boton boton-secundario boton-chico" href="{% url 'inventario:lista_productos' %}?expansion={{ expansion.pk }}">{% icono "caja-producto" %} Productos</a>
+                            <a class="boton boton-secundario boton-chico" href="{% url 'inventario:editar_expansion' expansion.pk %}">{% icono "editar" %} Editar</a>
+                            <form method="post" action="{% url 'inventario:cambiar_estado_expansion' expansion.pk %}"
+                                  {% if expansion.activa %}data-confirmar="Esto bloquea la venta de {{ expansion.total_cartas }} carta{{ expansion.total_cartas|pluralize }} y {{ expansion.total_productos }} producto{{ expansion.total_productos|pluralize }} de {{ expansion.codigo }} en la tienda y el POS. Seguirán en el inventario y podrás reactivarla cuando quieras."
+                                  data-confirmar-titulo="¿Desactivar la expansión {{ expansion.codigo }}?" data-confirmar-boton="Desactivar" data-confirmar-peligro{% endif %}>
+                                {% csrf_token %}
+                                <input type="hidden" name="activar" value="{% if expansion.activa %}0{% else %}1{% endif %}">
+                                {% if expansion.activa %}
+                                    <button type="submit" class="boton-peligro boton-chico">{% icono "baja" %} Desactivar</button>
+                                {% else %}
+                                    <button type="submit" class="boton-chico">{% icono "activar" %} Activar</button>
+                                {% endif %}
+                            </form>
+                        </div>
                     </td>
                 </tr>
             {% empty %}
@@ -47,4 +56,5 @@
             {% endfor %}
         </tbody>
     </table>
+    {% include "_paginacion.html" %}
 {% endblock %}

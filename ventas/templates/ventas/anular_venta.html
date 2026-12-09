@@ -4,14 +4,24 @@
 {% block titulo %}Anular {{ venta.folio }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Anular venta {{ venta.folio }}</h1>
-    <p>Total {{ venta.total|pesos }} · {{ venta.fecha|date:"d/m/Y H:i" }}.
-       {% if venta.estado == "PAGADA" %}El stock de todos sus ítems se repondrá.{% endif %}</p>
-    <form method="post" data-confirmar="La venta {{ venta.folio }} por {{ venta.total|pesos }} quedará anulada{% if venta.estado == 'PAGADA' %} y su stock se repondrá{% endif %}. Esto no se puede deshacer."
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'ventas:lista_ventas' %}">Ventas</a></li><li><a href="{% url 'ventas:detalle_venta' venta.pk %}">{{ venta.folio }}</a></li><li>Anular</li></ol>
+            <h1>Anular venta {{ venta.folio }}</h1>
+            <p class="subtitulo">Total {{ venta.total|pesos }} · {{ venta.get_medio_pago_display }} · {{ venta.fecha|date:"d/m/Y H:i" }}.
+               {% if venta.estado == "PAGADA" %}El stock de todos sus ítems se repondrá. Indica cómo se le devuelve el dinero al cliente.{% endif %}</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'ventas:detalle_venta' venta.pk %}">{% icono "volver" %} Volver al comprobante</a>
+        </div>
+    </div>
+    <form method="post" class="tarjeta formulario-angosto" data-confirmar="La venta {{ venta.folio }} por {{ venta.total|pesos }} quedará anulada{% if venta.estado == 'PAGADA' %} y su stock se repondrá{% endif %}. Esto no se puede deshacer."
           data-confirmar-titulo="¿Anular la venta {{ venta.folio }}?" data-confirmar-boton="Anular venta" data-confirmar-peligro>
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit" class="boton-peligro">Anular</button>
-        <a href="{% url 'ventas:detalle_venta' venta.pk %}">Cancelar</a>
+        <div class="acciones-formulario">
+            <button type="submit" class="boton-peligro">{% icono "anular" %} Anular venta</button>
+            <a class="boton boton-secundario" href="{% url 'ventas:detalle_venta' venta.pk %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
     </form>
 {% endblock %}

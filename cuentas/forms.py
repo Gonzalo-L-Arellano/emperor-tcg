@@ -6,8 +6,8 @@ from django.contrib.auth.models import Permission
 from django.utils import timezone
 
 from config.correos import enviar_correo
-from config.formularios import Formulario, FormularioModelo, MensajesPropios
-from config.validadores import normalizar_celular, validar_nombre_persona
+from config.formularios import Formulario, FormularioModelo, MensajesPropios, TelefonoField
+from config.validadores import validar_nombre_persona
 
 from .models import Usuario
 from .seguridad import MINUTOS_BLOQUEO, ingreso_bloqueado, limpiar_fallos, registrar_fallo
@@ -35,6 +35,13 @@ class DatosPersonalesMixin:
             if nombre in self.fields:
                 self.fields[nombre].required = True
                 self.fields[nombre].label = etiqueta
+        if "telefono" in self.fields:
+            # El prefijo del país va fuera del número (Chile por defecto); se guarda «+56912345678»
+            anterior = self.fields["telefono"]
+            self.fields["telefono"] = TelefonoField(
+                required=False, label=anterior.label, initial=anterior.initial,
+                help_text="Elige el país y escribe el número sin el prefijo. En Chile, 9 dígitos: 9 1234 5678.",
+            )
 
     def clean_first_name(self):
         return validar_nombre_persona(self.cleaned_data.get("first_name"), "El nombre")
@@ -46,7 +53,7 @@ class DatosPersonalesMixin:
         return validar_nombre_persona(self.cleaned_data.get("apellido_materno"), "El apellido materno")
 
     def clean_telefono(self):
-        return normalizar_celular(self.cleaned_data.get("telefono"))
+        return self.cleaned_data.get("telefono") or ""  # TelefonoField ya lo validó y dejó con su prefijo
 
 
 MENSAJE_CLAVES_DISTINTAS = "Las dos contraseñas no coinciden. Escríbelas igual."

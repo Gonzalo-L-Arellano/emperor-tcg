@@ -1,19 +1,25 @@
 {% extends "base.html" %}
-{% load precios %}
+{% load precios static %}
 
 {% block titulo %}{{ carta.codigo }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>{{ carta }}</h1>
-    <p>
-        {{ carta.expansion }} · {{ carta.get_rareza_display }} · {{ carta.get_tipo_display }}
-        {% if carta.color %}· {{ carta.get_color_display }}{% endif %}
-    </p>
-    {% if carta.imagen %}<img src="{{ carta.imagen.url }}" alt="{{ carta.nombre }}" class="imagen-carta">{% endif %}
-    <p>
-        <a href="{% url 'inventario:lista_cartas' %}">« Volver a cartas</a>
-        {% if user.es_administrador %}· <a href="{% url 'inventario:editar_carta' carta.pk %}">Editar datos</a>{% endif %}
-    </p>
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'inventario:lista_cartas' %}">Cartas sueltas</a></li><li>{{ carta.codigo }}</li></ol>
+            <h1>{{ carta }}</h1>
+            <p class="subtitulo">
+                {{ carta.expansion }} · {{ carta.get_rareza_display }} · {{ carta.get_tipo_display }}{% if carta.color %} · {{ carta.get_color_display }}{% endif %}
+                {% if not carta.en_venta %} · <span class="estado estado-aviso">Pausada en el catálogo</span>{% elif carta.vendible %} · <span class="estado estado-ok">En el catálogo</span>{% endif %}
+            </p>
+        </div>
+        <div class="acciones">
+            {% if user.es_administrador %}<a class="boton boton-secundario" href="{% url 'inventario:editar_carta' carta.pk %}">{% icono "editar" %} Editar datos</a>{% endif %}
+            <a class="boton boton-secundario" href="{% url 'tienda:detalle_carta' carta.pk %}" target="_blank" rel="noopener">{% icono "externo" %} Ver en la tienda</a>
+            {% if puede_qr and stocks %}<a class="boton boton-secundario" href="{% url 'inventario:seleccionar_qr' %}?busqueda={{ carta.codigo|urlencode }}">{% icono "qr" %} Etiquetas QR</a>{% endif %}
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_cartas' %}">{% icono "volver" %} Volver</a>
+        </div>
+    </div>
 
     {% if carta.expansion.bloqueada %}
         <p class="mensaje warning">
@@ -21,68 +27,142 @@
             Esta carta no se vende en la tienda ni en el POS; sigue en el inventario.
         </p>
     {% endif %}
-    {% if not carta.en_venta %}
-        <p class="mensaje warning">
-            <strong>Venta pausada</strong> desde el {{ carta.fecha_pausa|date:"d/m/Y" }}{% if carta.pausada_por %} por {{ carta.pausada_por.get_full_name|default:carta.pausada_por.username }}{% endif %}{% if carta.motivo_pausa %}: {{ carta.motivo_pausa }}{% endif %}.
-            No aparece en la tienda ni en el POS; sigue en el inventario y se puede publicar en «Se busca».
-        </p>
-    {% endif %}
+
     {% if user.es_administrador and carta.activo %}
-        <form method="post" action="{% url 'inventario:pausar_venta_carta' carta.pk %}" class="en-linea"
-              {% if carta.en_venta %}data-confirmar="La carta dejará de venderse en la tienda y el POS. Sigue en el inventario y puedes reanudar su venta cuando quieras."
-              data-confirmar-titulo="¿Pausar la venta de {{ carta.nombre }}?" data-confirmar-boton="Pausar venta"{% endif %}>
-            {% csrf_token %}
-            <input type="hidden" name="activar" value="{% if carta.en_venta %}0{% else %}1{% endif %}">
+        <section class="tarjeta" style="margin-bottom: 1.25rem">
             {% if carta.en_venta %}
-                <label for="motivo-pausa" class="sr-only">Motivo</label>
-                <input type="text" id="motivo-pausa" name="motivo" maxlength="200" placeholder="Motivo (opcional): subió de precio, cambio de meta…">
-                <button type="submit" class="boton-secundario">Pausar venta</button>
+                <form method="post" action="{% url 'inventario:pausar_venta_carta' carta.pk %}" class="acciones"
+                      data-confirmar="La carta sale de la tienda web y del POS (no se puede vender). Sigue en el inventario, en «Se busca» y puedes volver a ponerla en el catálogo cuando quieras."
+                      data-confirmar-titulo="¿Pausar {{ carta.nombre }} en el catálogo?" data-confirmar-boton="Pausar en el catálogo">
+                    {% csrf_token %}
+                    <input type="hidden" name="activar" value="0">
+                    <strong>Catálogo:</strong> la carta se vende en la tienda y en el POS.
+                    <label for="motivo-pausa" class="sr-only">Motivo</label>
+                    <input type="text" id="motivo-pausa" name="motivo" maxlength="200" placeholder="Motivo (opcional): subió de precio, cambio de meta…">
+                    <button type="submit" class="boton-secundario">{% icono "pausar" %} Pausar en el catálogo</button>
+                </form>
             {% else %}
-                <button type="submit">Reanudar venta</button>
+                <form method="post" action="{% url 'inventario:pausar_venta_carta' carta.pk %}" class="acciones">
+                    {% csrf_token %}
+                    <input type="hidden" name="activar" value="1">
+                    <span><strong>Pausada en el catálogo</strong> desde el {{ carta.fecha_pausa|date:"d/m/Y" }}{% if carta.pausada_por %} por {{ carta.pausada_por.get_full_name|default:carta.pausada_por.username }}{% endif %}{% if carta.motivo_pausa %}: «{{ carta.motivo_pausa }}»{% endif %}. No aparece en la tienda ni en el POS.</span>
+                    <button type="submit">{% icono "reanudar" %} Volver a poner en el catálogo</button>
+                </form>
             {% endif %}
-        </form>
+        </section>
+    {% elif not carta.en_venta %}
+        <p class="mensaje warning"><strong>Pausada en el catálogo</strong>{% if carta.motivo_pausa %}: {{ carta.motivo_pausa }}{% endif %}. No se vende en la tienda ni en el POS.</p>
     {% endif %}
 
-    <h2>Stock y precios por estado</h2>
-    <table>
-        <thead>
-            <tr><th>Estado</th><th>Stock</th><th>Precio</th><th>Acciones</th></tr>
-        </thead>
-        <tbody>
-            {% for stock in stocks %}
-                <tr>
-                    <td>{{ stock.get_estado_display }}</td>
-                    <td>{{ stock.stock }}</td>
-                    <td>
-                        {% if user.es_administrador %}
-                            <form method="post" action="{% url 'inventario:cambiar_precio_carta' stock.pk %}" class="en-linea">
-                                {% csrf_token %}
-                                <input type="number" name="precio" value="{{ stock.precio }}" min="1" required>
-                                <button type="submit">Guardar</button>
-                            </form>
-                        {% else %}
-                            {{ stock.precio|pesos }}
-                        {% endif %}
-                    </td>
-                    <td>
-                        <a href="{% url 'inventario:movimiento_carta' stock.pk %}">Movimiento</a>
-                        {% if user.es_administrador %}· <a href="{% url 'inventario:kardex_carta' stock.pk %}">Kardex</a>{% endif %}
-                        · <a href="{% url 'inventario:precio_publico' stock.pk %}">Ver en la tienda</a>
-                        {% if puede_qr %}
-                            · <a href="{% url 'inventario:imprimir_qr' %}?s={{ stock.pk }}&amp;c{{ stock.pk }}={{ stock.stock|default:1 }}">QR</a>
-                        {% endif %}
-                    </td>
-                </tr>
-            {% empty %}
-                <tr><td colspan="5">Sin stock registrado. Agrega un estado abajo.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    <div class="ficha-carta-panel">
+        <div class="ficha-carta-imagen">
+            {% if carta.imagen %}
+                <img src="{{ carta.imagen.url }}" alt="{{ carta.nombre }}" class="imagen-carta">
+            {% else %}
+                <span class="miniatura miniatura-carta sin-imagen" aria-hidden="true"></span>
+                {% if user.es_administrador %}<p class="dato"><a href="{% url 'inventario:editar_carta' carta.pk %}">Agregar imagen</a></p>{% endif %}
+            {% endif %}
+        </div>
 
-    <h2 id="agregar-estado">Agregar estado</h2>
-    <form method="post" action="{% url 'inventario:agregar_stock_carta' carta.pk %}">
-        {% csrf_token %}
-        {{ form_stock.as_p }}
-        <button type="submit">Agregar</button>
-    </form>
+        <div>
+            <h2>Estados, precio y stock</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Estado</th><th class="numero">Stock</th><th>Precio de venta</th>
+                        {% if user.es_administrador %}<th class="numero" title="Costo promedio ponderado por unidad">Costo prom.</th><th class="numero" title="Sobre el precio sin IVA, como en los reportes">Margen bruto</th>{% endif %}
+                        <th class="acciones-columna">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for stock in stocks %}
+                        <tr>
+                            <td><strong>{{ stock.estado }}</strong> <small class="dato">{{ stock.get_estado_display }}</small></td>
+                            <td class="numero">{% if stock.stock %}{{ stock.stock }}{% else %}<span class="nivel-stock nivel-critico"><small>0</small></span>{% endif %}</td>
+                            <td>
+                                {% if user.es_administrador %}
+                                    <form method="post" action="{% url 'inventario:cambiar_precio_carta' stock.pk %}" class="en-linea">
+                                        {% csrf_token %}
+                                        <label for="precio-{{ stock.pk }}" class="sr-only">Precio de {{ stock.estado }}</label>
+                                        <input type="number" id="precio-{{ stock.pk }}" name="precio" value="{{ stock.precio }}" min="1" required>
+                                        <button type="submit" class="boton-secundario boton-chico" title="Guardar el nuevo precio (queda en el historial)">{% icono "guardar" %} Guardar</button>
+                                    </form>
+                                {% else %}
+                                    {{ stock.precio|pesos }}
+                                {% endif %}
+                            </td>
+                            {% if user.es_administrador %}
+                                <td class="numero">{% if stock.costo_promedio %}{{ stock.costo_promedio|pesos }}{% else %}<small class="dato">Sin costo</small>{% endif %}</td>
+                                <td class="numero">{% if stock.margen is not None %}<span class="{% if stock.margen < 0 %}variacion-baja{% endif %}">{{ stock.margen }}%</span>{% else %}—{% endif %}</td>
+                            {% endif %}
+                            <td class="acciones-columna">
+                                <div class="acciones">
+                                    <a class="boton boton-chico" href="{% url 'inventario:movimiento_carta' stock.pk %}" title="Registrar entrada, salida o ajuste">{% icono "stock" %} Stock</a>
+                                    {% if user.es_administrador %}<a class="boton boton-secundario boton-chico" href="{% url 'inventario:kardex_carta' stock.pk %}">{% icono "kardex" %} Kardex</a>{% endif %}
+                                    {% if puede_qr %}<a class="boton boton-secundario boton-chico boton-icono" href="{% url 'inventario:imprimir_qr' %}?s={{ stock.pk }}&amp;c{{ stock.pk }}={{ stock.stock|default:1 }}" title="Imprimir etiqueta QR">{% icono "qr" %}<span class="sr-only">Imprimir etiqueta QR</span></a>{% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="6">Esta carta aún no tiene estados. Agrégalo abajo con su precio y stock.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            {% if faltan_estados %}
+                <div class="tarjeta" id="agregar-estado">
+                    <h3>{% icono "agregar" %} Agregar otro estado a esta carta</h3>
+                    <p class="dato">Para registrar un estado que aún no tiene (por ejemplo, llegó una copia LP). Para sumar unidades a un estado que ya existe, usa el botón «Stock» de su fila.</p>
+                    <form method="post" action="{% url 'inventario:agregar_stock_carta' carta.pk %}" class="acciones">
+                        {% csrf_token %}
+                        {{ form_stock.non_field_errors }}
+                        <label class="campo-filtro">Estado {{ form_stock.estado }}</label>
+                        <label class="campo-filtro">Precio ($) {{ form_stock.precio }}</label>
+                        <label class="campo-filtro">Stock inicial {{ form_stock.stock_inicial }}</label>
+                        <button type="submit">{% icono "agregar" %} Agregar estado</button>
+                        {{ form_stock.precio.errors }}{{ form_stock.stock_inicial.errors }}
+                    </form>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <h2>{% icono "grafico" %} Historial de precios{% if user.es_administrador %} y costo{% endif %}</h2>
+    {% if stocks %}
+        <section class="tarjeta">
+            {{ datos_grafico|json_script:"datos-grafico" }}
+            <div class="grafico" data-grafico="datos-grafico">
+                <noscript><p class="dato">Activa JavaScript para ver el gráfico. Abajo están los últimos cambios.</p></noscript>
+            </div>
+            {% if user.es_administrador %}
+                <p class="dato">El costo promedio se recalcula con cada entrada con costo (recepciones, compras a clientes). Margen bruto = (precio sin IVA − costo) ÷ precio sin IVA, igual que en los reportes.</p>
+            {% endif %}
+        </section>
+
+        <div class="titulo-con-acciones" style="margin-top: 1.5rem; border: 0; padding: 0">
+            <h3>Últimos cambios de precio</h3>
+            {% if user.es_administrador %}<a class="boton boton-secundario boton-chico" href="{% url 'inventario:historial_precios' %}?carta={{ carta.pk }}">{% icono "lista" %} Ver historial completo</a>{% endif %}
+        </div>
+        <table>
+            <thead><tr><th>Fecha</th><th>Estado</th><th class="numero">Antes</th><th class="numero">Ahora</th><th class="numero">Variación</th><th>Cambiado por</th></tr></thead>
+            <tbody>
+                {% for cambio in cambios %}
+                    <tr>
+                        <td>{{ cambio.fecha|date:"d/m/Y H:i" }}</td>
+                        <td>{{ cambio.stock_carta.estado }}</td>
+                        <td class="numero">{{ cambio.precio_anterior|pesos }}</td>
+                        <td class="numero">{{ cambio.precio_nuevo|pesos }}</td>
+                        <td class="numero">{% if cambio.variacion is not None %}<span class="{% if cambio.variacion > 0 %}variacion-sube{% elif cambio.variacion < 0 %}variacion-baja{% endif %}">{% if cambio.variacion > 0 %}+{% endif %}{{ cambio.variacion }}%</span>{% endif %}</td>
+                        <td>{{ cambio.usuario.get_full_name|default:cambio.usuario.username|default:"—" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="6">El precio no ha cambiado desde que se registró.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="dato">El historial aparecerá cuando la carta tenga estados con precio.</p>
+    {% endif %}
 {% endblock %}
+
+{% block scripts %}<script src="{% static 'js/grafico_precios.js' %}" defer></script>{% endblock %}

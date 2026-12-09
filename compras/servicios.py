@@ -14,7 +14,7 @@ from config.correos import enviar_correo_al_confirmar, url_absoluta
 from inventario.models import MovimientoStock, StockCarta
 from inventario.stock import registrar_movimiento
 
-from ventas.caja import caja_cerrada
+from ventas.caja import CajaError, exigir_caja_abierta
 
 from . import horario
 from .models import CartaBuscada, Cita, Compra, DetalleCompra, ItemCita, estados_aceptados
@@ -116,8 +116,12 @@ def registrar_compra(cita, lineas, medio_pago, usuario, observacion=""):
         raise CompraError("Esta visita ya no está agendada.")
     if medio_pago not in Compra.MedioPago.values:
         raise CompraError("Elige cómo se le paga al cliente.")
-    if medio_pago == Compra.MedioPago.EFECTIVO and caja_cerrada():
-        raise CompraError("La caja de hoy ya está cerrada: no se puede pagar en efectivo. Usa transferencia.")
+    if medio_pago == Compra.MedioPago.EFECTIVO:
+        # El efectivo sale de la caja del local: tiene que estar abierta (y no cerrada)
+        try:
+            exigir_caja_abierta("pagar en efectivo")
+        except CajaError as error:
+            raise CompraError(str(error)) from None
     compradas = [linea for linea in lineas if linea[1] > 0]
     if not compradas:
         raise CompraError("No hay cartas para comprar. Si no se compró nada, marca la visita como «Sin compra» en la agenda.")

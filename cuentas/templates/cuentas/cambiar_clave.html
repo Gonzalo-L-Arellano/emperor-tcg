@@ -8,7 +8,9 @@
           data-confirmar-titulo="¿Cambiar tu contraseña?" data-confirmar-boton="Cambiar contraseña">
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit">Cambiar</button>
-        <a href="{% url 'cuentas:perfil' %}">Cancelar</a>
+        <div class="acciones-formulario">
+            <button type="submit">{% icono "clave" %} Cambiar</button>
+            <a class="boton boton-secundario" href="{% url 'cuentas:perfil' %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
     </form>
 {% endblock %}

@@ -29,6 +29,14 @@ class Venta(models.Model):
         TRANSFERENCIA = "TRANSFERENCIA", "Transferencia"
         WEBPAY = "WEBPAY", "Webpay"
 
+    class MedioReembolso(models.TextChoices):
+        """Cómo se le devolvió el dinero al cliente. Solo EFECTIVO sale de la caja del local."""
+
+        EFECTIVO = "EFECTIVO", "Efectivo (sale de la caja)"
+        TRANSFERENCIA = "TRANSFERENCIA", "Transferencia"
+        TARJETA = "TARJETA", "Reversa en la máquina de tarjetas"
+        WEBPAY = "WEBPAY", "Anulación en Webpay"
+
     # null=True para que dos ventas recién creadas no choquen por un folio vacío ("")
     folio = models.CharField(max_length=20, unique=True, null=True, blank=True, editable=False)
     canal = models.CharField(max_length=3, choices=Canal.choices)
@@ -78,6 +86,12 @@ class Venta(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
         related_name="reembolsos_registrados",
     )
+    medio_reembolso = models.CharField(
+        max_length=15, choices=MedioReembolso.choices, blank=True,
+        help_text="Cómo se devolvió el dinero. En efectivo se resta de la caja del día de la devolución.",
+    )
+    # Pago en efectivo en el local: con cuánto pagó el cliente (para el vuelto del comprobante)
+    efectivo_recibido = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         verbose_name = "Venta"
@@ -108,6 +122,13 @@ class Venta(models.Model):
         if self.cliente:
             return self.cliente.get_full_name() or self.cliente.username
         return self.cliente_nombre
+
+    @property
+    def vuelto(self):
+        """Vuelto entregado en una venta pagada en efectivo (None si no se registró con cuánto pagó)."""
+        if self.efectivo_recibido is None:
+            return None
+        return self.efectivo_recibido - self.total
 
     @property
     def estado_retiro(self):
@@ -169,12 +190,82 @@ class DetalleVenta(models.Model):
         return self.producto or self.stock_carta
 
 
-class CierreCaja(models.Model):
-    """Cierre de la caja física de un día. Se crea solo con ventas/caja.py.
+class AperturaCaja(models.Model):
+    """Apertura de la caja física de un día: con cuánto efectivo (fondo) parte. Se crea con ventas/caja.py.
 
-    Los totales son una foto del POS al momento del cierre (solo ventas pagadas).
-    Las compras de cartas a clientes pagadas en efectivo salen de la misma caja:
-    diferencia = efectivo_contado - (efectivo_inicial + total_efectivo - compras_efectivo)
+    Sin apertura no se puede vender en el local, pagar compras en efectivo ni registrar ingresos o retiros.
+    """
+
+    fecha = models.DateField(unique=True)
+    efectivo_inicial = models.PositiveIntegerField(help_text="Fondo con que parte la caja (sencillo para vueltos)")
+    observacion = models.CharField(max_length=255, blank=True)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="aperturas_caja")
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Apertura de caja"
+        verbose_name_plural = "Aperturas de caja"
+        ordering = ["-fecha"]
+
+    def __str__(self):
+        return f"Apertura {self.fecha:%d/%m/%Y}"
+
+
+class MovimientoCaja(models.Model):
+    """Entrada o salida de efectivo que no es una venta ni una compra: el dueño saca plata, se agrega sencillo,
+    se paga un gasto, se deposita en el banco... Se crea con ventas/caja.py y no se edita ni se borra:
+    un error se corrige con el movimiento contrario."""
+
+    class Tipo(models.TextChoices):
+        INGRESO = "INGRESO", "Ingreso de efectivo"
+        RETIRO = "RETIRO", "Retiro de efectivo"
+
+    class Motivo(models.TextChoices):
+        # Ingresos
+        SENCILLO = "SENCILLO", "Sencillo para vueltos"
+        APORTE_DUENO = "APORTE_DUENO", "Aporte del dueño"
+        OTRO_INGRESO = "OTRO_INGRESO", "Otro ingreso"
+        # Retiros
+        RETIRO_DUENO = "RETIRO_DUENO", "Retiro del dueño"
+        DEPOSITO = "DEPOSITO", "Depósito en el banco"
+        GASTO = "GASTO", "Pago de un gasto (insumos, aseo, delivery…)"
+        PROVEEDOR = "PROVEEDOR", "Pago a un proveedor"
+        OTRO_RETIRO = "OTRO_RETIRO", "Otro retiro"
+
+    MOTIVOS_POR_TIPO = {
+        Tipo.INGRESO: [Motivo.SENCILLO, Motivo.APORTE_DUENO, Motivo.OTRO_INGRESO],
+        Tipo.RETIRO: [Motivo.RETIRO_DUENO, Motivo.DEPOSITO, Motivo.GASTO, Motivo.PROVEEDOR, Motivo.OTRO_RETIRO],
+    }
+    MOTIVOS_OTRO = {Motivo.OTRO_INGRESO, Motivo.OTRO_RETIRO}
+
+    fecha_caja = models.DateField(help_text="Día de la caja en que se registró")
+    tipo = models.CharField(max_length=10, choices=Tipo.choices)
+    motivo = models.CharField(max_length=15, choices=Motivo.choices)
+    monto = models.PositiveIntegerField()
+    detalle = models.CharField(max_length=255, blank=True, help_text="Quién, para qué o número de comprobante")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="movimientos_caja")
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Movimiento de caja"
+        verbose_name_plural = "Movimientos de caja"
+        ordering = ["-fecha", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(monto__gt=0), name="movimiento_caja_monto_positivo"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} {self.monto} ({self.fecha_caja:%d/%m/%Y})"
+
+
+class CierreCaja(models.Model):
+    """Cierre (arqueo) de la caja física de un día. Se crea solo con ventas/caja.py.
+
+    Los totales son una foto al momento del cierre. Ventas = todas las del local registradas ese día
+    (también las que después se anularon); lo devuelto a los clientes se descuenta aparte:
+
+        esperado = inicial + ventas en efectivo + ingresos − retiros − devoluciones en efectivo − compras en efectivo
+        diferencia = efectivo contado − esperado
     """
 
     fecha = models.DateField(unique=True)
@@ -186,6 +277,9 @@ class CierreCaja(models.Model):
     compras_efectivo = models.PositiveIntegerField(
         default=0, help_text="Pagado en efectivo a clientes por sus cartas (sale de la caja)"
     )
+    ingresos_efectivo = models.PositiveIntegerField(default=0, help_text="Ingresos de efectivo (sencillo, aportes)")
+    retiros_efectivo = models.PositiveIntegerField(default=0, help_text="Retiros de efectivo (dueño, gastos, depósitos)")
+    devoluciones_efectivo = models.PositiveIntegerField(default=0, help_text="Dinero devuelto a clientes en efectivo")
     efectivo_inicial = models.PositiveIntegerField(help_text="Fondo con que abrió la caja")
     efectivo_contado = models.PositiveIntegerField(help_text="Efectivo contado al cerrar")
     diferencia = models.IntegerField(help_text="Positivo: sobra. Negativo: falta.")
@@ -201,9 +295,10 @@ class CierreCaja(models.Model):
             models.CheckConstraint(
                 condition=Q(
                     diferencia=F("efectivo_contado") - F("efectivo_inicial") - F("total_efectivo")
+                    - F("ingresos_efectivo") + F("retiros_efectivo") + F("devoluciones_efectivo")
                     + F("compras_efectivo")
                 ),
-                name="cierre_diferencia_cuadra",
+                name="cierre_diferencia_cuadra_v2",
             ),
         ]
 
@@ -220,7 +315,10 @@ class CierreCaja(models.Model):
 
     @property
     def efectivo_esperado(self):
-        return self.efectivo_inicial + self.total_efectivo - self.compras_efectivo
+        return (
+            self.efectivo_inicial + self.total_efectivo + self.ingresos_efectivo - self.retiros_efectivo
+            - self.devoluciones_efectivo - self.compras_efectivo
+        )
 
 
 class ReaperturaCaja(models.Model):

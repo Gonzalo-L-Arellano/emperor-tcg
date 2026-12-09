@@ -3,7 +3,7 @@
 {% block titulo %}Mi lista de deseos · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Mi lista de deseos</h1>
+    <h1>{% icono "deseo" %} Mi lista de deseos</h1>
     <p>Te enviamos un correo{% if user.email %} a {{ user.email }}{% endif %} cuando una carta agotada vuelve a tener stock. Las unidades no se reservan.</p>
 
     {% if deseos %}
@@ -16,18 +16,21 @@
                         <td><a href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{{ deseo.carta.codigo }} {{ deseo.carta.nombre }}</a></td>
                         <td>
                             {% if deseo.disponible %}
-                                <strong class="stock-ok">Disponible</strong> · <a href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">Comprar</a>
+                                <strong class="stock-ok">{% icono "campana" %} ¡Disponible!</strong>
                             {% else %}
-                                Agotada: te avisaremos
+                                Agotada: te avisaremos por correo
                             {% endif %}
                         </td>
                         <td>{{ deseo.fecha|date:"d/m/Y" }}</td>
                         <td>
-                            <form method="post" action="{% url 'tienda:quitar_de_deseos' deseo.carta.pk %}" class="en-linea">
-                                {% csrf_token %}
-                                <input type="hidden" name="volver" value="lista">
-                                <button type="submit" class="boton-secundario boton-chico">Quitar</button>
-                            </form>
+                            <div class="acciones">
+                                {% if deseo.disponible %}<a class="boton boton-chico" href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{% icono "agregar-carrito" %} Ver y comprar</a>{% endif %}
+                                <form method="post" action="{% url 'tienda:quitar_de_deseos' deseo.carta.pk %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="volver" value="lista">
+                                    <button type="submit" class="boton-secundario boton-chico">{% icono "eliminar" %} Quitar</button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 {% endfor %}

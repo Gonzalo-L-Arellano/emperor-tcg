@@ -4,7 +4,19 @@
 {% block titulo %}{{ titulo }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>{{ titulo }}</h1>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>{{ titulo }}</h1>
+            <p class="subtitulo">Carga masiva desde un archivo Excel (.xlsx). Primero se revisa y ves una vista previa; nada se guarda hasta que confirmes.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url plantilla_url %}">{% icono "descargar" %} Descargar plantilla</a>
+        </div>
+    </div>
+    <ul class="pestanas">
+        <li><a href="{% url 'inventario:importar_cartas' %}" {% if tipo == "cartas" %}aria-current="page"{% endif %}>{% icono "cartas" %} Cartas sueltas</a></li>
+        <li><a href="{% url 'inventario:importar_productos' %}" {% if tipo == "productos" %}aria-current="page"{% endif %}>{% icono "caja-producto" %} Producto sellado</a></li>
+    </ul>
 
     {% if errores %}
         <div class="mensaje error">
@@ -35,20 +47,22 @@
 
         <form method="post" class="acciones-importacion">
             {% csrf_token %}
-            <button type="submit" name="confirmar" value="1">Confirmar importación</button>
-            <button type="submit" name="cancelar" value="1" class="boton-secundario">Cancelar</button>
+            <button type="submit" name="confirmar" value="1">{% icono "guardar" %} Confirmar importación</button>
+            <button type="submit" name="cancelar" value="1" class="boton-secundario">{% icono "cancelar" %} Cancelar</button>
         </form>
     {% else %}
-        <p>
-            <a href="{% url plantilla_url %}">Descargar plantilla</a> (incluye ejemplos y una hoja con los valores permitidos).
-            Primero se revisa el archivo y verás una vista previa de lo que se cargará; nada se guarda hasta que confirmes.
-            Si alguna fila tiene un error, no se importa nada.
-        </p>
+        <ol class="pasos">
+            <li><strong>Descarga la plantilla</strong> (botón de arriba): trae ejemplos y una hoja con los valores permitidos.</li>
+            <li><strong>Completa una fila por {% if tipo == "cartas" %}carta y estado{% else %}producto{% endif %}</strong> y guárdala como .xlsx.</li>
+            <li><strong>Súbela aquí</strong>: verás qué se creará o cambiará. Si alguna fila tiene un error, no se importa nada.</li>
+        </ol>
 
-        <form method="post" enctype="multipart/form-data">
+        <form method="post" enctype="multipart/form-data" class="tarjeta formulario-angosto">
             {% csrf_token %}
             {{ form.as_p }}
-            <button type="submit">Revisar archivo</button>
+            <div class="acciones-formulario">
+                <button type="submit">{% icono "importar" %} Revisar archivo</button>
+            </div>
         </form>
     {% endif %}
 {% endblock %}

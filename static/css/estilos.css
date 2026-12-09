@@ -634,25 +634,77 @@ dd {
     margin-bottom: 0;
 }
 
+/* Paginación (templates/_paginacion.html): total, números de página y «Mostrar N por página» */
 .paginacion {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    margin: 0 0 1.5rem;
     font-size: 0.9rem;
     color: var(--tinta-suave);
 }
 
-.paginacion a {
-    padding: 0.5rem 1rem;
-    border: 1px solid var(--linea);
-    border-radius: 999px;
+.paginacion-total strong {
     color: var(--tinta);
+}
+
+.paginacion-paginas {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.paginacion-boton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    padding: 0 0.6rem;
+    border: 1px solid var(--linea);
+    border-radius: 10px;
+    color: var(--tinta);
+    font-weight: 600;
     text-decoration: none;
 }
 
-.paginacion a:hover {
+a.paginacion-boton:hover {
     border-color: var(--neon);
+    background: var(--neon-tenue);
+    color: var(--tinta);
+}
+
+.paginacion-boton.actual {
+    border-color: var(--neon);
+    background: var(--neon);
+    color: #14051c;
+}
+
+.paginacion-boton.deshabilitado {
+    opacity: 0.35;
+}
+
+.paginacion-puntos {
+    padding: 0 0.2rem;
+}
+
+.paginacion-tamano {
+    margin: 0;
+}
+
+.paginacion-tamano label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 400;
+}
+
+.paginacion-tamano select {
+    min-height: 2.25rem;
+    padding: 0.2rem 0.5rem;
 }
 
 /* ---------- Pie de página ---------- */
@@ -2555,4 +2607,583 @@ form > p > .calendario.con-hora {
     .calendario-caja {
         display: none !important;
     }
+}
+
+
+/* ==========================================================================
+   Componentes comunes (retroalimentación 09-12)
+   ========================================================================== */
+
+/* Íconos (config/iconos.py: {% icono "editar" %}) dentro de botones, menús y títulos */
+.icono {
+    flex: 0 0 auto;
+    width: 1.1em;
+    height: 1.1em;
+    vertical-align: -0.15em;
+}
+
+.boton-chico .icono,
+td .boton .icono,
+td button .icono {
+    width: 1em;
+    height: 1em;
+}
+
+/* Botón solo con ícono (lleva title y texto para lectores de pantalla) */
+.boton-icono {
+    width: 38px;
+    min-width: 38px;
+    padding: 0 !important;
+}
+
+/* Grupo de botones: en la cabecera de una página, al pie de un formulario o en una celda de tabla */
+.acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+}
+
+td .acciones {
+    flex-wrap: nowrap;
+}
+
+.acciones form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.acciones-formulario {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 1.25rem;
+}
+
+/* Cabecera de página: título, explicación corta y botones a la derecha */
+.titulo-con-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
+    margin-bottom: 1.25rem;
+}
+
+.titulo-con-acciones h1 {
+    margin: 0;
+}
+
+.subtitulo {
+    margin: 0.35rem 0 0;
+    color: var(--tinta-suave);
+    font-size: 0.9375rem;
+}
+
+/* Pestañas (enlaces entre vistas de una misma sección) */
+.pestanas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0 0 1.25rem;
+    padding: 0;
+    list-style: none;
+}
+
+.pestanas a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--linea);
+    border-radius: 999px;
+    color: var(--tinta);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pestanas a:hover {
+    border-color: var(--neon);
+}
+
+.pestanas a[aria-current="page"] {
+    border-color: var(--neon);
+    background: var(--neon);
+    color: #14051c;
+}
+
+.pestanas .contador {
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.15);
+    font-size: 0.75rem;
+}
+
+/* Recuadro de contenido (fichas, formularios agrupados) */
+.tarjeta {
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--linea);
+    border-radius: var(--radio);
+    background: var(--panel);
+}
+
+.tarjeta > h2:first-child,
+.tarjeta > h3:first-child {
+    margin-top: 0;
+}
+
+.columnas-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    gap: 1.25rem;
+    align-items: start;
+    margin-bottom: 1.5rem;
+}
+
+/* Gráfico de precios (static/js/grafico_precios.js) */
+.grafico {
+    position: relative;
+    margin: 0 0 1.5rem;
+}
+
+.grafico-controles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.grafico-rangos {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.grafico-rangos button {
+    min-height: 32px;
+    padding: 0 0.8rem;
+    border-radius: 999px;
+    border-color: var(--linea);
+    background: transparent;
+    color: var(--tinta);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.grafico-rangos button[aria-pressed="true"] {
+    border-color: var(--neon);
+    background: var(--neon);
+    color: #14051c;
+}
+
+.grafico-lienzo {
+    position: relative;
+    width: 100%;
+    min-height: 240px;
+}
+
+.grafico-lienzo svg {
+    display: block;
+    width: 100%;
+    height: 260px;
+    overflow: visible;
+}
+
+.grafico-eje {
+    font-size: 11px;
+    fill: var(--tinta-suave);
+}
+
+.grafico-guia {
+    stroke: var(--linea);
+    stroke-width: 1;
+}
+
+.grafico-linea {
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+}
+
+.grafico-area {
+    opacity: 0.12;
+}
+
+.grafico-punto-activo {
+    stroke: var(--panel);
+    stroke-width: 2;
+}
+
+.grafico-cursor {
+    stroke: var(--tinta-suave);
+    stroke-dasharray: 3 3;
+}
+
+.grafico-tooltip {
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+    padding: 0.45rem 0.7rem;
+    border: 1px solid var(--linea);
+    border-radius: 10px;
+    background: var(--panel-2);
+    color: var(--tinta);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.grafico-tooltip strong {
+    display: block;
+}
+
+.grafico-leyenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8125rem;
+    color: var(--tinta-suave);
+}
+
+.grafico-leyenda span {
+    display: inline-block;
+    width: 0.8rem;
+    height: 0.8rem;
+    margin-right: 0.35rem;
+    border-radius: 3px;
+    vertical-align: -0.1em;
+}
+
+.grafico-resumen {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.5rem;
+    margin: 0 0 0.75rem;
+    font-size: 0.875rem;
+    color: var(--tinta-suave);
+}
+
+.grafico-resumen strong {
+    color: var(--tinta);
+}
+
+.variacion-sube {
+    color: var(--exito);
+}
+
+.variacion-baja {
+    color: var(--peligro-suave);
+}
+
+/* Filas de formulario agregables (static/js/interfaz.js: data-filas) */
+.filas-formulario td {
+    vertical-align: top;
+}
+
+.filas-formulario td input,
+.filas-formulario td select {
+    width: 100%;
+}
+
+/* Animación «al carrito» (static/js/interfaz.js) */
+.vuela-al-carrito {
+    position: fixed;
+    z-index: 1000;
+    pointer-events: none;
+    border-radius: 10px;
+    object-fit: cover;
+    box-shadow: 0 0 24px var(--neon-brillo);
+    transition: transform 0.7s cubic-bezier(0.5, -0.3, 0.6, 1), opacity 0.7s ease-in;
+}
+
+@keyframes rebote-carrito {
+    0%, 100% { transform: scale(1); }
+    40% { transform: scale(1.25); }
+    70% { transform: scale(0.95); }
+}
+
+.rebote {
+    animation: rebote-carrito 0.5s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vuela-al-carrito {
+        display: none;
+    }
+
+    .rebote {
+        animation: none;
+    }
+}
+
+/* Avisos flotantes (resultado de agregar al carrito o a deseos sin recargar) */
+.avisos-flotantes {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 1100;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-width: min(26rem, calc(100vw - 2.5rem));
+}
+
+.aviso-flotante {
+    padding: 0.8rem 1.1rem;
+    border: 1px solid var(--linea);
+    border-left: 4px solid var(--exito);
+    border-radius: 12px;
+    background: var(--panel-2);
+    color: var(--tinta);
+    font-weight: 600;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    animation: aviso-entra 0.25s ease-out;
+    transition: opacity 0.35s, transform 0.35s;
+}
+
+.aviso-flotante.error {
+    border-left-color: var(--peligro);
+}
+
+.aviso-flotante.saliendo {
+    opacity: 0;
+    transform: translateY(8px);
+}
+
+@keyframes aviso-entra {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Campo de formulario fuera de un <form> directo (dentro de tarjetas o columnas) */
+.campo {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    max-width: 34rem;
+    margin: 0 0 1.1rem;
+}
+
+.campo > input:not([type="checkbox"]):not([type="radio"]),
+.campo > select,
+.campo > textarea {
+    width: 100%;
+}
+
+.campo:has(> input[type="checkbox"]) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+/* ---------- Tienda: botones en cada tarjeta, carrito y deseos (retroalimentación 09-12) ---------- */
+.enlace-pildora {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.enlace-carrito {
+    position: relative;
+    border: 1px solid var(--neon);
+    box-shadow: 0 0 14px var(--neon-tenue);
+}
+
+.contador-carrito {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.4rem;
+    height: 1.4rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--neon);
+    color: #14051c;
+    font-size: 0.75rem;
+    font-weight: 800;
+}
+
+.enlace-deseos .icono {
+    color: #ff5c9a;
+}
+
+.aviso-pildora {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+}
+
+.tarjeta-con-acciones {
+    gap: 0.35rem;
+}
+
+.tarjeta-carta-enlace {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    color: var(--tinta);
+    text-decoration: none;
+}
+
+.tarjeta-carta-enlace:hover {
+    color: var(--tinta);
+}
+
+.tarjeta-con-acciones:hover .tarjeta-carta-imagen,
+.tarjeta-carta-enlace:focus-visible .tarjeta-carta-imagen {
+    transform: translateY(-6px);
+    box-shadow: 0 0 0 1px var(--neon), 0 0 30px var(--neon-brillo);
+}
+
+.tarjeta-estado {
+    padding: 0.05rem 0.4rem;
+    border: 1px solid var(--linea);
+    border-radius: 6px;
+    font-family: var(--fuente-mono);
+    font-size: 0.6875rem;
+    color: var(--tinta-suave);
+}
+
+.tarjeta-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
+}
+
+.tarjeta-acciones form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.tarjeta-acciones .boton-chico,
+.tarjeta-acciones button {
+    min-height: 36px;
+    padding: 0 0.8rem;
+    font-size: 0.8125rem;
+}
+
+.tarjeta-acciones .boton-icono {
+    width: 36px;
+    min-width: 36px;
+}
+
+/* «Agregar» destacado: brilla al pasar el mouse */
+.tarjeta-boton-carrito {
+    box-shadow: 0 0 14px var(--neon-brillo);
+}
+
+.tarjeta-boton-carrito:hover {
+    box-shadow: 0 0 26px var(--neon);
+}
+
+.boton-deseo[aria-pressed="true"] {
+    border-color: #ff5c9a;
+    color: #ff5c9a;
+}
+
+.boton-deseo[aria-pressed="true"] .icono {
+    fill: currentColor;
+}
+
+.icono-deseo-lleno {
+    color: #ff5c9a;
+    fill: currentColor;
+}
+
+.ficha-compra {
+    margin: 0.75rem 0 1rem;
+}
+
+.seccion-grafico {
+    margin-top: 2.5rem;
+    padding: 1.5rem;
+    border: 1px solid var(--linea);
+    border-radius: var(--radio);
+    background: var(--panel);
+}
+
+.seccion-grafico h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0;
+}
+
+/* Botón principal dentro de una tabla (ej. «Agregar» de la ficha): relleno neón */
+td button.boton-chico:not(.boton-secundario):not(.boton-peligro) {
+    background: var(--neon);
+    color: #14051c;
+}
+
+/* Ficha pública del torneo: datos a la izquierda e inscripción a la derecha */
+.torneo-ficha {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+    gap: 2rem;
+    align-items: start;
+    margin: 1rem 0 2rem;
+}
+
+.torneo-ficha h1 {
+    margin: 0.4rem 0 0.75rem;
+}
+
+.torneo-datos {
+    max-width: none;
+}
+
+.torneo-inscripcion h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0;
+}
+
+.torneo-inscripcion form {
+    margin: 0.5rem 0;
+}
+
+.torneo-inscripcion .boton-grande,
+.torneo-inscripcion button {
+    width: 100%;
+}
+
+@media (max-width: 800px) {
+    .torneo-ficha {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Teléfono: país (prefijo) y número lado a lado */
+.campo-telefono {
+    display: flex;
+    gap: 0.5rem;
+    width: 100%;
+    max-width: 34rem;
+}
+
+.campo-telefono .telefono-pais {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 11rem;
+}
+
+.campo-telefono input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Folios (V-000001, C-000001…): nunca se cortan en dos líneas */
+td.folio,
+.folio {
+    white-space: nowrap;
 }

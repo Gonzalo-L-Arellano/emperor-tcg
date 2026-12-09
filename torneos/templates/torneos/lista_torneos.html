@@ -1,42 +1,31 @@
 {% extends "base.html" %}
-{% load precios %}
 
 {% block titulo %}Torneos · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Torneos</h1>
-    {% if user.es_administrador %}<p><a href="{% url 'torneos:crear_torneo' %}">+ Nuevo torneo</a></p>{% endif %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Torneos</h1>
+            <p class="subtitulo">Juega Gundam Card Game en la tienda. Inscríbete en línea con Webpay o en el local; los premios se reparten según los inscritos.</p>
+        </div>
+        {% if user.es_administrador %}<div class="acciones"><a class="boton" href="{% url 'torneos:crear_torneo' %}">{% icono "agregar" %} Nuevo torneo</a></div>{% endif %}
+    </div>
 
-    <h2>Próximos</h2>
-    <table>
-        <thead><tr><th>Fecha</th><th>Torneo</th><th>Inscripción</th><th>Cupos disponibles</th><th>Estado</th></tr></thead>
-        <tbody>
-            {% for torneo in proximos %}
-                <tr>
-                    <td>{{ torneo.fecha_hora|date:"D d/m H:i" }}</td>
-                    <td><a href="{% url 'torneos:detalle_torneo' torneo.pk %}">{{ torneo.nombre }}</a></td>
-                    <td>{{ torneo.precio_inscripcion|pesos }}</td>
-                    <td>{{ torneo.cupos_disponibles }} de {{ torneo.cupos }}</td>
-                    <td>{{ torneo.get_estado_display }}</td>
-                </tr>
-            {% empty %}
-                <tr><td colspan="5">No hay torneos programados.</td></tr>
+    <ul class="pestanas">
+        <li><a href="?ver=proximos" {% if vista == "proximos" %}aria-current="page"{% endif %}>{% icono "calendario" %} Próximos <span class="contador">{{ total_proximos }}</span></a></li>
+        <li><a href="?ver=anteriores" {% if vista == "anteriores" %}aria-current="page"{% endif %}>{% icono "resultados" %} Anteriores y resultados <span class="contador">{{ total_anteriores }}</span></a></li>
+    </ul>
+
+    {% if pagina %}
+        <div class="grilla-torneos">
+            {% for torneo in pagina %}
+                {% include "torneos/_tarjeta_torneo.html" %}
             {% endfor %}
-        </tbody>
-    </table>
-
-    {% if pasados %}
-        <h2>Anteriores</h2>
-        <table>
-            <tbody>
-                {% for torneo in pasados %}
-                    <tr>
-                        <td>{{ torneo.fecha_hora|date:"d/m/Y" }}</td>
-                        <td><a href="{% url 'torneos:detalle_torneo' torneo.pk %}">{{ torneo.nombre }}</a></td>
-                        <td>{{ torneo.get_estado_display }}</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        </div>
+        {% include "_paginacion.html" %}
+    {% elif vista == "proximos" %}
+        <p class="texto-vacio">Aún no hay torneos programados. Síguenos en <a href="{{ instagram_url }}" rel="noopener">Instagram</a> para enterarte de los próximos.</p>
+    {% else %}
+        <p class="texto-vacio">Todavía no hay torneos jugados.</p>
     {% endif %}
 {% endblock %}

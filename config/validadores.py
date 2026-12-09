@@ -30,6 +30,53 @@ def normalizar_celular(valor):
     return f"+56{digitos}"
 
 
+# Países para el prefijo del teléfono (Chile primero). Código de país sin el «+».
+PAISES_TELEFONO = [
+    ("56", "Chile +56"), ("54", "Argentina +54"), ("591", "Bolivia +591"), ("55", "Brasil +55"),
+    ("57", "Colombia +57"), ("593", "Ecuador +593"), ("34", "España +34"), ("1", "Estados Unidos +1"),
+    ("52", "México +52"), ("595", "Paraguay +595"), ("51", "Perú +51"), ("598", "Uruguay +598"),
+    ("58", "Venezuela +58"),
+]
+CODIGOS_TELEFONO = {codigo for codigo, _ in PAISES_TELEFONO}
+
+
+def normalizar_telefono_pais(codigo, numero, solo_celular=True):
+    """Teléfono con el prefijo del país aparte (el campo muestra el «+56» fuera del número).
+
+    - Chile (56): las reglas chilenas de siempre (celular de 9 dígitos que empieza con 9; con
+      `solo_celular=False` también fijos, ej. proveedores).
+    - Otro país: de 6 a 12 dígitos.
+    Devuelve «+<código><número>» (ej. «+56912345678», «+5491123456789») o "" si viene vacío.
+    """
+    numero = re.sub(r"[\s\-().]", "", numero or "")
+    if not numero:
+        return ""
+    codigo = codigo if codigo in CODIGOS_TELEFONO else "56"
+    if numero.startswith("+"):
+        # Pegaron el número completo con su prefijo: si es de un país de la lista, se respeta
+        for posible in sorted(CODIGOS_TELEFONO, key=len, reverse=True):
+            if numero[1:].startswith(posible):
+                codigo, numero = posible, numero[1 + len(posible):]
+                break
+    if codigo == "56":
+        return normalizar_celular(numero) if solo_celular else normalizar_telefono(numero)
+    if not (numero.isdigit() and 6 <= len(numero) <= 12):
+        raise forms.ValidationError("Escribe el número sin el prefijo del país: entre 6 y 12 dígitos.")
+    if len(codigo) + len(numero) > 14:
+        raise forms.ValidationError("El número es demasiado largo.")
+    return f"+{codigo}{numero}"
+
+
+def separar_telefono(valor):
+    """«+5491123456789» → («54», «91123456789»). Sin prefijo conocido, se asume Chile."""
+    valor = (valor or "").strip()
+    if valor.startswith("+"):
+        for codigo in sorted(CODIGOS_TELEFONO, key=len, reverse=True):
+            if valor[1:].startswith(codigo):
+                return codigo, valor[1 + len(codigo):]
+    return "56", valor
+
+
 NOMBRE_VALIDO = re.compile(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:[ '\-][A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$")
 
 

@@ -4,26 +4,38 @@
 {% block titulo %}Kardex · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Kardex</h1>
-    <p>
-        <strong>{{ nombre }}</strong> · Stock actual: <strong>{{ item.stock }}</strong> ·
-        Costo promedio: <strong>{% if item.costo_promedio %}{{ item.costo_promedio|pesos }}{% else %}sin costo registrado{% endif %}</strong>
-        {% if item.costo_promedio %}· Valor a costo: <strong>{{ valor_costo|pesos }}</strong>{% endif %}
-    </p>
-    <p><a href="{{ url_volver }}">« Volver</a></p>
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas">
+                {% if item.carta %}<li><a href="{% url 'inventario:lista_cartas' %}">Cartas sueltas</a></li><li><a href="{% url 'inventario:detalle_carta' item.carta_id %}">{{ item.carta.codigo }}</a></li>
+                {% else %}<li><a href="{% url 'inventario:lista_productos' %}">Producto sellado</a></li>{% endif %}
+                <li>Kardex</li>
+            </ol>
+            <h1>Kardex · {{ nombre }}</h1>
+            <p class="subtitulo">Todas las entradas y salidas con su saldo y costo. El último saldo es el stock actual.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{{ url_volver }}">{% icono "volver" %} Volver</a>
+        </div>
+    </div>
+
+    <div class="resumen">
+        <div class="resumen-tarjeta"><strong>{{ item.stock }}</strong><span>Stock actual</span></div>
+        <div class="resumen-tarjeta"><strong>{% if item.costo_promedio %}{{ item.costo_promedio|pesos }}{% else %}—{% endif %}</strong><span>Costo promedio</span>{% if not item.costo_promedio %}<small>Sin costo registrado</small>{% endif %}</div>
+        {% if item.costo_promedio %}<div class="resumen-tarjeta"><strong>{{ valor_costo|pesos }}</strong><span>Valor a costo</span></div>{% endif %}
+        <div class="resumen-tarjeta"><strong>+{{ entradas }} / −{{ salidas }}</strong><span>Entradas / salidas del periodo</span></div>
+    </div>
 
     <form method="get" class="filtros">
-        <label>Desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
-        <label>Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
-        <button type="submit">Filtrar</button>
-        <button type="submit" name="exportar" value="1">Exportar a Excel</button>
+        <label class="campo-filtro">Desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
+        <label class="campo-filtro">Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <button type="submit" name="exportar" value="1" class="boton-secundario">{% icono "excel" %} Exportar Excel</button>
     </form>
-
-    <p>En el periodo: {{ entradas }} unidades entraron y {{ salidas }} salieron.</p>
 
     <table>
         <thead>
-            <tr><th>Fecha</th><th>Tipo</th><th>Referencia</th><th>Entrada</th><th>Salida</th><th>Saldo</th><th>Costo unit.</th><th>Detalle</th><th>Usuario</th></tr>
+            <tr><th>Fecha</th><th>Tipo</th><th>Referencia</th><th class="numero">Entrada</th><th class="numero">Salida</th><th class="numero">Saldo</th><th class="numero">Costo unit.</th><th>Detalle</th><th>Usuario</th></tr>
         </thead>
         <tbody>
             {% for m in pagina %}
@@ -31,10 +43,10 @@
                     <td>{{ m.fecha|date:"d/m/Y H:i" }}</td>
                     <td>{{ m.get_tipo_display }}{% if m.causa %} ({{ m.get_causa_display }}){% endif %}</td>
                     <td>{{ m.referencia|default:"—" }}</td>
-                    <td>{% if m.cantidad > 0 %}{{ m.cantidad }}{% endif %}</td>
-                    <td>{% if m.cantidad < 0 %}{{ m.cantidad|stringformat:"d"|slice:"1:" }}{% endif %}</td>
-                    <td><strong>{{ m.stock_nuevo }}</strong></td>
-                    <td>{% if m.costo_unitario %}{{ m.costo_unitario|pesos }}{% else %}—{% endif %}</td>
+                    <td class="numero">{% if m.cantidad > 0 %}{{ m.cantidad }}{% endif %}</td>
+                    <td class="numero">{% if m.cantidad < 0 %}{{ m.cantidad|stringformat:"d"|slice:"1:" }}{% endif %}</td>
+                    <td class="numero"><strong>{{ m.stock_nuevo }}</strong></td>
+                    <td class="numero">{% if m.costo_unitario %}{{ m.costo_unitario|pesos }}{% else %}—{% endif %}</td>
                     <td>{{ m.motivo }}</td>
                     <td>{{ m.usuario.username|default:"—" }}</td>
                 </tr>

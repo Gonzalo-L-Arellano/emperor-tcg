@@ -20,6 +20,7 @@ from .servicios import (
     TorneoError, actualizar_torneo, calcular_premios, cerrar_inscripciones, crear_torneo, guardar_reparto,
     inscribir_en_tienda, inscribir_web, registrar_resultados, suspender_torneo,
 )
+from config.pruebas import abrir_caja
 
 CLAVE = "clave-segura-123"
 EFECTIVO = Venta.MedioPago.EFECTIVO
@@ -56,6 +57,10 @@ class DatosBase(TestCase):
 
 
 class CrearTorneoTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_crea_producto_de_inscripcion_con_cupos(self):
         producto = self.torneo.producto_inscripcion
         self.assertEqual((producto.precio, producto.stock), (5000, 4))
@@ -83,6 +88,10 @@ class CrearTorneoTests(DatosBase):
 
 
 class InscripcionTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_inscripcion_en_tienda_cobra_y_descuenta_cupo(self):
         inscripcion = self.inscribir(self.jugadores[0])
         self.recargar()
@@ -112,11 +121,11 @@ class InscripcionTests(DatosBase):
 
     def test_inscripcion_entra_al_cierre_de_caja(self):
         self.inscribir(self.jugadores[0])
-        cierre = cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=5000)
+        cierre = cerrar_caja(self.vendedor, efectivo_contado=5000)
         self.assertEqual((cierre.total_efectivo, cierre.diferencia), (5000, 0))
 
     def test_con_caja_cerrada_no_inscribe_en_tienda(self):
-        cerrar_caja(self.vendedor, efectivo_inicial=0, efectivo_contado=0)
+        cerrar_caja(self.vendedor, efectivo_contado=0)
         with self.assertRaises(TorneoError):
             self.inscribir(self.jugadores[0])
 
@@ -148,6 +157,10 @@ class InscripcionTests(DatosBase):
 
 
 class PremiosTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_calcular_premios(self):
         self.assertEqual(calcular_premios(15, {1: 50, 2: 30, 3: 20}, {1, 2, 3}), {1: 8, 2: 4, 3: 3})
         # Posición 3 vacía: su parte va al 1°
@@ -203,7 +216,8 @@ class PremiosTests(DatosBase):
         en_tienda.venta.refresh_from_db()
         web.venta.refresh_from_db()
         self.assertEqual(self.torneo.estado, Torneo.Estado.SUSPENDIDO)
-        self.assertEqual((en_tienda.venta.estado, en_tienda.venta.requiere_reembolso), (Venta.Estado.ANULADA, False))
+        # Las dos quedan en «Reembolsos» para registrar cómo se devolvió el dinero a cada jugador
+        self.assertEqual((en_tienda.venta.estado, en_tienda.venta.requiere_reembolso), (Venta.Estado.ANULADA, True))
         self.assertEqual((web.venta.estado, web.venta.requiere_reembolso), (Venta.Estado.ANULADA, True))
         self.assertEqual(self.sobre.stock, 50)
         self.assertEqual(self.torneo.premios_apartados, 0)
@@ -219,6 +233,10 @@ class PremiosTests(DatosBase):
 
 
 class VistasTorneoTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_paginas_publicas(self):
         self.assertContains(self.client.get(reverse("torneos:lista_torneos")), "Torneo semanal")
         respuesta = self.client.get(reverse("torneos:detalle_torneo", args=[self.torneo.pk]))
@@ -250,7 +268,7 @@ class VistasTorneoTests(DatosBase):
         respuesta = self.client.post(url, {"usuario": "noexiste", "medio_pago": "EFECTIVO"})
         self.assertContains(respuesta, "No existe el usuario")
         respuesta = self.client.post(url, {"medio_pago": "EFECTIVO"})
-        self.assertContains(respuesta, "Indique el usuario del jugador o su nombre")
+        self.assertContains(respuesta, "Indica el jugador")
 
     def test_admin_crea_torneo_desde_la_vista(self):
         self.client.force_login(self.admin)
@@ -270,7 +288,7 @@ class VistasTorneoTests(DatosBase):
 
     def test_admin_edita_cupos(self):
         self.client.force_login(self.admin)
-        datos = {"nombre": "Torneo semanal", "fecha_hora": "2026-12-20T18:00", "formato": "", "descripcion": "",
+        datos = {"nombre": "Torneo semanal", "fecha_hora": "2026-12-20T18:00", "formato": "Estándar", "descripcion": "",
                  "cupos": 8, "premio_producto": self.sobre.pk, "sobres_por_jugador": 2, "precio": 5000,
                  "reparto_1": 50, "reparto_2": 30, "reparto_3": 20}
         self.client.post(reverse("torneos:editar_torneo", args=[self.torneo.pk]), datos)
@@ -300,6 +318,10 @@ class VistasTorneoTests(DatosBase):
 
 
 class RecordatorioTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
     def test_recuerda_una_sola_vez_a_los_inscritos_de_manana(self):
         manana = timezone.localtime() + timedelta(days=1)
         Torneo.objects.filter(pk=self.torneo.pk).update(fecha_hora=manana)
@@ -371,3 +393,24 @@ class ValidacionesTorneoTests(DatosBase):
         respuesta = self.client.post(reverse("torneos:inscribir", args=[self.torneo.pk]),
                                      {"nombre_jugador": "Juan123", "medio_pago": "EFECTIVO"})
         self.assertContains(respuesta, "solo puede tener letras")
+
+    def test_formato_de_la_lista_u_otro_escrito(self):
+        """Retroalimentación TO: el formato se elige de una lista; «Otro» pide escribirlo."""
+        form = TorneoForm(self.datos(formato="OTRO", formato_otro="Draft por equipos"))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["formato"], "Draft por equipos")
+        self.assertIn("formato_otro", TorneoForm(self.datos(formato="OTRO")).errors)
+        self.assertIn("formato", TorneoForm(self.datos(formato="Inventado")).errors)
+        Torneo.objects.filter(pk=self.torneo.pk).update(formato="Liga 2v2")
+        self.torneo.refresh_from_db()
+        editar = TorneoForm(instance=self.torneo)  # al editar, un formato escrito vuelve a «Otro»
+        self.assertEqual((editar.initial["formato"], editar.initial["formato_otro"]), ("OTRO", "Liga 2v2"))
+
+    def test_suspender_con_motivo_de_la_lista(self):
+        self.client.force_login(self.admin)
+        url = reverse("torneos:suspender_torneo", args=[self.torneo.pk])
+        self.assertContains(self.client.post(url, {"motivo": "OTRO", "detalle": ""}), "Explica el motivo")
+        self.client.post(url, {"motivo": "Pocos inscritos", "detalle": "Solo 2 jugadores"})
+        self.torneo.refresh_from_db()
+        self.assertEqual((self.torneo.estado, self.torneo.motivo_suspension),
+                         (Torneo.Estado.SUSPENDIDO, "Pocos inscritos: Solo 2 jugadores"))

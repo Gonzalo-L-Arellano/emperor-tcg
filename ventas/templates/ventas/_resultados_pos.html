@@ -1,0 +1,48 @@
+{% load precios %}
+{# Resultados de la búsqueda del POS (también se cargan solos mientras se escribe: static/js/pos.js) #}
+{% if busqueda %}
+    <table class="pos-resultados">
+        <thead><tr><th>Ítem</th><th class="numero">Precio</th><th class="numero">Stock</th><th class="acciones-columna">Agregar</th></tr></thead>
+        <tbody>
+            {% for producto in productos %}
+                <tr>
+                    <td><strong>{{ producto.nombre }}</strong><br><small class="dato">{{ producto.sku }}{% if producto.codigo_barras %} · {{ producto.codigo_barras }}{% endif %}</small></td>
+                    <td class="numero">{{ producto.precio|pesos }}</td>
+                    <td class="numero">{{ producto.stock }}</td>
+                    <td class="acciones-columna">
+                        <form method="post" action="{% url 'ventas:pos_agregar' %}" class="en-linea">
+                            {% csrf_token %}
+                            <input type="hidden" name="tipo" value="producto">
+                            <input type="hidden" name="item_id" value="{{ producto.pk }}">
+                            <label class="sr-only" for="cant-p{{ producto.pk }}">Cantidad</label>
+                            <input type="number" id="cant-p{{ producto.pk }}" name="cantidad" value="1" min="1" max="{{ producto.stock }}" class="cantidad">
+                            <button type="submit" class="boton-chico" {% if escaneado %}autofocus{% endif %}>{% icono "agregar-carrito" %} Agregar</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+            {% for stock in cartas %}
+                <tr>
+                    <td><strong>{{ stock.carta.nombre }}</strong> <span class="estado">{{ stock.estado }}</span><br><small class="dato">{{ stock.carta.codigo }}{% if stock.carta.simbolo_variante %} {{ stock.carta.simbolo_variante }}{% endif %} · carta suelta</small></td>
+                    <td class="numero">{{ stock.precio|pesos }}</td>
+                    <td class="numero">{{ stock.stock }}</td>
+                    <td class="acciones-columna">
+                        <form method="post" action="{% url 'ventas:pos_agregar' %}" class="en-linea">
+                            {% csrf_token %}
+                            <input type="hidden" name="tipo" value="carta">
+                            <input type="hidden" name="item_id" value="{{ stock.pk }}">
+                            <label class="sr-only" for="cant-c{{ stock.pk }}">Cantidad</label>
+                            <input type="number" id="cant-c{{ stock.pk }}" name="cantidad" value="1" min="1" max="{{ stock.stock }}" class="cantidad">
+                            <button type="submit" class="boton-chico">{% icono "agregar-carrito" %} Agregar</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+            {% if not productos and not cartas %}
+                <tr><td colspan="4">No hay productos ni cartas con stock que calcen con «{{ busqueda }}».</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+{% else %}
+    <p class="texto-vacio pos-vacio">{% icono "buscar" %} Escribe el nombre, código o SKU, o escanea el código de barras. Los resultados aparecen mientras escribes.</p>
+{% endif %}

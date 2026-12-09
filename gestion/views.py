@@ -1,11 +1,13 @@
 from django.contrib import messages
-from django.core.paginator import Paginator
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from compras.models import Cita
-from config.excel import Hoja, respuesta_excel
+from config.busqueda import buscar as buscar_texto
+from config.excel import Hoja, describir_filtros, respuesta_excel
+from config.paginacion import paginar
 from cuentas.models import Usuario
 from cuentas.permisos import solo_administrador, solo_personal
 from inventario.models import MovimientoStock
@@ -35,9 +37,17 @@ def inicio(request):
 
 @solo_personal
 def clientes(request):
-    texto = request.GET.get("q", "").strip()
-    contexto = {"clientes": consultas.clientes(texto)[:100], "texto": texto}
+    texto = request.GET.get("q", "").strip()[:100]
+    contexto = {"pagina": paginar(request, consultas.clientes(texto)), "texto": texto}
     return render(request, "gestion/clientes.html", contexto)
+
+
+@solo_personal
+def buscar_clientes(request):
+    """Sugerencias para el buscador de clientes del POS y de la inscripción a torneos (JSON)."""
+    texto = request.GET.get("q", "").strip()[:100]
+    clientes = consultas.sugerencias_de_clientes(texto) if len(texto) >= 2 else []
+    return JsonResponse({"clientes": clientes})
 
 
 @solo_administrador
@@ -52,7 +62,8 @@ def exportar_clientes(request):
     return respuesta_excel("clientes", [Hoja(
         "Clientes", ["Usuario", "Nombre", "Correo", "Teléfono", "Cliente desde", "Activo",
                      "Compras pagadas", "Total comprado", "Última compra"],
-        filas, pesos=["Total comprado"],
+        filas, pesos=["Total comprado"], totales=["Compras pagadas", "Total comprado"],
+        titulo_largo="Clientes y sus compras pagadas", filtros=describir_filtros(request),
     )])
 
 
@@ -90,7 +101,12 @@ def buscar(request):
 def torneos(request):
     """Todos los torneos (también finalizados y suspendidos), para gestionarlos."""
     lista = Torneo.objects.select_related("producto_inscripcion").order_by("-fecha_hora")
-    return render(request, "gestion/torneos.html", {"torneos": lista})
+    lista = buscar_texto(lista, request.GET.get("q", "")[:100], "nombre", "formato")
+    estado = request.GET.get("estado")
+    if estado in Torneo.Estado.values:
+        lista = lista.filter(estado=estado)
+    contexto = {"pagina": paginar(request, lista), "estados": Torneo.Estado.choices}
+    return render(request, "gestion/torneos.html", contexto)
 
 
 # --- Solicitudes de corrección (vendedor → administrador) ---
@@ -105,7 +121,7 @@ def solicitudes(request):
     if estado in Solicitud.Estado.values:
         lista = lista.filter(estado=estado)
     contexto = {
-        "pagina": Paginator(lista, 25).get_page(request.GET.get("pagina")),
+        "pagina": paginar(request, lista),
         "estados": Solicitud.Estado.choices,
         "estado": estado,
         "form": ResolverSolicitudForm(),
@@ -138,7 +154,7 @@ def mis_solicitudes(request):
     lista = Solicitud.objects.filter(solicitante=request.user).select_related(
         "revisada_por", "venta", "movimiento__producto", "movimiento__stock_carta__carta"
     )
-    return render(request, "gestion/mis_solicitudes.html", {"pagina": Paginator(lista, 25).get_page(request.GET.get("pagina"))})
+    return render(request, "gestion/mis_solicitudes.html", {"pagina": paginar(request, lista)})
 
 
 @solo_personal

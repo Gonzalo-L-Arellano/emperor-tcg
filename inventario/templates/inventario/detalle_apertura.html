@@ -3,56 +3,79 @@
 {% block titulo %}{{ apertura.folio }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Apertura {{ apertura.folio }}</h1>
-    <p>
-        {{ apertura.producto }} × {{ apertura.cantidad }} ·
-        {{ apertura.fecha|date:"d/m/Y H:i" }} · {{ apertura.usuario.username|default:"—" }}
-        {% if apertura.observacion %}<br>{{ apertura.observacion }}{% endif %}
-    </p>
-    <p><a href="{% url 'inventario:lista_aperturas' %}">« Volver a aperturas</a></p>
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'inventario:lista_aperturas' %}">Aperturas de sellado</a></li><li>{{ apertura.folio }}</li></ol>
+            <h1>Apertura {{ apertura.folio }}</h1>
+            <p class="subtitulo">
+                {{ apertura.producto }} × {{ apertura.cantidad }} · {{ apertura.fecha|date:"d/m/Y H:i" }} · {{ apertura.usuario.username|default:"—" }}
+                {% if apertura.observacion %}<br>{{ apertura.observacion }}{% endif %}
+            </p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_aperturas' %}">{% icono "volver" %} Volver a aperturas</a>
+        </div>
+    </div>
+
+    <section class="tarjeta">
+        <h2>{% icono "agregar" %} Ingresar cartas obtenidas</h2>
+        <p class="dato">Paso 2 de 2. Llena una fila por cada carta y estado; las filas vacías se ignoran. Usa «Agregar fila» si necesitas más.
+           Las cartas deben existir en el inventario (si falta una, créala en <a href="{% url 'inventario:crear_carta' %}" target="_blank" rel="noopener">Nueva carta</a>).</p>
+        <form method="post">
+            {% csrf_token %}
+            {{ formset.management_form }}
+            {% if formset.non_form_errors %}<div class="mensaje error">{{ formset.non_form_errors }}</div>{% endif %}
+            <div data-filas="{{ formset.prefix }}">
+                <table class="filas-formulario">
+                    <thead><tr><th>Código</th><th>Variante</th><th>Estado</th><th>Cantidad</th><th>Precio (solo si el estado es nuevo)</th></tr></thead>
+                    <tbody data-filas-cuerpo>
+                        {% for form in formset %}
+                            {% if form.errors %}
+                                <tr><td colspan="5" class="mensaje error">
+                                    {% for campo, errores in form.errors.items %}{% for error in errores %}{{ error }} {% endfor %}{% endfor %}
+                                </td></tr>
+                            {% endif %}
+                            <tr>
+                                <td>{{ form.codigo }}</td>
+                                <td>{{ form.variante }}</td>
+                                <td>{{ form.estado }}</td>
+                                <td>{{ form.cantidad }}</td>
+                                <td>{{ form.precio }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <template data-fila-vacia>
+                    <tr>
+                        <td>{{ formset.empty_form.codigo }}</td>
+                        <td>{{ formset.empty_form.variante }}</td>
+                        <td>{{ formset.empty_form.estado }}</td>
+                        <td>{{ formset.empty_form.cantidad }}</td>
+                        <td>{{ formset.empty_form.precio }}</td>
+                    </tr>
+                </template>
+                <div class="acciones-formulario">
+                    <button type="button" class="boton-secundario" data-agregar-fila hidden>{% icono "agregar" %} Agregar fila</button>
+                    <button type="submit">{% icono "guardar" %} Ingresar cartas</button>
+                </div>
+            </div>
+        </form>
+    </section>
 
     <h2>Cartas ingresadas ({{ total_cartas }})</h2>
     <table>
-        <thead><tr><th>Carta</th><th>Cantidad</th><th>Fecha</th></tr></thead>
+        <thead><tr><th>Carta</th><th class="numero">Cantidad</th><th>Fecha</th><th class="acciones-columna">Acciones</th></tr></thead>
         <tbody>
             {% for movimiento in movimientos %}
                 <tr>
-                    <td><a href="{% url 'inventario:detalle_carta' movimiento.stock_carta.carta_id %}">{{ movimiento.stock_carta }}</a></td>
-                    <td>{{ movimiento.cantidad }}</td>
+                    <td>{{ movimiento.stock_carta }}</td>
+                    <td class="numero">{{ movimiento.cantidad }}</td>
                     <td>{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
+                    <td class="acciones-columna"><a class="boton boton-secundario boton-chico" href="{% url 'inventario:detalle_carta' movimiento.stock_carta.carta_id %}">{% icono "ver" %} Ver carta</a></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="3">Aún no se ingresan cartas.</td></tr>
+                <tr><td colspan="4">Aún no se ingresan cartas.</td></tr>
             {% endfor %}
         </tbody>
     </table>
-
-    <h2>Ingresar cartas</h2>
-    <p>Llena solo las filas que necesites; las vacías se ignoran. Si te faltan filas, guarda y vuelve a ingresar.
-       Las cartas deben existir en el inventario (cartas en inglés).</p>
-    <form method="post">
-        {% csrf_token %}
-        {{ formset.management_form }}
-        {% if formset.non_form_errors %}<div class="mensaje error">{{ formset.non_form_errors }}</div>{% endif %}
-        <table>
-            <thead><tr><th>Código</th><th>Variante</th><th>Estado</th><th>Cantidad</th><th>Precio (si el estado es nuevo)</th></tr></thead>
-            <tbody>
-                {% for form in formset %}
-                    {% if form.errors %}
-                        <tr><td colspan="5" class="mensaje error">
-                            {% for campo, errores in form.errors.items %}{% for error in errores %}{{ error }} {% endfor %}{% endfor %}
-                        </td></tr>
-                    {% endif %}
-                    <tr>
-                        <td>{{ form.codigo }}</td>
-                        <td>{{ form.variante }}</td>
-                        <td>{{ form.estado }}</td>
-                        <td>{{ form.cantidad }}</td>
-                        <td>{{ form.precio }}</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        <button type="submit">Ingresar cartas</button>
-    </form>
 {% endblock %}

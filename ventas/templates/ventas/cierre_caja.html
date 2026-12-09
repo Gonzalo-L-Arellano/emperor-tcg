@@ -1,44 +1,64 @@
 {% extends "base.html" %}
-{% load precios %}
+{% load precios static %}
 
-{% block titulo %}Cierre de caja · Emperor TCG{% endblock %}
+{% block titulo %}Cerrar caja · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Cierre de caja — {{ fecha|date:"d/m/Y" }}</h1>
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'ventas:caja' %}">Caja</a></li><li>Cerrar caja</li></ol>
+            <h1>Cerrar la caja del {{ fecha|date:"d/m/Y" }}</h1>
+            <p class="subtitulo">Cuenta el efectivo de la caja. El campo viene con lo que el sistema espera: si contaste otra cosa, corrígelo y explica la diferencia.
+               Después del cierre no se puede vender en el local ni pagar en efectivo hasta mañana (o hasta que el administrador la reabra).</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'ventas:caja' %}">{% icono "volver" %} Volver a la caja</a>
+        </div>
+    </div>
 
-    <h2>Ventas del día en el local</h2>
-    <table>
-        <tbody>
-            <tr><td>Ventas pagadas</td><td>{{ resumen.cantidad_ventas }}</td></tr>
-            <tr><td>Efectivo</td><td>{{ resumen.total_efectivo|pesos }}</td></tr>
-            <tr><td>Débito</td><td>{{ resumen.total_debito|pesos }}</td></tr>
-            <tr><td>Crédito</td><td>{{ resumen.total_credito|pesos }}</td></tr>
-            <tr><td>Transferencia</td><td>{{ resumen.total_transferencia|pesos }}</td></tr>
-            <tr><td><strong>Total</strong></td><td><strong>{{ resumen.total_ventas|pesos }}</strong></td></tr>
-        </tbody>
-    </table>
-    <p>
-        Anuladas hoy: {{ resumen.anuladas_cantidad }} ({{ resumen.anuladas_total|pesos }}) ·
-        Ventas web pagadas hoy (no pasan por la caja): {{ resumen.web_cantidad }} ({{ resumen.web_total|pesos }})
-    </p>
-    <p>Débito, crédito y transferencia no se cuentan: compáralos con la máquina de tarjetas y el banco.</p>
+    <div class="columnas-2">
+        <section class="tarjeta">
+            <h2>Efectivo esperado</h2>
+            {% with r=resumen %}{% include "ventas/_arqueo.html" %}{% endwith %}
+            <h3>Ventas del local</h3>
+            <table class="arqueo">
+                <tbody>
+                    <tr><td>Efectivo</td><td>{{ resumen.total_efectivo|pesos }}</td></tr>
+                    <tr><td>Débito</td><td>{{ resumen.total_debito|pesos }}</td></tr>
+                    <tr><td>Crédito</td><td>{{ resumen.total_credito|pesos }}</td></tr>
+                    <tr><td>Transferencia</td><td>{{ resumen.total_transferencia|pesos }}</td></tr>
+                    <tr class="arqueo-total"><td>Total ({{ resumen.cantidad_ventas }} venta{{ resumen.cantidad_ventas|pluralize }})</td><td>{{ resumen.total_ventas|pesos }}</td></tr>
+                </tbody>
+            </table>
+            <p class="dato">Débito, crédito y transferencia no se cuentan: compáralos con la máquina de tarjetas y el banco. Ventas web de hoy: {{ resumen.web_cantidad }} ({{ resumen.web_total|pesos }}), no pasan por la caja.</p>
+        </section>
 
-    <h2>Compras de cartas a clientes</h2>
-    <table>
-        <tbody>
-            <tr><td>Pagadas en efectivo (salen de la caja)</td><td>{{ resumen.compras_efectivo|pesos }}</td></tr>
-            <tr><td>Pagadas por transferencia</td><td>{{ resumen.compras_transferencia|pesos }}</td></tr>
-        </tbody>
-    </table>
+        <form method="post" class="tarjeta" data-cierre-caja data-esperado="{{ resumen.efectivo_esperado }}"
+              data-confirmar="Con la caja cerrada no se pueden registrar más ventas en el local ni pagar compras en efectivo hasta mañana (o hasta que el administrador la reabra)."
+              data-confirmar-titulo="¿Cerrar la caja de hoy?" data-confirmar-boton="Cerrar caja">
+            {% csrf_token %}
+            <h2>{% icono "cerrar-caja" %} Arqueo</h2>
+            {{ form.non_field_errors }}
+            {{ form.as_p }}
+            <p class="mensaje" data-diferencia aria-live="polite">Cuadra con lo esperado.</p>
 
-    <h2>Cerrar caja</h2>
-    <p>Efectivo esperado = efectivo inicial + {{ resumen.total_efectivo|pesos }} en ventas − {{ resumen.compras_efectivo|pesos }} pagados a clientes.
-       Después del cierre no se pueden registrar más ventas hoy.</p>
-    <form method="post" data-confirmar="Con la caja cerrada no se pueden registrar más ventas en el local ni pagar compras en efectivo hasta mañana (o hasta que el administrador la reabra)."
-          data-confirmar-titulo="¿Cerrar la caja de hoy?" data-confirmar-boton="Cerrar caja">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Cerrar caja</button>
-        <a href="{% url 'ventas:lista_ventas' %}">Cancelar</a>
-    </form>
+            <details class="contar-billetes">
+                <summary>{% icono "dinero" %} Contar por billetes y monedas</summary>
+                <p class="dato">Escribe cuántos hay de cada uno; el total se calcula solo.</p>
+                <div class="contar-grilla">
+                    {% for valor in billetes %}<label>Billete {{ valor|pesos }} <input type="number" min="0" step="1" data-denominacion="{{ valor }}" inputmode="numeric"></label>{% endfor %}
+                    {% for valor in monedas %}<label>Moneda {{ valor|pesos }} <input type="number" min="0" step="1" data-denominacion="{{ valor }}" inputmode="numeric"></label>{% endfor %}
+                </div>
+                <p><strong>Total contado: <span data-total-contado>$0</span></strong>
+                   <button type="button" class="boton-secundario boton-chico" data-usar-contado>{% icono "guardar" %} Usar este total</button></p>
+            </details>
+
+            <div class="acciones-formulario">
+                <button type="submit">{% icono "cerrar-caja" %} Cerrar caja</button>
+                <a class="boton boton-secundario" href="{% url 'ventas:caja' %}">{% icono "cancelar" %} Cancelar</a>
+            </div>
+        </form>
+    </div>
 {% endblock %}
+
+{% block scripts %}<script src="{% static 'js/caja.js' %}" defer></script>{% endblock %}
