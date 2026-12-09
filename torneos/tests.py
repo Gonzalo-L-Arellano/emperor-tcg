@@ -317,6 +317,33 @@ class VistasTorneoTests(DatosBase):
         self.assertFalse(self.client.session.get("carrito_pos"))
 
 
+class YaInscritoTests(DatosBase):
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
+    def test_tarjeta_y_ficha_dicen_ya_inscrito(self):
+        inscribir_en_tienda(self.torneo, self.vendedor, Venta.MedioPago.EFECTIVO, jugador=self.jugadores[0])
+        self.client.force_login(self.jugadores[0])
+        for url in (reverse("torneos:lista_torneos"), reverse("inicio")):
+            respuesta = self.client.get(url)
+            self.assertContains(respuesta, "Ya inscrito", msg_prefix=url)
+            self.assertNotContains(respuesta, "Inscribirme<span", msg_prefix=url)
+        self.assertContains(self.client.get(reverse("torneos:detalle_torneo", args=[self.torneo.pk])), "Ya estás inscrito")
+        # Con inscripciones cerradas sigue diciendo que está inscrito
+        Torneo.objects.filter(pk=self.torneo.pk).update(estado=Torneo.Estado.CERRADO)
+        self.assertContains(self.client.get(reverse("torneos:detalle_torneo", args=[self.torneo.pk])), "Ya estás inscrito")
+
+    def test_otro_cliente_y_visitante_ven_inscribirme(self):
+        inscribir_en_tienda(self.torneo, self.vendedor, Venta.MedioPago.EFECTIVO, jugador=self.jugadores[0])
+        self.assertNotContains(self.client.get(reverse("torneos:lista_torneos")), "Ya inscrito")
+        otro = Usuario.objects.create_user("otro", password="x", email_verificado=True)
+        self.client.force_login(otro)
+        respuesta = self.client.get(reverse("torneos:lista_torneos"))
+        self.assertNotContains(respuesta, "Ya inscrito")
+        self.assertContains(respuesta, "Inscribirme")
+
+
 class RecordatorioTests(DatosBase):
     def setUp(self):
         super().setUp()

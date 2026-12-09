@@ -26,11 +26,11 @@
 
         <aside class="tarjeta torneo-inscripcion" id="inscripcion">
             <h2>{% icono "inscribir" %} Inscripción</h2>
-            {% if torneo.estado != "ABIERTO" %}
-                <p class="texto-vacio">{% if torneo.estado == "FINALIZADO" %}Este torneo ya se jugó.{% elif torneo.estado == "SUSPENDIDO" %}Este torneo fue suspendido.{% else %}Las inscripciones están cerradas.{% endif %}</p>
-            {% elif ya_inscrito %}
+            {% if ya_inscrito and torneo.estado == "ABIERTO" or ya_inscrito and torneo.estado == "CERRADO" %}
                 <p class="mensaje success">{% icono "confirmar" %} <strong>Ya estás inscrito.</strong> Te esperamos el {{ torneo.fecha_hora|date:"l d/m \a \l\a\s H:i" }}.</p>
                 <a class="boton boton-secundario" href="{% url 'ventas:mis_compras' %}">{% icono "comprobante" %} Ver mi inscripción</a>
+            {% elif torneo.estado != "ABIERTO" %}
+                <p class="texto-vacio">{% if torneo.estado == "FINALIZADO" %}Este torneo ya se jugó.{% elif torneo.estado == "SUSPENDIDO" %}Este torneo fue suspendido.{% else %}Las inscripciones están cerradas.{% endif %}</p>
             {% elif not torneo.cupos_disponibles %}
                 <p class="texto-vacio">No quedan cupos para este torneo.</p>
             {% elif not user.is_authenticated %}

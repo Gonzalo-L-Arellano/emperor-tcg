@@ -10,7 +10,7 @@ from cuentas.permisos import solo_administrador, solo_personal
 from ventas import caja
 
 from .forms import InscribirForm, SuspenderForm, TorneoForm
-from .models import Torneo
+from .models import Torneo, torneos_inscritos
 from .servicios import (
     TorneoError, actualizar_torneo, calcular_premios, cerrar_inscripciones, crear_torneo, guardar_reparto,
     inscribir_en_tienda, registrar_resultados, suspender_torneo,
@@ -39,6 +39,7 @@ def lista_torneos(request):
         "pagina": paginar(request, lista, por_defecto=12, opciones=OPCIONES_GRILLA),
         "total_proximos": proximos.count(),
         "total_anteriores": anteriores.count(),
+        "ids_inscritos": torneos_inscritos(request.user),  # la tarjeta muestra «Ya inscrito»
     }
     return render(request, "torneos/lista_torneos.html", contexto)
 

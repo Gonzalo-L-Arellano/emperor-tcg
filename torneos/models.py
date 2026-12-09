@@ -131,3 +131,12 @@ class Inscripcion(models.Model):
         if self.jugador:
             return self.jugador.get_full_name() or self.jugador.username
         return self.nombre_jugador
+
+
+def torneos_inscritos(usuario):
+    """Ids de los torneos donde `usuario` tiene una inscripción vigente (pagada). Vacío si no inició sesión."""
+    if not usuario.is_authenticated:
+        return set()
+    return set(
+        Inscripcion.objects.filter(jugador=usuario, venta__estado=Venta.Estado.PAGADA).values_list("torneo_id", flat=True)
+    )

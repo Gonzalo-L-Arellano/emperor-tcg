@@ -3187,3 +3187,13 @@ td.folio,
 .folio {
     white-space: nowrap;
 }
+
+
+/* Torneo donde el cliente ya está inscrito: botón verde, distinto de «Inscribirme» */
+.boton.boton-inscrito,
+.boton.boton-inscrito:hover {
+    background: rgba(47, 210, 122, 0.14);
+    border-color: var(--exito);
+    color: var(--exito);
+    box-shadow: none;
+}
