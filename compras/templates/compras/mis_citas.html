@@ -5,7 +5,11 @@
 
 {% block contenido %}
     <h1>Mis visitas</h1>
-    <p class="acciones"><a class="boton" href="{% url 'compras:agendar' %}">{% icono "calendario" %} Agendar visita</a> <a class="boton boton-secundario" href="{% url 'compras:se_busca' %}">{% icono "se-busca" %} Cartas que busca la tienda</a></p>
+    <p>Visitas que agendaste para venderle a la tienda cartas que busca. Puedes cancelar las que aún no se atienden.</p>
+    <div class="acciones barra-acciones">
+        <a class="boton" href="{% url 'compras:agendar' %}">{% icono "calendario" %} Agendar visita</a>
+        <a class="boton boton-secundario" href="{% url 'compras:se_busca' %}">{% icono "se-busca" %} Cartas que busca la tienda</a>
+    </div>
 
     <table>
         <thead><tr><th>Fecha</th><th>Cartas que traes</th><th>Estado</th><th></th></tr></thead>

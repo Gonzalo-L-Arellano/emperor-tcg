@@ -3205,3 +3205,8 @@ body.filtrando #contenido .grilla-torneos {
     opacity: 0.55;
     transition: opacity 0.15s;
 }
+
+/* Fila de botones sobre una tabla o lista: separada del texto y de lo que viene abajo */
+.barra-acciones {
+    margin: 1.25rem 0 1.75rem;
+}
