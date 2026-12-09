@@ -328,6 +328,25 @@ class VistasInventarioTests(DatosBase):
         self.producto.refresh_from_db()
         self.assertFalse(self.producto.activo)
 
+    def test_dado_de_baja_se_ve_aparte_y_se_reactiva(self):
+        self.client.force_login(self.admin)
+        url = reverse("inventario:cambiar_estado_producto", args=[self.producto.pk])
+        self.client.post(url, {"activar": "0"})
+        lista = reverse("inventario:lista_productos")
+        self.assertNotIn(self.producto, self.client.get(lista).context["pagina"])
+        respuesta = self.client.get(lista, {"estado": "baja"})
+        self.assertEqual(list(respuesta.context["pagina"]), [self.producto])
+        self.assertContains(respuesta, "Reactivar")
+        self.client.post(url, {"activar": "1"})
+        self.producto.refresh_from_db()
+        self.assertTrue(self.producto.activo)
+        # El vendedor no ve los dados de baja (solo el administrador los reactiva)
+        self.client.force_login(self.vendedor)
+        self.client.post(url, {"activar": "0"})  # sin permiso: no cambia
+        self.producto.refresh_from_db()
+        self.assertTrue(self.producto.activo)
+        self.assertIn(self.producto, self.client.get(lista, {"estado": "baja"}).context["pagina"])
+
     def test_crear_carta_normaliza_codigo(self):
         self.client.force_login(self.vendedor)
         self.client.post(

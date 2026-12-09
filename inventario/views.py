@@ -49,8 +49,12 @@ def _puede_qr(usuario):
 
 
 def _productos_filtrados(request):
-    """Producto activo según los filtros de la lista (los usa también la exportación a Excel)."""
-    productos = productos_de_tienda().filter(activo=True).select_related("categoria", "expansion")
+    """Productos según los filtros de la lista (los usa también la exportación a Excel).
+
+    Por defecto, solo los activos. El administrador puede ver los dados de baja (`?estado=baja`) para reactivarlos.
+    """
+    dados_de_baja = request.GET.get("estado") == "baja" and request.user.es_administrador
+    productos = productos_de_tienda().filter(activo=not dados_de_baja).select_related("categoria", "expansion")
 
     busqueda = request.GET.get("busqueda", "").strip()
     alerta = request.GET.get("alerta")
@@ -132,8 +136,10 @@ def cambiar_estado_producto(request, pk):
     producto = get_object_or_404(Producto, pk=pk)
     producto.activo = estado_pedido(request, producto.activo)
     producto.save(update_fields=["activo"])
-    estado = "reactivado" if producto.activo else "dado de baja"
-    messages.success(request, f"Producto {producto.sku} {estado}.")
+    if producto.activo:
+        messages.success(request, f"Producto {producto.sku} reactivado: vuelve al inventario y a la venta.")
+    else:
+        messages.success(request, f"Producto {producto.sku} dado de baja. Puedes reactivarlo desde «Dados de baja».")
     return redirect("inventario:lista_productos")
 
 

@@ -60,6 +60,14 @@
                 <option value="bloqueado" {% if request.GET.venta == "bloqueado" %}selected{% endif %}>Bloqueados (categoría o expansión)</option>
             </select>
         </label>
+        {% if user.es_administrador %}
+            <label class="campo-filtro">Mostrar
+                <select name="estado">
+                    <option value="">Productos activos</option>
+                    <option value="baja" {% if request.GET.estado == "baja" %}selected{% endif %}>Dados de baja</option>
+                </select>
+            </label>
+        {% endif %}
         <button type="submit">{% icono "filtro" %} Filtrar</button>
         <a class="boton boton-secundario" href="{% url 'inventario:lista_productos' %}">{% icono "limpiar" %} Limpiar filtros</a>
     </form>
@@ -97,19 +105,30 @@
                     </td>
                     <td class="acciones-columna">
                         <div class="acciones">
+                        {% if not producto.activo %}
+                            <span class="estado estado-peligro">De baja</span>
+                            <form method="post" action="{% url 'inventario:cambiar_estado_producto' producto.pk %}"
+                                  data-confirmar="{{ producto.nombre }} vuelve al inventario y, si su categoría y expansión están activas, a la venta en la tienda y el POS."
+                                  data-confirmar-titulo="¿Reactivar este producto?" data-confirmar-boton="Reactivar">
+                                {% csrf_token %}
+                                <input type="hidden" name="activar" value="1">
+                                <button type="submit" class="boton-chico">{% icono "activar" %} Reactivar</button>
+                            </form>
+                        {% else %}
                             <a class="boton boton-chico" href="{% url 'inventario:movimiento_producto' producto.pk %}" title="Registrar entrada, salida o ajuste">{% icono "stock" %} Stock</a>
                             {% if producto.stock %}<a class="boton boton-secundario boton-chico" href="{% url 'inventario:crear_apertura' %}?producto={{ producto.pk }}" title="Abrir para sacar cartas sueltas">{% icono "abrir" %} Abrir</a>{% endif %}
                             {% if user.es_administrador %}
                                 <a class="boton boton-secundario boton-chico" href="{% url 'inventario:editar_producto' producto.pk %}">{% icono "editar" %} Editar</a>
                                 <a class="boton boton-secundario boton-chico" href="{% url 'inventario:kardex_producto' producto.pk %}">{% icono "kardex" %} Kardex</a>
                                 <form method="post" action="{% url 'inventario:cambiar_estado_producto' producto.pk %}"
-                                      data-confirmar="{{ producto.nombre }} dejará de aparecer en el inventario y en la tienda. Su historial se conserva."
+                                      data-confirmar="{{ producto.nombre }} dejará de aparecer en el inventario y en la tienda. Su historial se conserva y puedes reactivarlo desde «Mostrar: Dados de baja»."
                                       data-confirmar-titulo="¿Dar de baja este producto?" data-confirmar-boton="Dar de baja" data-confirmar-peligro>
                                     {% csrf_token %}
                                     <input type="hidden" name="activar" value="0">
                                     <button type="submit" class="boton-peligro boton-chico">{% icono "baja" %} Dar de baja</button>
                                 </form>
                             {% endif %}
+                        {% endif %}
                         </div>
                     </td>
                 </tr>
