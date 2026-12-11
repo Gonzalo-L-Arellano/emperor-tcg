@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Compra {{ compra.folio }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <ol class="migas no-imprimir"><li><a href="{% url 'compras:lista_compras' %}">Compras a clientes</a></li><li>{{ compra.folio }}</li></ol>
+    <h1>Emperor TCG</h1>
+    <p>Av. Apoquindo 5681, Las Condes</p>
+    <p>
+        <strong>Comprobante de compra {{ compra.folio }}</strong><br>
+        {{ compra.fecha|date:"l d/m/Y"|capfirst }} a las {{ compra.fecha|time:"H:i" }} · Pagado con {{ compra.get_medio_pago_display|lower }}<br>
+        Vendedor (cliente): {{ compra.cliente.get_full_name|default:compra.cliente.username }}<br>
+        Registró: {{ compra.registrada_por.username }}
+    </p>
+
+    <table>
+        <thead><tr><th>Carta</th><th>Estado</th><th>Cant.</th><th>Precio c/u</th><th>Subtotal</th></tr></thead>
+        <tbody>
+            {% for detalle in detalles %}
+                <tr>
+                    <td>{{ detalle.stock_carta.carta }}</td>
+                    <td>{{ detalle.stock_carta.get_estado_display }}</td>
+                    <td>{{ detalle.cantidad }}</td>
+                    <td>{{ detalle.precio_unitario|pesos }}</td>
+                    <td>{{ detalle.subtotal|pesos }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <p><strong>Total pagado: {{ compra.total|pesos }}</strong></p>
+    {% if compra.observacion %}<p>Observación: {{ compra.observacion }}</p>{% endif %}
+
+    <div class="acciones no-imprimir">
+        <button type="button" class="boton-secundario" onclick="window.print()">{% icono "imprimir" %} Imprimir</button>
+        <a class="boton boton-secundario" href="{% url 'compras:lista_compras' %}">{% icono "compra-cliente" %} Compras registradas</a>
+        <a class="boton boton-secundario" href="{% url 'compras:agenda' %}">{% icono "calendario" %} Agenda</a>
+    </div>
+{% endblock %}

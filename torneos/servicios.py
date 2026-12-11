@@ -13,14 +13,12 @@ Inscripción web (para cuando exista Webpay en `tienda`):
 
 from django.db import transaction
 
-from inventario.models import Categoria, MovimientoStock, Producto
+from inventario.models import CATEGORIA_INSCRIPCIONES, Categoria, MovimientoStock, Producto
 from inventario.stock import StockInsuficiente, ajustar_stock, registrar_movimiento
 from ventas.models import Venta
 from ventas.servicios import VentaError, anular_venta, crear_venta, crear_venta_pendiente
 
 from .models import Inscripcion, RepartoPremio, Torneo
-
-CATEGORIA_INSCRIPCIONES = "Inscripciones de torneo"
 
 
 class TorneoError(Exception):
@@ -208,7 +206,11 @@ def registrar_resultados(torneo, posiciones):
 
 @transaction.atomic
 def suspender_torneo(torneo, usuario, motivo):
-    """Anula todas las inscripciones (las web quedan para reembolso) y devuelve los premios al inventario."""
+    """Anula todas las inscripciones y devuelve los premios al inventario.
+
+    Las inscripciones pagadas (en la tienda o en la web) quedan en «Reembolsos»: ahí se registra cómo se
+    devolvió el dinero a cada jugador; lo devuelto en efectivo se resta de la caja de ese día.
+    """
     if not motivo.strip():
         raise TorneoError("Indique el motivo de la suspensión.")
     torneo = _bloquear(torneo)
@@ -218,10 +220,7 @@ def suspender_torneo(torneo, usuario, motivo):
         venta = inscripcion.venta
         if venta.estado == Venta.Estado.ANULADA:
             continue
-        estaba_pagada = venta.estado == Venta.Estado.PAGADA
         anular_venta(venta, usuario, f"Torneo suspendido: {motivo}")
-        if estaba_pagada and venta.canal == Venta.Canal.WEB:
-            Venta.objects.filter(pk=venta.pk).update(requiere_reembolso=True)
 
     if torneo.premios_apartados:
         registrar_movimiento(

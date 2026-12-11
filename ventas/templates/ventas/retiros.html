@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Retiros en tienda · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Retiros en tienda</h1>
+            <p class="subtitulo">Compras web pagadas que el cliente retira en el local. Marca «Lista para retiro» cuando saques el pedido de bodega (el cliente recibe un correo) y «Entregar» cuando lo retire. Queda registrado quién hizo cada paso.</p>
+        </div>
+    </div>
+
+    <ul class="pestanas">
+        <li><a href="?estado=pendientes" {% if estado == "pendientes" %}aria-current="page"{% endif %}>{% icono "reloj" %} Pendientes <span class="contador">{{ conteo.preparar|add:conteo.lista }}</span></a></li>
+        <li><a href="?estado=preparar" {% if estado == "preparar" %}aria-current="page"{% endif %}>{% icono "caja-producto" %} Por preparar <span class="contador">{{ conteo.preparar }}</span></a></li>
+        <li><a href="?estado=lista" {% if estado == "lista" %}aria-current="page"{% endif %}>{% icono "campana" %} Listos para retiro <span class="contador">{{ conteo.lista }}</span></a></li>
+        <li><a href="?estado=entregada" {% if estado == "entregada" %}aria-current="page"{% endif %}>{% icono "entregar" %} Entregados</a></li>
+        <li><a href="?estado=todos" {% if estado == "todos" %}aria-current="page"{% endif %}>{% icono "lista" %} Todos</a></li>
+    </ul>
+
+    <form method="get" class="filtros">
+        <input type="hidden" name="estado" value="{{ estado }}">
+        <label class="campo-filtro campo-filtro-ancho">Buscar <input type="search" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Folio, nombre o correo del cliente"></label>
+        <label class="campo-filtro">Compra desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
+        <label class="campo-filtro">Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="?estado={{ estado }}">{% icono "limpiar" %} Limpiar filtros</a>
+    </form>
+
+    <table>
+        <thead><tr><th>Folio</th><th>Compra</th><th>Cliente</th><th class="numero">Total</th><th>Estado</th><th>Preparó</th><th>Entregó</th><th class="acciones-columna">Acciones</th></tr></thead>
+        <tbody>
+            {% for venta in pagina %}
+                <tr>
+                    <td class="folio"><strong>{{ venta.folio }}</strong></td>
+                    <td>{{ venta.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ venta.nombre_cliente|default:"—" }}{% if venta.cliente.email %}<br><small>{{ venta.cliente.email }}</small>{% endif %}</td>
+                    <td class="numero">{{ venta.total|pesos }}</td>
+                    <td>
+                        {% if venta.entregada %}<span class="estado estado-ok">Entregada</span> <small>{{ venta.fecha_entrega|date:"d/m H:i" }}</small>
+                        {% elif venta.fecha_lista_retiro %}<span class="estado estado-aviso">Lista para retiro</span> <small>desde {{ venta.fecha_lista_retiro|date:"d/m H:i" }}</small>
+                        {% else %}<span class="estado estado-peligro">Por preparar</span>{% endif %}
+                    </td>
+                    <td>{{ venta.preparada_por.username|default:"—" }}</td>
+                    <td>{{ venta.entregada_por.username|default:"—" }}</td>
+                    <td class="acciones-columna">
+                        <div class="acciones">
+                            {% if not venta.entregada %}
+                                {% if not venta.fecha_lista_retiro %}
+                                    <form method="post" action="{% url 'ventas:marcar_lista' venta.pk %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="boton-chico boton-secundario" title="Ya saqué el pedido de bodega: avisar al cliente">{% icono "campana" %} Lista para retiro</button>
+                                    </form>
+                                {% endif %}
+                                <form method="post" action="{% url 'ventas:entregar' venta.pk %}"
+                                      data-confirmar="Queda registrado que entregaste el pedido {{ venta.folio }} al cliente." data-confirmar-titulo="¿Entregar el pedido?" data-confirmar-boton="Entregar">
+                                    {% csrf_token %}
+                                    <button type="submit" class="boton-chico boton-exito">{% icono "entregar" %} Entregar</button>
+                                </form>
+                            {% endif %}
+                            <a class="boton boton-secundario boton-chico" href="{% url 'ventas:detalle_venta' venta.pk %}">{% icono "comprobante" %} Ver pedido</a>
+                        </div>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8">No hay pedidos con estos filtros.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include "_paginacion.html" %}
+{% endblock %}

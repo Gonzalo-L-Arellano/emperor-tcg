@@ -1,0 +1,122 @@
+{% load static %}
+{# Diseño del panel de gestión (personal). Mismos bloques que base_publica.html #}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block titulo %}Gestión · Emperor TCG{% endblock %}</title>
+    <link rel="icon" href="{% static 'img/logo.png' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Tektur:wght@700&display=swap">
+    {# estilos.css trae los componentes; gestion.css los pasa a tema claro #}
+    <link rel="stylesheet" href="{% static 'css/estilos.css' %}">
+    <link rel="stylesheet" href="{% static 'css/gestion.css' %}">
+    {# Validación de formularios y ventanas de confirmación (funcionan sin estos scripts; son una ayuda) #}
+    <script src="{% static 'js/validaciones.js' %}" defer></script>
+    <script src="{% static 'js/confirmaciones.js' %}" defer></script>
+    <script src="{% static 'js/filtros.js' %}" defer></script>
+    <script src="{% static 'js/calendario.js' %}" defer></script>
+    <script src="{% static 'js/interfaz.js' %}" defer></script>
+    {% block head_extra %}{% endblock %}
+</head>
+<body class="gestion">
+    <a class="saltar" href="#contenido">Ir al contenido</a>
+    <div class="gestion-marco">
+        <aside class="gestion-menu no-imprimir">
+            <a href="{% url 'gestion:inicio' %}" class="gestion-marca">
+                <img src="{% static 'img/logo.png' %}" alt="" width="38" height="38">
+                <span><strong>EMPEROR TCG</strong><small>GESTIÓN</small></span>
+            </a>
+            <nav aria-label="Menú de gestión">
+                {% with m=menu_activo %}
+                <a href="{% url 'gestion:inicio' %}" {% if m == "inicio" %}aria-current="page"{% endif %}>{% icono "inicio" %} Inicio</a>
+
+                <span class="gestion-grupo">Ventas</span>
+                <a href="{% url 'ventas:pos' %}" {% if m == "pos" %}aria-current="page"{% endif %}>{% icono "pos" %} Punto de venta</a>
+                <a href="{% url 'ventas:lista_ventas' %}" {% if m == "ventas" %}aria-current="page"{% endif %}>{% icono "venta" %} Ventas</a>
+                <a href="{% url 'ventas:caja' %}" {% if m == "caja" %}aria-current="page"{% endif %}>{% icono "caja" %} Caja{% if menu_estado_caja %} <span class="gestion-estado-caja estado-caja-{{ menu_estado_caja.clave }}" title="{{ menu_estado_caja.texto }}">{{ menu_estado_caja.corto }}</span>{% endif %}</a>
+                <a href="{% url 'ventas:retiros' %}" {% if m == "retiros" %}aria-current="page"{% endif %}>{% icono "retiro-tienda" %} Retiros en tienda{% if aviso_retiros %} <span class="gestion-aviso" title="Pedidos por preparar">{{ aviso_retiros }}</span>{% endif %}</a>
+                {% if user.es_administrador %}
+                    <a href="{% url 'ventas:reembolsos' %}" {% if m == "reembolsos" %}aria-current="page"{% endif %}>{% icono "reembolso" %} Reembolsos{% if aviso_reembolsos %} <span class="gestion-aviso" title="Reembolsos pendientes">{{ aviso_reembolsos }}</span>{% endif %}</a>
+                {% endif %}
+
+                <span class="gestion-grupo">Clientes</span>
+                <a href="{% url 'gestion:clientes' %}" {% if m == "clientes" %}aria-current="page"{% endif %}>{% icono "clientes" %} Clientes</a>
+                <a href="{% url 'compras:agenda' %}" {% if m == "agenda" %}aria-current="page"{% endif %}>{% icono "calendario" %} Agenda de visitas</a>
+                <a href="{% url 'compras:lista_compras' %}" {% if m == "compras" %}aria-current="page"{% endif %}>{% icono "compra-cliente" %} Compras a clientes</a>
+                {% if user.es_administrador %}
+                    <a href="{% url 'compras:lista_buscadas' %}" {% if m == "buscadas" %}aria-current="page"{% endif %}>{% icono "se-busca" %} Cartas buscadas</a>
+                {% endif %}
+
+                <span class="gestion-grupo">Inventario</span>
+                <a href="{% url 'inventario:lista_cartas' %}" {% if m == "cartas" %}aria-current="page"{% endif %}>{% icono "cartas" %} Cartas sueltas</a>
+                <a href="{% url 'inventario:lista_productos' %}" {% if m == "productos" %}aria-current="page"{% endif %}>{% icono "caja-producto" %} Producto sellado</a>
+                <a href="{% url 'inventario:lista_aperturas' %}" {% if m == "aperturas" %}aria-current="page"{% endif %}>{% icono "abrir" %} Aperturas de sellado</a>
+                {% if user.es_administrador %}
+                    <a href="{% url 'inventario:lista_recepciones' %}" {% if m == "recepciones" %}aria-current="page"{% endif %}>{% icono "recepcion" %} Recepciones</a>
+                    <a href="{% url 'inventario:lista_proveedores' %}" {% if m == "proveedores" %}aria-current="page"{% endif %}>{% icono "proveedor" %} Proveedores</a>
+                    <a href="{% url 'inventario:lista_movimientos' %}" {% if m == "movimientos" %}aria-current="page"{% endif %}>{% icono "stock" %} Movimientos de stock</a>
+                    <a href="{% url 'inventario:historial_precios' %}" {% if m == "precios" %}aria-current="page"{% endif %}>{% icono "grafico" %} Historial de precios</a>
+                    <a href="{% url 'inventario:lista_expansiones' %}" {% if m == "expansiones" %}aria-current="page"{% endif %}>{% icono "carpeta" %} Expansiones</a>
+                    <a href="{% url 'inventario:lista_categorias' %}" {% if m == "categorias" %}aria-current="page"{% endif %}>{% icono "etiqueta" %} Categorías</a>
+                    <a href="{% url 'inventario:importar_cartas' %}" {% if m == "importar" %}aria-current="page"{% endif %}>{% icono "importar" %} Importar Excel</a>
+                {% endif %}
+                {% if user.es_administrador or perms.inventario.imprimir_qr %}
+                    <a href="{% url 'inventario:seleccionar_qr' %}" {% if m == "qr" %}aria-current="page"{% endif %}>{% icono "qr" %} Etiquetas QR</a>
+                {% endif %}
+
+                <span class="gestion-grupo">Torneos</span>
+                <a href="{% url 'gestion:torneos' %}" {% if m == "torneos" %}aria-current="page"{% endif %}>{% icono "torneo" %} Torneos</a>
+
+                {% if user.es_vendedor %}
+                    <span class="gestion-grupo">Mi cuenta</span>
+                    <a href="{% url 'gestion:mis_solicitudes' %}" {% if m == "mis_solicitudes" %}aria-current="page"{% endif %}>{% icono "solicitud" %} Mis solicitudes</a>
+                {% endif %}
+
+                {% if user.es_administrador %}
+                    <span class="gestion-grupo">Administración</span>
+                    <a href="{% url 'gestion:solicitudes' %}" {% if m == "solicitudes" %}aria-current="page"{% endif %}>{% icono "solicitud" %} Solicitudes{% if aviso_solicitudes %} <span class="gestion-aviso" title="Solicitudes por revisar">{{ aviso_solicitudes }}</span>{% endif %}</a>
+                    <a href="{% url 'reportes:panel' %}" {% if m == "reportes" %}aria-current="page"{% endif %}>{% icono "reportes" %} Reportes</a>
+                    <a href="{% url 'cuentas:vendedores' %}" {% if m == "vendedores" %}aria-current="page"{% endif %}>{% icono "nuevo-usuario" %} Vendedores</a>
+                {% endif %}
+                {% endwith %}
+            </nav>
+            <div class="gestion-cuenta">
+                <a href="{% url 'inicio' %}" class="gestion-tienda">{% icono "tienda" %} Ver tienda pública</a>
+                <a href="{% url 'cuentas:perfil' %}" {% if menu_activo == "perfil" %}aria-current="page"{% endif %}>{% icono "usuario" %} <span>{{ user.get_full_name|default:user.username }}<br><small>{{ user.get_rol_display }}</small></span></a>
+                <form method="post" action="{% url 'cuentas:logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="gestion-salir">{% icono "salir" %} Cerrar sesión</button>
+                </form>
+            </div>
+        </aside>
+
+        <div class="gestion-area">
+            <header class="gestion-cabecera no-imprimir">
+                <form method="get" action="{% url 'gestion:buscar' %}" class="gestion-buscador" role="search">
+                    <label for="buscar-general" class="sr-only">Buscar en todo el sistema</label>
+                    {% icono "buscar" "gestion-buscador-icono" %}
+                    <input type="search" id="buscar-general" name="q" value="{{ busqueda_general|default:'' }}" placeholder="Buscar folio (V-, C-, T-), carta, producto, cliente o torneo…">
+                </form>
+                <span class="gestion-fecha">{% icono "calendario" %} {% now "l d/m/Y" %}</span>
+                <a href="{% url 'ventas:pos' %}" class="boton boton-chico">{% icono "agregar" %} Nueva venta</a>
+            </header>
+
+            {% if messages %}
+                <ul class="mensajes">
+                    {% for message in messages %}
+                        <li class="mensaje {{ message.tags }}">{{ message }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+
+            <main id="contenido" class="{% block clase_main %}contenido{% endblock %}">
+                {% block contenido %}{% endblock %}
+            </main>
+        </div>
+    </div>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

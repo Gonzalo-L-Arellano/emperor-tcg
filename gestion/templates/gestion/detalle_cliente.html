@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}{{ cliente.username }} · Clientes{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'gestion:clientes' %}">Clientes</a></li><li>{{ cliente.username }}</li></ol>
+            <h1>{{ cliente.get_full_name|default:cliente.username }}</h1>
+        </div>
+        <div class="acciones">
+            {% if cliente.email %}<a class="boton boton-secundario" href="mailto:{{ cliente.email }}">{% icono "correo" %} Escribir correo</a>{% endif %}
+            <a class="boton boton-secundario" href="{% url 'gestion:clientes' %}">{% icono "volver" %} Volver a clientes</a>
+        </div>
+    </div>
+
+    <dl>
+        <dt>Usuario</dt><dd>{{ cliente.username }}{% if not cliente.is_active %} <span class="estado estado-peligro">Inactivo</span>{% endif %}</dd>
+        <dt>Correo</dt><dd>{% if cliente.email %}<a href="mailto:{{ cliente.email }}">{{ cliente.email }}</a>{% else %}—{% endif %}</dd>
+        <dt>Teléfono</dt><dd>{{ cliente.telefono|default:"—" }}</dd>
+        <dt>Cliente desde</dt><dd>{{ cliente.date_joined|date:"d/m/Y" }}</dd>
+    </dl>
+
+    <div class="resumen">
+        <div class="resumen-tarjeta"><strong>{{ resumen.cantidad_compras }}</strong><span>Compras pagadas</span></div>
+        <div class="resumen-tarjeta"><strong>{{ resumen.total_comprado|pesos }}</strong><span>Total comprado</span></div>
+        <div class="resumen-tarjeta"><strong>{{ visitas_pendientes }}</strong><span>Visitas agendadas</span></div>
+        <div class="resumen-tarjeta"><strong>{{ deseos|length }}</strong><span>Cartas en su lista de deseos</span></div>
+    </div>
+
+    <h2>Compras</h2>
+    <table>
+        <thead><tr><th>Folio</th><th>Fecha</th><th>Canal</th><th>Estado</th><th>Entrega</th><th>Total</th></tr></thead>
+        <tbody>
+            {% for venta in ventas %}
+                <tr>
+                    <td><a href="{% url 'ventas:detalle_venta' venta.pk %}">{{ venta.folio }}</a></td>
+                    <td>{{ venta.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ venta.get_canal_display }}</td>
+                    <td>{{ venta.get_estado_display }}{% if venta.requiere_reembolso and not venta.reembolsada %} <span class="estado estado-peligro">Reembolso pendiente</span>{% endif %}</td>
+                    <td>{% if venta.canal != "WEB" %}En el local{% elif venta.inscripcion %}Inscripción a torneo{% elif venta.entregada %}Entregada{% elif venta.fecha_lista_retiro %}Lista para retiro{% elif venta.estado == "PAGADA" %}En preparación{% else %}—{% endif %}</td>
+                    <td>{{ venta.total|pesos }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="6">Sin compras.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Visitas para vender cartas</h2>
+    <table>
+        <thead><tr><th>Fecha</th><th>Cartas</th><th>Estado</th><th>Atendió o cerró</th></tr></thead>
+        <tbody>
+            {% for cita in citas %}
+                <tr>
+                    <td>{{ cita.fecha_hora|date:"D d/m/Y \a \l\a\s H:i" }}</td>
+                    <td>{% for item in cita.items.all %}{{ item.cantidad }} x {{ item.carta_buscada.carta }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+                    <td>{{ cita.get_estado_display }}</td>
+                    <td>{% if cita.cancelada_por_el_cliente %}El cliente{% else %}{{ cita.cerrada_por.username|default:"—" }}{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4">Sin visitas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% if compras_tienda %}
+        <h2>Cartas que vendió a la tienda</h2>
+        <table>
+            <thead><tr><th>Folio</th><th>Fecha</th><th>Pago</th><th>Total pagado</th></tr></thead>
+            <tbody>
+                {% for compra in compras_tienda %}
+                    <tr>
+                        <td><a href="{% url 'compras:detalle_compra' compra.pk %}">{{ compra.folio }}</a></td>
+                        <td>{{ compra.fecha|date:"d/m/Y" }}</td>
+                        <td>{{ compra.get_medio_pago_display }}</td>
+                        <td>{{ compra.total|pesos }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    {% if inscripciones %}
+        <h2>Torneos</h2>
+        <table>
+            <thead><tr><th>Torneo</th><th>Fecha</th><th>Inscripción</th></tr></thead>
+            <tbody>
+                {% for inscripcion in inscripciones %}
+                    <tr>
+                        <td><a href="{% url 'torneos:gestionar_torneo' inscripcion.torneo.pk %}">{{ inscripcion.torneo.nombre }}</a></td>
+                        <td>{{ inscripcion.torneo.fecha_hora|date:"d/m/Y" }}</td>
+                        <td>{{ inscripcion.venta.get_estado_display }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    {% if deseos %}
+        <h2>Lista de deseos</h2>
+        <table>
+            <thead><tr><th>Carta</th><th>Agregada</th><th>Aviso</th></tr></thead>
+            <tbody>
+                {% for deseo in deseos %}
+                    <tr>
+                        <td><a href="{% url 'inventario:detalle_carta' deseo.carta.pk %}">{{ deseo.carta.codigo }} {{ deseo.carta.nombre }}</a></td>
+                        <td>{{ deseo.fecha|date:"d/m/Y" }}</td>
+                        <td>{% if deseo.esperando_stock %}Esperando stock{% else %}Avisado {{ deseo.fecha_aviso|date:"d/m/Y"|default:"" }}{% endif %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+{% endblock %}

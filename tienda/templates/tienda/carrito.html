@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Carrito · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>{% icono "carrito" %} Tu carrito</h1>
+
+    {% if lineas %}
+        {% if falta_stock %}
+            <p class="mensaje warning">Algunos ítems ya no tienen el stock que pediste. Ajusta la cantidad o quítalos para poder pagar.</p>
+        {% endif %}
+
+        <table>
+            <thead>
+                <tr><th><span class="sr-only">Imagen</span></th><th>Ítem</th><th>Precio</th><th>Cantidad</th><th>Subtotal</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for linea in lineas %}
+                    <tr>
+                        <td>
+                            {% if linea.producto %}
+                                {% if linea.producto.imagen %}<img src="{{ linea.producto.imagen.url }}" alt="" class="miniatura" loading="lazy">{% else %}<span class="miniatura" aria-hidden="true"></span>{% endif %}
+                            {% else %}
+                                {% if linea.stock_carta.carta.imagen %}<img src="{{ linea.stock_carta.carta.imagen.url }}" alt="" class="miniatura miniatura-carta" loading="lazy">{% else %}<span class="miniatura miniatura-carta" aria-hidden="true"></span>{% endif %}
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if linea.producto %}
+                                <a href="{% url 'tienda:detalle_producto' linea.producto.pk %}">{{ linea.descripcion }}</a>
+                            {% else %}
+                                <a href="{% url 'tienda:detalle_carta' linea.stock_carta.carta_id %}">{{ linea.descripcion }}</a>
+                            {% endif %}
+                            {% if linea.falta_stock %}
+                                <br><span class="aviso-stock">{% if linea.stock_disponible %}Solo quedan {{ linea.stock_disponible }}{% else %}Sin stock{% endif %}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ linea.item.precio|pesos }}</td>
+                        <td>
+                            <form method="post" action="{% url 'tienda:cambiar_cantidad' linea.pk %}" class="en-linea">
+                                {% csrf_token %}
+                                <input type="number" name="cantidad" value="{{ linea.cantidad }}" min="0" max="99" class="cantidad" aria-label="Cantidad">
+                                <button type="submit" class="boton-secundario boton-chico">{% icono "guardar" %} Actualizar</button>
+                            </form>
+                        </td>
+                        <td>{{ linea.subtotal|pesos }}</td>
+                        <td>
+                            <form method="post" action="{% url 'tienda:quitar_del_carrito' linea.pk %}" class="en-linea">
+                                {% csrf_token %}
+                                <button type="submit" class="boton-peligro boton-chico">{% icono "eliminar" %} Quitar</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <div class="carrito-pie">
+            <form method="post" action="{% url 'tienda:vaciar_carrito' %}"
+                  data-confirmar="Se quitarán todos los productos y cartas de tu carrito." data-confirmar-titulo="¿Vaciar el carrito?"
+                  data-confirmar-boton="Vaciar carrito" data-confirmar-peligro>
+                {% csrf_token %}
+                <button type="submit" class="boton-secundario">{% icono "eliminar" %} Vaciar carrito</button>
+            </form>
+
+            <div class="totales">
+                <p><span>Neto</span><span>{{ neto|pesos }}</span></p>
+                <p><span>IVA (19%)</span><span>{{ iva|pesos }}</span></p>
+                <p class="total"><span>Total</span><span>{{ total|pesos }}</span></p>
+                <p class="dato">Retiro en Av. Apoquindo 5681, Las Condes. Te avisamos cuando tu pedido esté listo.</p>
+                <form method="post" action="{% url 'tienda:pagar' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="boton-grande"{% if falta_stock %} disabled{% endif %}>{% icono "comprar" %} Pagar con Webpay</button>
+                </form>
+            </div>
+        </div>
+    {% else %}
+        <p class="texto-vacio">Tu carrito está vacío.</p>
+        <p>
+            <a class="boton" href="{% url 'tienda:catalogo_cartas' %}">{% icono "cartas" %} Ver cartas sueltas</a>
+            <a class="boton boton-secundario" href="{% url 'tienda:catalogo_sellado' %}">{% icono "caja-producto" %} Ver producto sellado</a>
+        </p>
+    {% endif %}
+{% endblock %}

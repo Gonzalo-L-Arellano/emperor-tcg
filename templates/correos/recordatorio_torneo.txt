@@ -1,0 +1,13 @@
+Hola {{ inscripcion.nombre }}:
+
+Te recordamos que mañana juegas el torneo «{{ torneo.nombre }}».
+
+Fecha: {{ torneo.fecha_hora|date:"l d/m/Y" }} a las {{ torneo.fecha_hora|date:"H:i" }}
+{% if torneo.formato %}Formato: {{ torneo.formato }}
+{% endif %}Lugar: Av. Apoquindo 5681, Las Condes.
+
+Llega con tiempo y trae tu mazo. Más información:
+{{ enlace }}
+
+Emperor TCG
+{{ sitio_url }}

@@ -1,0 +1,16 @@
+Hola {{ cita.cliente.get_full_name|default:cita.cliente.username }}:
+
+Tu visita para vender cartas quedó agendada.
+
+Fecha: {{ cita.fecha_hora|date:"l d/m/Y" }} a las {{ cita.fecha_hora|date:"H:i" }}
+Lugar: Av. Apoquindo 5681, Las Condes.
+
+Cartas que traes:
+{% for item in cita.items.all %}- {{ item.cantidad }} x {{ item.carta_buscada.carta }}
+{% endfor %}
+En la tienda revisamos autenticidad y estado frente a ti antes de pagar.
+Si no puedes venir, cancela la visita aquí:
+{{ enlace }}
+
+Emperor TCG
+{{ sitio_url }}

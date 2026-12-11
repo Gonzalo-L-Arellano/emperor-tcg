@@ -1,0 +1,10 @@
+{% load precios %}Hola {{ venta.nombre_cliente }}:
+
+Recibimos tu pago de la compra {{ venta.folio }} ({{ venta.total|pesos }}), pero mientras pagabas
+{% if inscripcion %}se agotaron los cupos del torneo{% else %}se agotó uno de los productos{% endif %} y no pudimos completarla.
+
+No se descontó nada de tu pedido: la tienda te devolverá el dinero y te contactará para coordinarlo.
+Disculpa las molestias.
+
+Emperor TCG
+{{ sitio_url }}

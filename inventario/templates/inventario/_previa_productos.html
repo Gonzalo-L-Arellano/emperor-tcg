@@ -1,0 +1,25 @@
+{# Vista previa de la importación de productos. Necesita: filas_previa (importacion.vista_previa_productos) #}
+{% load precios %}
+<table>
+    <thead>
+        <tr>
+            <th class="numero">Fila</th><th>Acción</th><th>SKU</th><th>Nombre</th><th>Categoría</th><th>Expansión</th>
+            <th class="numero">Precio</th><th class="numero">Stock</th><th class="numero">Mín. / crít.</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for fila in filas_previa %}
+            <tr>
+                <td class="numero">{{ fila.fila }}</td>
+                <td><span class="estado {% if fila.accion == 'Nuevo' %}estado-ok{% endif %}">{{ fila.accion }}</span></td>
+                <td>{{ fila.sku|default:"—" }}</td>
+                <td>{{ fila.nombre }}</td>
+                <td>{{ fila.categoria }}</td>
+                <td>{{ fila.expansion.codigo|default:"—" }}</td>
+                <td class="numero">{{ fila.precio|pesos }}</td>
+                <td class="numero">{% if fila.stock_actual is not None %}{{ fila.stock_actual }} → {% endif %}<strong>{{ fila.stock_queda }}</strong></td>
+                <td class="numero">{{ fila.minimo }} / {{ fila.critico }}</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>

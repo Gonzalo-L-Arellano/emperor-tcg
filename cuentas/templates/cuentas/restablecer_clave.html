@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block titulo %}Nueva contraseña · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    {% if validlink %}
+        <h1>Crea tu nueva contraseña</h1>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button type="submit">Guardar contraseña</button>
+        </form>
+    {% else %}
+        <h1>El enlace ya no sirve</h1>
+        <p>El enlace venció o ya se usó. <a href="{% url 'cuentas:recuperar_clave' %}">Pide uno nuevo</a>.</p>
+    {% endif %}
+{% endblock %}

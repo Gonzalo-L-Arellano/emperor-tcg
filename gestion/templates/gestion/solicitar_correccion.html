@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block titulo %}Pedir corrección · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'gestion:mis_solicitudes' %}">Mis solicitudes</a></li><li>Pedir corrección</li></ol>
+            <h1>Pedir corrección de un movimiento</h1>
+        </div>
+        <div class="acciones"><a class="boton boton-secundario" href="{{ volver }}">{% icono "volver" %} Volver</a></div>
+    </div>
+    <p>
+        <strong>{{ movimiento.get_tipo_display }} de {{ movimiento.cantidad|stringformat:"+d" }}</strong> en {{ movimiento.item }}
+        · {{ movimiento.fecha|date:"d/m/Y H:i" }}{% if movimiento.motivo %} · {{ movimiento.motivo }}{% endif %}
+    </p>
+    <p>El movimiento no se borra: si el administrador aprueba, se registra un movimiento de corrección por la diferencia,
+       así el historial muestra lo que pasó.</p>
+
+    <form method="post" data-confirmar="El administrador revisará tu solicitud. Mientras tanto el stock no cambia."
+          data-confirmar-titulo="¿Enviar la solicitud de corrección?" data-confirmar-boton="Enviar solicitud">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="acciones-formulario">
+            <button type="submit">{% icono "solicitud" %} Enviar solicitud</button>
+            <a class="boton boton-secundario" href="{{ volver }}">{% icono "cancelar" %} Cancelar</a>
+        </div>
+    </form>
+{% endblock %}

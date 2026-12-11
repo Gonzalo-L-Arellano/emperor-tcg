@@ -4,35 +4,43 @@
 {% block titulo %}{{ cierre }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <div class="comprobante">
-        <h1>Cierre de caja {{ cierre.fecha|date:"d/m/Y" }}</h1>
-        <p>Cerró: {{ cierre.usuario.username }} · {{ cierre.fecha_creacion|date:"d/m/Y H:i" }}</p>
+    <div class="titulo-con-acciones no-imprimir">
+        <div>
+            <ol class="migas"><li><a href="{% url 'ventas:caja' %}">Caja</a></li>{% if user.es_administrador %}<li><a href="{% url 'ventas:lista_cierres' %}">Cierres</a></li>{% endif %}<li>{{ cierre.fecha|date:"d/m/Y" }}</li></ol>
+            <h1>Cierre de caja del {{ cierre.fecha|date:"l d/m/Y" }}</h1>
+            <p class="subtitulo">Cerró {{ cierre.usuario.get_full_name|default:cierre.usuario.username }} a las {{ cierre.fecha_creacion|date:"H:i" }}.
+                {% if apertura %}Abrió {{ apertura.usuario.get_full_name|default:apertura.usuario.username }} a las {{ apertura.fecha_creacion|date:"H:i" }}.{% endif %}</p>
+        </div>
+        <div class="acciones">
+            <button type="button" class="boton-secundario" onclick="window.print()">{% icono "imprimir" %} Imprimir</button>
+            {% if user.es_administrador %}<a class="boton boton-secundario" href="{% url 'ventas:libro_caja' %}?desde={{ cierre.fecha|date:'Y-m-d' }}&amp;hasta={{ cierre.fecha|date:'Y-m-d' }}">{% icono "lista" %} Libro de ese día</a>{% endif %}
+        </div>
+    </div>
 
-        <table>
+    <div class="comprobante">
+        <h2>Cierre de caja {{ cierre.fecha|date:"d/m/Y" }}</h2>
+        <h3>Ventas del local ({{ cierre.cantidad_ventas }})</h3>
+        <table class="arqueo">
             <tbody>
-                <tr><td>Ventas pagadas</td><td>{{ cierre.cantidad_ventas }}</td></tr>
                 <tr><td>Efectivo</td><td>{{ cierre.total_efectivo|pesos }}</td></tr>
                 <tr><td>Débito</td><td>{{ cierre.total_debito|pesos }}</td></tr>
                 <tr><td>Crédito</td><td>{{ cierre.total_credito|pesos }}</td></tr>
                 <tr><td>Transferencia</td><td>{{ cierre.total_transferencia|pesos }}</td></tr>
-                <tr><td><strong>Total ventas</strong></td><td><strong>{{ cierre.total_ventas|pesos }}</strong></td></tr>
+                <tr class="arqueo-total"><td>Total ventas</td><td>{{ cierre.total_ventas|pesos }}</td></tr>
             </tbody>
         </table>
 
-        <h2>Efectivo</h2>
-        <table>
+        <h3>Efectivo</h3>
+        {% with r=cierre %}{% include "ventas/_arqueo.html" %}{% endwith %}
+        <table class="arqueo">
             <tbody>
-                <tr><td>Inicial</td><td>{{ cierre.efectivo_inicial|pesos }}</td></tr>
-                <tr><td>Esperado (inicial + ventas)</td><td>{{ cierre.efectivo_esperado|pesos }}</td></tr>
-                <tr><td>Contado</td><td>{{ cierre.efectivo_contado|pesos }}</td></tr>
-                <tr>
-                    <td><strong>Diferencia</strong></td>
+                <tr><td>Efectivo contado</td><td>{{ cierre.efectivo_contado|pesos }}</td></tr>
+                <tr class="arqueo-total">
+                    <td>Diferencia</td>
                     <td class="{% if cierre.diferencia < 0 %}stock-critico{% elif cierre.diferencia > 0 %}stock-bajo{% endif %}">
-                        <strong>
-                            {% if cierre.diferencia < 0 %}Faltan {{ cierre.diferencia_absoluta|pesos }}
-                            {% elif cierre.diferencia > 0 %}Sobran {{ cierre.diferencia|pesos }}
-                            {% else %}Cuadra{% endif %}
-                        </strong>
+                        {% if cierre.diferencia < 0 %}Faltan {{ cierre.diferencia_absoluta|pesos }}
+                        {% elif cierre.diferencia > 0 %}Sobran {{ cierre.diferencia|pesos }}
+                        {% else %}Cuadra{% endif %}
                     </td>
                 </tr>
             </tbody>
@@ -40,17 +48,22 @@
         {% if cierre.observacion %}<p>Observación: {{ cierre.observacion }}</p>{% endif %}
     </div>
 
-    <p class="no-imprimir">
-        <button type="button" class="boton-secundario" onclick="window.print()">Imprimir</button>
-        <a href="{% url 'ventas:lista_ventas' %}">Ver ventas</a>
-        {% if user.es_administrador %}
-            · <a href="{% url 'ventas:lista_cierres' %}">Historial de cierres</a>
-            {% if cierre.fecha == hoy %}
-                <form method="post" action="{% url 'ventas:reabrir_caja' cierre.pk %}" class="en-linea">
-                    {% csrf_token %}
-                    <button type="submit" class="boton-peligro">Reabrir caja</button>
-                </form>
-            {% endif %}
-        {% endif %}
-    </p>
+    <h2 class="no-imprimir">Movimientos de efectivo del día</h2>
+    <div class="no-imprimir">{% include "ventas/_libro_dia.html" %}</div>
+
+    {% if user.es_administrador and cierre.fecha == hoy %}
+        <section class="tarjeta no-imprimir">
+            <h2>{% icono "abrir-caja" %} Reabrir la caja de hoy</h2>
+            <p class="dato">Si faltó registrar una venta o un movimiento. El cierre se anula (queda una copia con tu nombre y el motivo) y habrá que cerrarla de nuevo.</p>
+            <form method="post" action="{% url 'ventas:reabrir_caja' cierre.pk %}" class="acciones"
+                  data-confirmar="La caja quedará abierta para seguir vendiendo y habrá que cerrarla de nuevo. La reapertura queda registrada con tu nombre."
+                  data-confirmar-titulo="¿Reabrir la caja de hoy?" data-confirmar-boton="Reabrir caja" data-confirmar-peligro>
+                {% csrf_token %}
+                <label class="campo-filtro campo-filtro-ancho">Motivo
+                    <input type="text" name="motivo" required minlength="3" maxlength="255" placeholder="Ej: faltó registrar una venta">
+                </label>
+                <button type="submit" class="boton-peligro">{% icono "abrir-caja" %} Reabrir caja</button>
+            </form>
+        </section>
+    {% endif %}
 {% endblock %}

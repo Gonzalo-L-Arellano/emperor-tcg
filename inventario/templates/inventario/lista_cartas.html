@@ -1,62 +1,118 @@
 {% extends "base.html" %}
 
-{% block titulo %}Cartas · Emperor TCG{% endblock %}
+{% block titulo %}Cartas sueltas · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Cartas sueltas</h1>
-    <p>
-        <a href="{% url 'inventario:crear_carta' %}">+ Nueva carta</a>
-        {% if user.es_administrador %}· <a href="{% url 'inventario:importar_cartas' %}">Importar Excel</a>{% endif %}
-        {% if puede_qr %}· <a href="{% url 'inventario:seleccionar_qr' %}">Imprimir QR</a>{% endif %}
-    </p>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Cartas sueltas</h1>
+            <p class="subtitulo">Cada carta tiene sus estados (NM, LP…) con precio y stock propios. Abre la ficha para cambiar precios, mover stock o ver su historial.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton" href="{% url 'inventario:crear_carta' %}">{% icono "agregar" %} Nueva carta</a>
+            {% if puede_qr %}<a class="boton boton-secundario" href="{% url 'inventario:seleccionar_qr' %}">{% icono "qr" %} Etiquetas QR</a>{% endif %}
+            {% if user.es_administrador %}
+                <a class="boton boton-secundario" href="{% url 'inventario:importar_cartas' %}">{% icono "importar" %} Importar Excel</a>
+                <a class="boton boton-secundario" href="{% url 'inventario:exportar_cartas' %}?{{ request.GET.urlencode }}">{% icono "excel" %} Exportar Excel</a>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="resumen">
+        <div class="resumen-tarjeta"><strong>{{ total_cartas }}</strong><span>Cartas activas</span></div>
+        <a class="resumen-tarjeta" href="?stock=con"><strong>{{ total_con_stock }}</strong><span>Con stock</span></a>
+        <a class="resumen-tarjeta resumen-aviso" href="?stock=sin"><strong>{{ total_sin_stock }}</strong><span>Sin stock</span></a>
+        <div class="resumen-tarjeta"><strong>{{ total_unidades }}</strong><span>Unidades en stock</span></div>
+        {% if total_pausadas %}
+            <a class="resumen-tarjeta resumen-aviso" href="?venta=pausada"><strong>{{ total_pausadas }}</strong><span>Pausadas en el catálogo</span></a>
+        {% endif %}
+    </div>
 
     <form method="get" class="filtros">
-        <input type="text" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre o código">
-        <select name="expansion">
-            <option value="">Expansión</option>
-            {% for expansion in expansiones %}
-                <option value="{{ expansion.pk }}" {% if request.GET.expansion == expansion.pk|stringformat:"s" %}selected{% endif %}>{{ expansion.codigo }}</option>
-            {% endfor %}
-        </select>
-        <select name="rareza">
-            <option value="">Rareza</option>
-            {% for valor, nombre in rarezas %}
-                <option value="{{ valor }}" {% if request.GET.rareza == valor %}selected{% endif %}>{{ nombre }}</option>
-            {% endfor %}
-        </select>
-        <select name="tipo">
-            <option value="">Tipo</option>
-            {% for valor, nombre in tipos %}
-                <option value="{{ valor }}" {% if request.GET.tipo == valor %}selected{% endif %}>{{ nombre }}</option>
-            {% endfor %}
-        </select>
-        <select name="color">
-            <option value="">Color</option>
-            {% for valor, nombre in colores %}
-                <option value="{{ valor }}" {% if request.GET.color == valor %}selected{% endif %}>{{ nombre }}</option>
-            {% endfor %}
-        </select>
-        <button type="submit">Filtrar</button>
-        <a href="{% url 'inventario:lista_cartas' %}">Limpiar</a>
+        <label class="campo-filtro campo-filtro-ancho">Buscar
+            <input type="search" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre o código (ej. GD01-001)">
+        </label>
+        <label class="campo-filtro">Expansión
+            <select name="expansion">
+                <option value="">Todas</option>
+                {% for expansion in expansiones %}
+                    <option value="{{ expansion.pk }}" {% if request.GET.expansion == expansion.pk|stringformat:"s" %}selected{% endif %}>{{ expansion.codigo }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Rareza
+            <select name="rareza">
+                <option value="">Todas</option>
+                {% for valor, nombre in rarezas %}
+                    <option value="{{ valor }}" {% if request.GET.rareza == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Tipo
+            <select name="tipo">
+                <option value="">Todos</option>
+                {% for valor, nombre in tipos %}
+                    <option value="{{ valor }}" {% if request.GET.tipo == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Color
+            <select name="color">
+                <option value="">Todos</option>
+                {% for valor, nombre in colores %}
+                    <option value="{{ valor }}" {% if request.GET.color == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Stock
+            <select name="stock">
+                <option value="">Todas</option>
+                <option value="con" {% if request.GET.stock == "con" %}selected{% endif %}>Con stock</option>
+                <option value="sin" {% if request.GET.stock == "sin" %}selected{% endif %}>Sin stock</option>
+            </select>
+        </label>
+        <label class="campo-filtro">Catálogo
+            <select name="venta">
+                <option value="">Todas</option>
+                <option value="en_venta" {% if request.GET.venta == "en_venta" %}selected{% endif %}>A la venta</option>
+                <option value="pausada" {% if request.GET.venta == "pausada" %}selected{% endif %}>Pausadas en el catálogo</option>
+                <option value="bloqueada" {% if request.GET.venta == "bloqueada" %}selected{% endif %}>Expansión bloqueada</option>
+            </select>
+        </label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'inventario:lista_cartas' %}">{% icono "limpiar" %} Limpiar filtros</a>
     </form>
 
     <table>
         <thead>
-            <tr><th>Código</th><th>Nombre</th><th>Variante</th><th>Rareza</th><th>Tipo</th><th>Color</th><th>Stock total</th></tr>
+            <tr><th><span class="sr-only">Imagen</span></th><th>Código</th><th>Nombre</th><th>Variante</th><th>Rareza</th><th>Tipo</th><th>Color</th><th class="numero">Stock total</th><th class="acciones-columna">Acciones</th></tr>
         </thead>
         <tbody>
             {% for carta in pagina %}
                 <tr>
-                    <td><a href="{% url 'inventario:detalle_carta' carta.pk %}">{{ carta.codigo }}</a></td>
-                    <td><a href="{% url 'inventario:detalle_carta' carta.pk %}">{{ carta.nombre }}</a></td>
+                    <td>
+                        {% if carta.imagen %}
+                            <img src="{{ carta.imagen.url }}" alt="" class="miniatura miniatura-carta" loading="lazy">
+                        {% else %}
+                            <span class="miniatura miniatura-carta" aria-hidden="true"></span>
+                        {% endif %}
+                    </td>
+                    <td>{{ carta.codigo }}</td>
+                    <td>{{ carta.nombre }}{% if not carta.en_venta %} <span class="estado estado-aviso" title="{{ carta.motivo_pausa }}">Pausada en el catálogo</span>{% endif %}{% if carta.expansion.bloqueada %} <span class="estado estado-peligro" title="No se vende en la tienda ni en el POS">Expansión {{ carta.expansion.estado|lower }}</span>{% endif %}</td>
                     <td>{{ carta.get_variante_display }}</td>
                     <td>{{ carta.rareza }}</td>
                     <td>{{ carta.get_tipo_display }}</td>
                     <td>{{ carta.get_color_display|default:"—" }}</td>
-                    <td>{{ carta.stock_total|default:0 }}</td>
+                    <td class="numero">{% if carta.stock_total %}{{ carta.stock_total }}{% else %}<span class="nivel-stock nivel-critico"><small>Sin stock</small></span>{% endif %}</td>
+                    <td class="acciones-columna">
+                        <div class="acciones">
+                            <a class="boton boton-chico" href="{% url 'inventario:detalle_carta' carta.pk %}">{% icono "ver" %} Ver ficha</a>
+                            {% if user.es_administrador %}<a class="boton boton-secundario boton-chico" href="{% url 'inventario:editar_carta' carta.pk %}">{% icono "editar" %} Editar</a>{% endif %}
+                        </div>
+                    </td>
                 </tr>
             {% empty %}
-                <tr><td colspan="7">No hay cartas.</td></tr>
+                <tr><td colspan="9">No hay cartas con estos filtros.</td></tr>
             {% endfor %}
         </tbody>
     </table>

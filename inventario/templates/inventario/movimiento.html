@@ -1,35 +1,65 @@
 {% extends "base.html" %}
 
-{% block titulo %}Stock · Emperor TCG{% endblock %}
+{% block titulo %}Stock de {{ nombre }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Movimiento de stock</h1>
-    <p><strong>{{ nombre }}</strong> · Stock actual: <strong>{{ item.stock }}</strong></p>
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas">
+                {% if item.carta %}<li><a href="{% url 'inventario:lista_cartas' %}">Cartas sueltas</a></li><li><a href="{% url 'inventario:detalle_carta' item.carta_id %}">{{ item.carta.codigo }}</a></li>
+                {% else %}<li><a href="{% url 'inventario:lista_productos' %}">Producto sellado</a></li>{% endif %}
+                <li>Stock</li>
+            </ol>
+            <h1>Entrada, salida o ajuste de stock</h1>
+            <p class="subtitulo"><strong>{{ nombre }}</strong> · Stock actual: <strong>{{ item.stock }}</strong></p>
+        </div>
+        <div class="acciones">
+            {% if url_kardex %}<a class="boton boton-secundario" href="{{ url_kardex }}">{% icono "kardex" %} Kardex completo</a>{% endif %}
+            <a class="boton boton-secundario" href="{% if item.carta %}{% url 'inventario:detalle_carta' item.carta_id %}{% else %}{% url 'inventario:lista_productos' %}{% endif %}">{% icono "volver" %} Volver</a>
+        </div>
+    </div>
 
-    <form method="post">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Registrar</button>
-    </form>
+    <div class="columnas-2">
+        <form method="post" class="tarjeta" data-confirmar-si="tipo=AJUSTE"
+              data-confirmar="El stock quedará exactamente en la cantidad que escribiste (conteo físico) y la diferencia quedará registrada a tu nombre."
+              data-confirmar-titulo="¿Ajustar el stock?" data-confirmar-boton="Ajustar stock">
+            {% csrf_token %}
+            <h2>Registrar movimiento</h2>
+            <ul class="dato lista-ayuda">
+                <li><strong>Entrada</strong>: llegan unidades (suma).</li>
+                <li><strong>Salida</strong>: salen por merma, pérdida, uso interno o devolución (resta; pide la causa).</li>
+                {% if user.es_administrador %}<li><strong>Ajuste</strong>: deja el stock en lo que contaste físicamente.</li>{% endif %}
+            </ul>
+            {{ form.as_p }}
+            <div class="acciones-formulario">
+                <button type="submit">{% icono "guardar" %} Registrar movimiento</button>
+            </div>
+        </form>
 
-    <h2>Últimos movimientos</h2>
-    <table>
-        <thead>
-            <tr><th>Fecha</th><th>Tipo</th><th>Cambio</th><th>Stock</th><th>Motivo</th><th>Usuario</th></tr>
-        </thead>
-        <tbody>
-            {% for movimiento in movimientos %}
-                <tr>
-                    <td>{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
-                    <td>{{ movimiento.get_tipo_display }}</td>
-                    <td>{{ movimiento.cantidad|stringformat:"+d" }}</td>
-                    <td>{{ movimiento.stock_anterior }} → {{ movimiento.stock_nuevo }}</td>
-                    <td>{{ movimiento.motivo }}</td>
-                    <td>{{ movimiento.usuario.username|default:"—" }}</td>
-                </tr>
-            {% empty %}
-                <tr><td colspan="6">Sin movimientos.</td></tr>
-            {% endfor %}
-        </tbody>
-    </table>
+        <section>
+            <h2>Últimos movimientos</h2>
+            <table>
+                <thead>
+                    <tr><th>Fecha</th><th>Tipo</th><th class="numero">Cambio</th><th>Stock</th><th>Motivo</th><th>Usuario</th>{% if user.es_vendedor %}<th class="acciones-columna"><span class="sr-only">Acciones</span></th>{% endif %}</tr>
+                </thead>
+                <tbody>
+                    {% for movimiento in movimientos %}
+                        <tr>
+                            <td>{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
+                            <td>{{ movimiento.get_tipo_display }}</td>
+                            <td class="numero">{{ movimiento.cantidad|stringformat:"+d" }}</td>
+                            <td>{{ movimiento.stock_anterior }} → {{ movimiento.stock_nuevo }}</td>
+                            <td>{% if movimiento.causa %}{{ movimiento.get_causa_display }}: {% endif %}{{ movimiento.motivo }}</td>
+                            <td>{{ movimiento.usuario.username|default:"—" }}</td>
+                            {% if user.es_vendedor %}
+                                <td class="acciones-columna">{% if movimiento.corregible %}<a class="boton boton-secundario boton-chico" href="{% url 'gestion:solicitar_correccion' movimiento.pk %}">{% icono "solicitud" %} Pedir corrección</a>{% endif %}</td>
+                            {% endif %}
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="7">Sin movimientos.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    </div>
 {% endblock %}

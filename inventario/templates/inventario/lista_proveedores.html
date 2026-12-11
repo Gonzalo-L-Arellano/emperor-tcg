@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block titulo %}Proveedores · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Proveedores</h1>
+            <p class="subtitulo">Distribuidores a los que se compra producto sellado. Un proveedor desactivado no aparece al registrar recepciones; su historial se conserva.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton" href="{% url 'inventario:crear_proveedor' %}">{% icono "agregar" %} Nuevo proveedor</a>
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_recepciones' %}">{% icono "recepcion" %} Recepciones</a>
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr><th>Nombre</th><th>RUT</th><th>Contacto</th><th>Teléfono</th><th>Correo</th><th class="numero">Recepciones</th><th>Estado</th><th class="acciones-columna">Acciones</th></tr>
+        </thead>
+        <tbody>
+            {% for proveedor in pagina %}
+                <tr>
+                    <td>{{ proveedor.nombre }}</td>
+                    <td>{{ proveedor.rut }}</td>
+                    <td>{{ proveedor.contacto|default:"—" }}</td>
+                    <td>{{ proveedor.telefono|default:"—" }}</td>
+                    <td>{{ proveedor.email|default:"—" }}</td>
+                    <td class="numero">{{ proveedor.total_recepciones }}</td>
+                    <td>{% if proveedor.activo %}<span class="estado estado-ok">Activo</span>{% else %}<span class="estado estado-peligro">Inactivo</span>{% endif %}</td>
+                    <td class="acciones-columna">
+                        <div class="acciones">
+                            <a class="boton boton-secundario boton-chico" href="{% url 'inventario:lista_recepciones' %}?proveedor={{ proveedor.pk }}">{% icono "recepcion" %} Recepciones</a>
+                            <a class="boton boton-secundario boton-chico" href="{% url 'inventario:editar_proveedor' proveedor.pk %}">{% icono "editar" %} Editar</a>
+                            <form method="post" action="{% url 'inventario:cambiar_estado_proveedor' proveedor.pk %}"
+                                  {% if proveedor.activo %}data-confirmar="{{ proveedor.nombre }} no aparecerá al registrar recepciones. Su historial se conserva."
+                                  data-confirmar-titulo="¿Desactivar este proveedor?" data-confirmar-boton="Desactivar" data-confirmar-peligro{% endif %}>
+                                {% csrf_token %}
+                                <input type="hidden" name="activar" value="{% if proveedor.activo %}0{% else %}1{% endif %}">
+                                {% if proveedor.activo %}
+                                    <button type="submit" class="boton-peligro boton-chico">{% icono "baja" %} Desactivar</button>
+                                {% else %}
+                                    <button type="submit" class="boton-chico">{% icono "activar" %} Activar</button>
+                                {% endif %}
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8">Aún no hay proveedores.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include "_paginacion.html" %}
+{% endblock %}

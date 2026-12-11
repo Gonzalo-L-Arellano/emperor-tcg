@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block titulo %}Cartas sueltas · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Cartas sueltas</h1>
+    <p>Todas las cartas son en inglés y se venden por estado, revisado en la tienda. Precios con IVA incluido; retiro en Av. Apoquindo 5681, Las Condes.</p>
+
+    <form method="get" class="filtros">
+        <input type="search" name="q" value="{{ request.GET.q }}" placeholder="Nombre o código" aria-label="Buscar carta">
+        <select name="expansion" aria-label="Expansión">
+            <option value="">Expansión</option>
+            {% for expansion in expansiones %}
+                <option value="{{ expansion.pk }}" {% if request.GET.expansion == expansion.pk|stringformat:"s" %}selected{% endif %}>{{ expansion.codigo }}</option>
+            {% endfor %}
+        </select>
+        <select name="rareza" aria-label="Rareza">
+            <option value="">Rareza</option>
+            {% for valor, nombre in rarezas %}
+                <option value="{{ valor }}" {% if request.GET.rareza == valor %}selected{% endif %}>{{ nombre }}</option>
+            {% endfor %}
+        </select>
+        <select name="tipo" aria-label="Tipo">
+            <option value="">Tipo</option>
+            {% for valor, nombre in tipos %}
+                <option value="{{ valor }}" {% if request.GET.tipo == valor %}selected{% endif %}>{{ nombre }}</option>
+            {% endfor %}
+        </select>
+        <select name="color" aria-label="Color">
+            <option value="">Color</option>
+            {% for valor, nombre in colores %}
+                <option value="{{ valor }}" {% if request.GET.color == valor %}selected{% endif %}>{{ nombre }}</option>
+            {% endfor %}
+        </select>
+        {% include "tienda/_orden.html" %}
+        <label class="en-linea"><input type="checkbox" name="agotadas" value="1" {% if incluir_agotadas %}checked{% endif %}> Incluir agotadas</label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'tienda:catalogo_cartas' %}">{% icono "limpiar" %} Limpiar</a>
+    </form>
+
+    <p class="dato">{{ pagina.paginator.count }} carta{{ pagina.paginator.count|pluralize }}{% if not incluir_agotadas %} disponible{{ pagina.paginator.count|pluralize }}{% endif %}</p>
+
+    {% if pagina %}
+        <div class="grilla-cartas">
+            {% for carta in pagina %}
+                {% include "tienda/_tarjeta_carta.html" %}
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="texto-vacio">No hay cartas disponibles con esos filtros.</p>
+    {% endif %}
+
+    {% include "_paginacion.html" %}
+{% endblock %}

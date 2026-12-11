@@ -4,57 +4,127 @@
 {% block titulo %}Venta {{ venta.folio }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <div class="comprobante">
-        <h1>Emperor TCG</h1>
-        <p>Av. Apoquindo 5681, Las Condes</p>
-        <p>
-            <strong>Comprobante {{ venta.folio }}</strong><br>
-            {{ venta.fecha|date:"d/m/Y H:i" }} · {{ venta.get_canal_display }} · {{ venta.get_medio_pago_display }}<br>
-            Estado: <strong>{{ venta.get_estado_display }}</strong>
-            {% if venta.nombre_cliente %}<br>Cliente: {{ venta.nombre_cliente }}{% endif %}
-            {% if venta.vendedor and not user.es_cliente %}<br>Atendió: {{ venta.vendedor.username }}{% endif %}
-        </p>
+    <article class="comprobante" aria-labelledby="titulo-comprobante">
+        <header class="comprobante-cabecera">
+            <div>
+                <strong class="comprobante-tienda">Emperor TCG</strong>
+                <span>{{ tienda_direccion }}</span>
+            </div>
+            <div class="comprobante-folio">
+                <span>Comprobante</span>
+                <strong id="titulo-comprobante">{{ venta.folio }}</strong>
+            </div>
+        </header>
 
-        <table>
-            <thead><tr><th>Ítem</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead>
+        <dl class="comprobante-datos">
+            <div><dt>Fecha</dt><dd>{{ venta.fecha|date:"d/m/Y H:i" }}</dd></div>
+            <div><dt>Canal</dt><dd>{{ venta.get_canal_display }}</dd></div>
+            <div><dt>Medio de pago</dt><dd>{{ venta.get_medio_pago_display }}</dd></div>
+            <div><dt>Estado</dt><dd><strong>{{ venta.get_estado_display }}</strong></dd></div>
+            {% if venta.nombre_cliente %}<div><dt>Cliente</dt><dd>{{ venta.nombre_cliente }}</dd></div>{% endif %}
+            {% if inscripcion %}<div><dt>Inscripción</dt><dd>{{ inscripcion.torneo.nombre }} · {{ inscripcion.torneo.fecha_hora|date:"d/m/Y H:i" }}</dd></div>{% endif %}
+        </dl>
+
+        <table class="comprobante-detalle">
+            <thead><tr><th>Ítem</th><th class="numero">Cant.</th><th class="numero">Precio</th><th class="numero">Subtotal</th></tr></thead>
             <tbody>
                 {% for detalle in detalles %}
                     <tr>
                         <td>{{ detalle.descripcion }}</td>
-                        <td>{{ detalle.cantidad }}</td>
-                        <td>{{ detalle.precio_unitario|pesos }}</td>
-                        <td>{{ detalle.subtotal|pesos }}</td>
+                        <td class="numero">{{ detalle.cantidad }}</td>
+                        <td class="numero">{{ detalle.precio_unitario|pesos }}</td>
+                        <td class="numero">{{ detalle.subtotal|pesos }}</td>
                     </tr>
                 {% endfor %}
             </tbody>
         </table>
 
-        <p>
-            Subtotal: {{ venta.subtotal|pesos }}<br>
-            {% if venta.descuento %}Descuento: -{{ venta.descuento|pesos }}<br>{% endif %}
-            Neto: {{ venta.neto|pesos }}<br>
-            IVA (19%): {{ venta.iva|pesos }}<br>
-            <strong>Total: {{ venta.total|pesos }}</strong>
-        </p>
+        <dl class="comprobante-totales">
+            <div><dt>Subtotal</dt><dd>{{ venta.subtotal|pesos }}</dd></div>
+            {% if venta.descuento %}<div><dt>Descuento</dt><dd>− {{ venta.descuento|pesos }}</dd></div>{% endif %}
+            <div><dt>Neto</dt><dd>{{ venta.neto|pesos }}</dd></div>
+            <div><dt>IVA (19%)</dt><dd>{{ venta.iva|pesos }}</dd></div>
+            <div class="comprobante-total"><dt>Total</dt><dd>{{ venta.total|pesos }}</dd></div>
+            {% if venta.efectivo_recibido is not None %}
+                <div><dt>Pagó con</dt><dd>{{ venta.efectivo_recibido|pesos }}</dd></div>
+                <div><dt>Vuelto</dt><dd>{{ venta.vuelto|pesos }}</dd></div>
+            {% endif %}
+        </dl>
+
+        {% if con_retiro and venta.estado_retiro %}
+            <p class="mensaje">
+                Retiro en tienda: <strong>{{ venta.estado_retiro }}</strong>
+                {% if venta.entregada %}
+                    el {{ venta.fecha_entrega|date:"d/m/Y H:i" }}
+                {% elif venta.fecha_lista_retiro %}
+                    desde el {{ venta.fecha_lista_retiro|date:"d/m/Y H:i" }}. Puedes retirarla en {{ tienda_direccion }}.
+                {% endif %}
+            </p>
+        {% endif %}
 
         {% if venta.estado == "ANULADA" %}
             <p class="mensaje error">
                 Anulada el {{ venta.fecha_anulacion|date:"d/m/Y H:i" }}: {{ venta.motivo_anulacion }}
-                {% if venta.requiere_reembolso %}<br><strong>Requiere reembolso al cliente.</strong>{% endif %}
+                {% if venta.reembolsada %}
+                    <br><strong>Dinero devuelto el {{ venta.fecha_reembolso|date:"d/m/Y H:i" }}{% if venta.medio_reembolso %} ({{ venta.get_medio_reembolso_display|lower }}){% endif %}.</strong>
+                {% elif venta.requiere_reembolso %}
+                    <br><strong>Devolución del dinero pendiente.</strong>
+                {% endif %}
             </p>
         {% endif %}
-    </div>
 
-    <p class="no-imprimir">
-        <button type="button" class="boton-secundario" onclick="window.print()">Imprimir</button>
+        <p class="comprobante-pie">Este comprobante no reemplaza la boleta electrónica. Gracias por tu compra.</p>
+    </article>
+
+    {% if not user.es_cliente %}
+        <section class="registro-venta no-imprimir" aria-labelledby="titulo-registro">
+            <h2 id="titulo-registro">Registro de la venta</h2>
+            <table>
+                <thead><tr><th>Paso</th><th>Quién</th><th>Cuándo</th></tr></thead>
+                <tbody>
+                    <tr><td>Venta registrada</td><td>{{ venta.vendedor.username|default:"Tienda web" }}</td><td>{{ venta.fecha|date:"d/m/Y H:i" }}</td></tr>
+                    {% if venta.fecha_lista_retiro %}<tr><td>Preparada (sacada de bodega) y lista para retiro</td><td>{{ venta.preparada_por.username|default:"—" }}</td><td>{{ venta.fecha_lista_retiro|date:"d/m/Y H:i" }}</td></tr>{% endif %}
+                    {% if venta.entregada %}<tr><td>Entregada al cliente</td><td>{{ venta.entregada_por.username|default:"—" }}</td><td>{{ venta.fecha_entrega|date:"d/m/Y H:i" }}</td></tr>{% endif %}
+                    {% if venta.estado == "ANULADA" %}<tr><td>Anulada · {{ venta.motivo_anulacion }}</td><td>{{ venta.anulada_por.username|default:"Sistema" }}</td><td>{{ venta.fecha_anulacion|date:"d/m/Y H:i" }}</td></tr>{% endif %}
+                    {% if venta.reembolsada %}<tr><td>Dinero devuelto{% if venta.medio_reembolso %} · {{ venta.get_medio_reembolso_display }}{% endif %}</td><td>{{ venta.reembolsada_por.username|default:"—" }}</td><td>{{ venta.fecha_reembolso|date:"d/m/Y H:i" }}</td></tr>{% endif %}
+                    {% for solicitud in venta.solicitudes.all %}
+                        <tr><td>Solicitud de anulación {{ solicitud.folio }} · {{ solicitud.motivo }} ({{ solicitud.get_estado_display|lower }})</td><td>{{ solicitud.solicitante.username }}</td><td>{{ solicitud.fecha|date:"d/m/Y H:i" }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            {% if user.es_vendedor and venta.estado != "ANULADA" %}
+                {% if solicitud_pendiente %}
+                    <p class="mensaje">La anulación ya fue solicitada ({{ solicitud_pendiente.folio }}) y espera la revisión del administrador.</p>
+                {% else %}
+                    <form method="post" action="{% url 'gestion:solicitar_anulacion' venta.pk %}" class="en-linea"
+                          data-confirmar="El administrador revisará la solicitud. La venta sigue vigente hasta que la apruebe."
+                          data-confirmar-titulo="¿Pedir la anulación de {{ venta.folio }}?" data-confirmar-boton="Enviar solicitud">
+                        {% csrf_token %}
+                        <label>¿Hay un error en esta venta?
+                            <input type="text" name="motivo" required minlength="3" maxlength="255" data-validar="texto" data-minimo="3"
+                                   placeholder="Motivo: ej. se cobró el estado equivocado">
+                        </label>
+                        <button type="submit" class="boton-secundario">{% icono "solicitud" %} Pedir anulación</button>
+                    </form>
+                {% endif %}
+            {% endif %}
+        </section>
+    {% endif %}
+
+    <div class="acciones no-imprimir acciones-comprobante">
+        <button type="button" class="boton-secundario" onclick="window.print()">{% icono "imprimir" %} Imprimir</button>
         {% if user.es_cliente %}
-            <a href="{% url 'ventas:mis_compras' %}">« Mis compras</a>
+            <a class="boton boton-secundario" href="{% url 'ventas:mis_compras' %}">{% icono "volver" %} Volver a mis compras</a>
         {% else %}
-            <a href="{% url 'ventas:pos' %}">Nueva venta</a> ·
-            <a href="{% url 'ventas:lista_ventas' %}">Ver ventas</a>
+            <a class="boton" href="{% url 'ventas:pos' %}">{% icono "agregar" %} Nueva venta</a>
+            <a class="boton boton-secundario" href="{% url 'ventas:lista_ventas' %}">{% icono "venta" %} Ver ventas</a>
             {% if user.es_administrador and venta.estado != "ANULADA" %}
-                · <a href="{% url 'ventas:anular_venta' venta.pk %}">Anular venta</a>
+                <a class="boton boton-peligro" href="{% url 'ventas:anular_venta' venta.pk %}">{% icono "anular" %} Anular venta</a>
+            {% endif %}
+            {% if user.es_administrador and venta.requiere_reembolso and not venta.reembolsada %}
+                <a class="boton boton-secundario" href="{% url 'ventas:reembolsos' %}">{% icono "reembolso" %} Registrar devolución</a>
             {% endif %}
         {% endif %}
-    </p>
+    </div>
 {% endblock %}

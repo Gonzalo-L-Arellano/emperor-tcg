@@ -5,18 +5,25 @@
 
 {% block contenido %}
     <h1>Mis compras</h1>
+    <p>Tus compras en la tienda web, en el local (si diste tu cuenta) e inscripciones a torneos. Abre el detalle para ver qué compraste y en qué va tu retiro.</p>
     <table>
-        <thead><tr><th>Folio</th><th>Fecha</th><th>Total</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Folio</th><th>Fecha</th><th>Qué es</th><th class="numero">Total</th><th>Estado</th><th>Retiro en tienda</th><th class="acciones-columna"><span class="sr-only">Detalle</span></th></tr></thead>
         <tbody>
             {% for venta in pagina %}
                 <tr>
-                    <td><a href="{% url 'ventas:detalle_compra' venta.pk %}">{{ venta.folio }}</a></td>
+                    <td class="folio"><strong>{{ venta.folio }}</strong></td>
                     <td>{{ venta.fecha|date:"d/m/Y H:i" }}</td>
-                    <td>{{ venta.total|pesos }}</td>
-                    <td>{{ venta.get_estado_display }}</td>
+                    <td>{% if venta.inscripcion %}Inscripción: {{ venta.inscripcion.torneo.nombre }}{% elif venta.canal == "POS" %}Compra en el local{% else %}Compra web{% endif %}</td>
+                    <td class="numero">{{ venta.total|pesos }}</td>
+                    <td>
+                        {{ venta.get_estado_display }}
+                        {% if venta.reembolsada %}· dinero devuelto{% elif venta.requiere_reembolso %}· devolución en proceso{% endif %}
+                    </td>
+                    <td>{% if venta.pk in con_retiro and venta.estado_retiro %}{{ venta.estado_retiro }}{% else %}—{% endif %}</td>
+                    <td class="acciones-columna"><a class="boton boton-chico" href="{% url 'ventas:detalle_compra' venta.pk %}">{% icono "ver" %} Ver detalle</a></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="4">Aún no tienes compras.</td></tr>
+                <tr><td colspan="7">Aún no tienes compras. <a href="{% url 'tienda:catalogo_cartas' %}">Mira el catálogo</a>.</td></tr>
             {% endfor %}
         </tbody>
     </table>

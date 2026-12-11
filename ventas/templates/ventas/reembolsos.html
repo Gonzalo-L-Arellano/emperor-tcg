@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Reembolsos · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Reembolsos</h1>
+            <p class="subtitulo">Ventas pagadas que se anularon (o que quedaron sin stock al pagar en la web): hay que devolverle el dinero al cliente.
+               Registra cómo se devolvió. Lo devuelto <strong>en efectivo</strong> se resta de la caja de hoy.</p>
+        </div>
+    </div>
+
+    <h2>Pendientes ({{ pendientes|length }})</h2>
+    {% if estado_caja != "abierta" and pendientes %}<p class="mensaje warning">La caja de hoy no está abierta: por ahora solo puedes registrar devoluciones que no sean en efectivo.</p>{% endif %}
+    <table>
+        <thead><tr><th>Folio</th><th>Cliente</th><th class="numero">Monto</th><th>Pagó con</th><th>Anulada</th><th>Motivo</th><th class="acciones-columna">Registrar devolución</th></tr></thead>
+        <tbody>
+            {% for venta in pendientes %}
+                <tr>
+                    <td><strong>{{ venta.folio }}</strong><br><small>{% if venta.canal == "POS" %}Local{% else %}Web{% endif %}</small></td>
+                    <td>{{ venta.nombre_cliente|default:"—" }}{% if venta.cliente.email %}<br><small>{{ venta.cliente.email }}</small>{% endif %}</td>
+                    <td class="numero">{{ venta.total|pesos }}</td>
+                    <td>{{ venta.get_medio_pago_display }}</td>
+                    <td>{{ venta.fecha_anulacion|date:"d/m/Y H:i" }}</td>
+                    <td>{{ venta.motivo_anulacion }}</td>
+                    <td class="acciones-columna">
+                        <form method="post" action="{% url 'ventas:reembolsar' venta.pk %}" class="acciones"
+                              data-confirmar="Queda registrado que se devolvieron {{ venta.total|pesos }} al cliente, a tu nombre."
+                              data-confirmar-titulo="¿Registrar la devolución de {{ venta.folio }}?" data-confirmar-boton="Registrar">
+                            {% csrf_token %}
+                            <label class="sr-only" for="{{ venta.form_reembolso.medio.id_for_label }}">Devuelto por</label>
+                            {{ venta.form_reembolso.medio }}
+                            <button type="submit" class="boton-chico">{% icono "reembolso" %} Registrar</button>
+                            <a class="boton boton-secundario boton-chico" href="{% url 'ventas:detalle_venta' venta.pk %}">{% icono "comprobante" %} Ver</a>
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7">No hay devoluciones pendientes.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Devoluciones registradas</h2>
+    <form method="get" class="filtros">
+        <label class="campo-filtro campo-filtro-ancho">Buscar <input type="search" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Folio o cliente"></label>
+        <label class="campo-filtro">Devuelto por
+            <select name="medio">
+                <option value="">Todos</option>
+                {% for valor, nombre in medios %}
+                    <option value="{{ valor }}" {% if request.GET.medio == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'ventas:reembolsos' %}">{% icono "limpiar" %} Limpiar filtros</a>
+    </form>
+    <table>
+        <thead><tr><th>Folio</th><th>Cliente</th><th class="numero">Monto</th><th>Devuelto por</th><th>Fecha</th><th>Registró</th><th class="acciones-columna">Acciones</th></tr></thead>
+        <tbody>
+            {% for venta in pagina %}
+                <tr>
+                    <td class="folio"><strong>{{ venta.folio }}</strong></td>
+                    <td>{{ venta.nombre_cliente|default:"—" }}</td>
+                    <td class="numero">{{ venta.total|pesos }}</td>
+                    <td>{{ venta.get_medio_reembolso_display|default:"—" }}</td>
+                    <td>{{ venta.fecha_reembolso|date:"d/m/Y H:i" }}</td>
+                    <td>{{ venta.reembolsada_por.username|default:"—" }}</td>
+                    <td class="acciones-columna"><a class="boton boton-secundario boton-chico" href="{% url 'ventas:detalle_venta' venta.pk %}">{% icono "comprobante" %} Ver</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7">Aún no hay devoluciones registradas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include "_paginacion.html" %}
+{% endblock %}

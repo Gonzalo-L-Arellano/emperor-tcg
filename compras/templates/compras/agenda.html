@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Agenda de visitas · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Agenda de visitas</h1>
+            <p class="subtitulo">Clientes que vienen a venderle cartas buscadas a la tienda (lunes a sábado, 16:00 a 20:00). «Atender» abre la tasación: revisas cada carta y registras la compra.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'compras:lista_compras' %}">{% icono "compra-cliente" %} Compras registradas</a>
+            {% if user.es_administrador %}<a class="boton boton-secundario" href="{% url 'compras:lista_buscadas' %}">{% icono "se-busca" %} Cartas buscadas</a>{% endif %}
+        </div>
+    </div>
+
+    {% if atrasadas %}
+        <h2>Pendientes de días anteriores</h2>
+        <p class="mensaje warning">Estas visitas quedaron sin cerrar. Indica qué pasó con cada una.</p>
+        <table>
+            <thead><tr><th>Fecha y hora</th><th>Cliente</th><th>Cartas</th><th class="acciones-columna">Acciones</th></tr></thead>
+            <tbody>
+                {% for cita in atrasadas %}
+                    <tr>
+                        <td>{{ cita.fecha_hora|date:"l d/m/Y"|capfirst }}<br><strong>{{ cita.fecha_hora|time:"H:i" }} h</strong></td>
+                        <td>{{ cita.cliente.get_full_name|default:cita.cliente.username }}</td>
+                        <td>{% for item in cita.items.all %}{{ item.cantidad }} × {{ item.carta_buscada.carta }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+                        <td class="acciones-columna"><div class="acciones"><a class="boton boton-chico" href="{% url 'compras:tasar' cita.pk %}">{% icono "tasar" %} Atender</a> {% include "compras/_acciones_cita.html" %}</div></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    <h2>Próximas visitas</h2>
+    <table>
+        <thead><tr><th>Fecha y hora</th><th>Cliente</th><th>Cartas que trae</th><th>Comentario</th><th class="acciones-columna">Acciones</th></tr></thead>
+        <tbody>
+            {% for cita in proximas %}
+                <tr>
+                    <td>{{ cita.fecha_hora|date:"l d/m/Y"|capfirst }}<br><strong>{{ cita.fecha_hora|time:"H:i" }} h</strong></td>
+                    <td>{{ cita.cliente.get_full_name|default:cita.cliente.username }}{% if cita.cliente.telefono %}<br><small>{{ cita.cliente.telefono }}</small>{% endif %}</td>
+                    <td>{% for item in cita.items.all %}{{ item.cantidad }} × {{ item.carta_buscada.carta }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+                    <td>{{ cita.comentario|default:"—" }}</td>
+                    <td class="acciones-columna"><div class="acciones"><a class="boton boton-chico" href="{% url 'compras:tasar' cita.pk %}">{% icono "tasar" %} Atender</a> {% include "compras/_acciones_cita.html" %}</div></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">No hay visitas agendadas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>Visitas cerradas</h2>
+    <table>
+        <thead><tr><th>Fecha y hora</th><th>Cliente</th><th>Resultado</th><th>Atendió o cerró</th><th class="acciones-columna">Acciones</th></tr></thead>
+        <tbody>
+            {% for cita in pagina %}
+                <tr>
+                    <td>{{ cita.fecha_hora|date:"D d/m/Y"|capfirst }} · {{ cita.fecha_hora|time:"H:i" }} h</td>
+                    <td>{{ cita.cliente.get_full_name|default:cita.cliente.username }}</td>
+                    <td><span class="estado{% if cita.compra %} estado-ok{% elif cita.estado == 'CANCELADA' or cita.estado == 'NO_ASISTIO' %} estado-peligro{% endif %}">{{ cita.get_estado_display }}</span>{% if cita.compra %} {{ cita.compra.total|pesos }}{% endif %}</td>
+                    <td>
+                        {% if cita.cancelada_por_el_cliente %}El cliente{% else %}{{ cita.cerrada_por.username|default:"—" }}{% endif %}
+                        {% if cita.fecha_cierre %}<br><small>{{ cita.fecha_cierre|date:"d/m/Y H:i" }}</small>{% endif %}
+                    </td>
+                    <td class="acciones-columna">{% if cita.compra %}<a class="boton boton-secundario boton-chico" href="{% url 'compras:detalle_compra' cita.compra.pk %}">{% icono "comprobante" %} {{ cita.compra.folio }}</a>{% endif %}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">Aún no hay visitas cerradas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include "_paginacion.html" %}
+{% endblock %}

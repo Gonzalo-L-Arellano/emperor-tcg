@@ -1,0 +1,13 @@
+Hola {{ usuario.get_full_name|default:usuario.username }}:
+
+Gracias por crear tu cuenta en Emperor TCG (usuario: {{ usuario.username }}).
+
+Para confirmar tu correo, abre este enlace (vence en 24 horas):
+{{ enlace }}
+
+Con el correo confirmado puedes comprar en línea, agendar visitas para vendernos cartas, inscribirte en torneos y recibir los avisos de tu lista de deseos.
+
+Si no creaste esta cuenta, ignora este correo.
+
+Emperor TCG
+{{ sitio_url }}

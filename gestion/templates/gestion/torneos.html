@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Torneos · Gestión{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Torneos</h1>
+            <p class="subtitulo">Abre un torneo para inscribir jugadores en la tienda, cerrar inscripciones (aparta los premios) y registrar los resultados.</p>
+        </div>
+        <div class="acciones">
+            {% if user.es_administrador %}<a class="boton" href="{% url 'torneos:crear_torneo' %}">{% icono "agregar" %} Nuevo torneo</a>{% endif %}
+            <a class="boton boton-secundario" href="{% url 'torneos:lista_torneos' %}" target="_blank" rel="noopener">{% icono "externo" %} Ver cartelera pública</a>
+        </div>
+    </div>
+
+    <form method="get" class="filtros">
+        <label class="campo-filtro campo-filtro-ancho">Buscar <input type="search" name="q" value="{{ request.GET.q }}" placeholder="Nombre o formato"></label>
+        <label class="campo-filtro">Estado
+            <select name="estado">
+                <option value="">Todos</option>
+                {% for valor, nombre in estados %}
+                    <option value="{{ valor }}" {% if request.GET.estado == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'gestion:torneos' %}">{% icono "limpiar" %} Limpiar filtros</a>
+    </form>
+
+    <table>
+        <thead><tr><th>Código</th><th>Fecha</th><th>Torneo</th><th>Formato</th><th class="numero">Inscripción</th><th class="numero">Inscritos</th><th>Estado</th><th class="acciones-columna">Acciones</th></tr></thead>
+        <tbody>
+            {% for torneo in pagina %}
+                <tr>
+                    <td>{{ torneo.codigo }}</td>
+                    <td>{{ torneo.fecha_hora|date:"D d/m/Y H:i" }}</td>
+                    <td><strong>{{ torneo.nombre }}</strong></td>
+                    <td>{{ torneo.formato|default:"—" }}</td>
+                    <td class="numero">{{ torneo.precio_inscripcion|pesos }}</td>
+                    <td class="numero">{{ torneo.cupos_ocupados }} / {{ torneo.cupos }}</td>
+                    <td><span class="estado{% if torneo.estado == 'ABIERTO' %} estado-ok{% elif torneo.estado == 'SUSPENDIDO' %} estado-peligro{% elif torneo.estado == 'CERRADO' %} estado-aviso{% endif %}">{{ torneo.get_estado_display }}</span></td>
+                    <td class="acciones-columna">
+                        <div class="acciones">
+                            <a class="boton boton-chico" href="{% url 'torneos:gestionar_torneo' torneo.pk %}">{% icono "torneo" %} Gestionar</a>
+                            {% if user.es_administrador and torneo.estado == "ABIERTO" %}<a class="boton boton-secundario boton-chico" href="{% url 'torneos:editar_torneo' torneo.pk %}">{% icono "editar" %} Editar</a>{% endif %}
+                        </div>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8">No hay torneos con estos filtros.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include "_paginacion.html" %}
+{% endblock %}

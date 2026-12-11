@@ -1,104 +1,139 @@
 {% extends "base.html" %}
-{% load precios %}
+{% load precios static %}
 
-{% block titulo %}POS · Emperor TCG{% endblock %}
+{% block titulo %}Punto de venta · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Punto de venta</h1>
-    {% if caja_cerrada %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Punto de venta</h1>
+            <p class="subtitulo">Busca o escanea, agrega al carrito, elige el medio de pago y confirma. El comprobante se abre al terminar.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'ventas:caja' %}">{% icono "caja" %} Caja del día</a>
+            <a class="boton boton-secundario" href="{% url 'ventas:lista_ventas' %}?desde={% now 'Y-m-d' %}">{% icono "venta" %} Ventas de hoy</a>
+        </div>
+    </div>
+
+    {% if estado_caja == "sin_abrir" %}
+        <section class="tarjeta aviso-caja">
+            <h2>{% icono "abrir-caja" %} Abre la caja para empezar a vender</h2>
+            <p>Indica con cuánto efectivo (sencillo para vueltos) parte la caja hoy. Queda registrado a tu nombre.</p>
+            <form method="post" action="{% url 'ventas:abrir_caja' %}" class="acciones">
+                {% csrf_token %}
+                <input type="hidden" name="volver" value="pos">
+                <label class="campo-filtro">Efectivo inicial ($) {{ form_abrir.efectivo_inicial }}</label>
+                <label class="campo-filtro campo-filtro-ancho">Observación (opcional) {{ form_abrir.observacion }}</label>
+                <button type="submit">{% icono "abrir-caja" %} Abrir caja</button>
+            </form>
+        </section>
+    {% elif caja_cerrada %}
         <p class="mensaje error">
-            La caja de hoy está cerrada: no se pueden registrar más ventas.
-            <a href="{% url 'ventas:cierre_caja' %}">Ver cierre</a>
+            La caja de hoy está cerrada: no se pueden registrar más ventas en el local.
+            <a class="boton boton-secundario boton-chico" href="{% url 'ventas:caja' %}">{% icono "ver" %} Ver cierre</a>
         </p>
     {% endif %}
 
-    <div class="pos">
+    <div class="pos{% if estado_caja != 'abierta' %} pos-bloqueado{% endif %}">
         <section>
-            <form method="get" class="filtros">
-                <input type="text" name="busqueda" value="{{ busqueda }}" placeholder="Nombre, código o SKU" autofocus>
-                <button type="submit">Buscar</button>
+            <form method="get" class="pos-buscador" data-sin-auto data-pos-buscar="{% url 'ventas:pos' %}" role="search">
+                {% icono "buscar" "pos-buscador-icono" %}
+                <label for="pos-busqueda" class="sr-only">Buscar producto o carta</label>
+                <input type="search" id="pos-busqueda" name="busqueda" value="{{ busqueda }}" autocomplete="off"
+                       placeholder="Nombre, código, SKU o escanea el código de barras" {% if not escaneado or mantener_busqueda %}autofocus{% endif %}
+                       {% if mantener_busqueda %}data-seleccionar{% endif %}>
+                <button type="submit" class="boton-secundario">{% icono "buscar" %} Buscar</button>
             </form>
-
-            {% if busqueda %}
-                <table>
-                    <thead><tr><th>Ítem</th><th>Precio</th><th>Stock</th><th></th></tr></thead>
-                    <tbody>
-                        {% for producto in productos %}
-                            <tr>
-                                <td>{{ producto.sku }} {{ producto.nombre }}</td>
-                                <td>{{ producto.precio|pesos }}</td>
-                                <td>{{ producto.stock }}</td>
-                                <td>
-                                    <form method="post" action="{% url 'ventas:pos_agregar' %}" class="en-linea">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="tipo" value="producto">
-                                        <input type="hidden" name="item_id" value="{{ producto.pk }}">
-                                        <input type="number" name="cantidad" value="1" min="1" max="{{ producto.stock }}" class="cantidad">
-                                        <button type="submit">Agregar</button>
-                                    </form>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                        {% for stock in cartas %}
-                            <tr>
-                                <td>{{ stock.carta }} · {{ stock.estado }} · {{ stock.get_idioma_display }}</td>
-                                <td>{{ stock.precio|pesos }}</td>
-                                <td>{{ stock.stock }}</td>
-                                <td>
-                                    <form method="post" action="{% url 'ventas:pos_agregar' %}" class="en-linea">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="tipo" value="carta">
-                                        <input type="hidden" name="item_id" value="{{ stock.pk }}">
-                                        <input type="number" name="cantidad" value="1" min="1" max="{{ stock.stock }}" class="cantidad">
-                                        <button type="submit">Agregar</button>
-                                    </form>
-                                </td>
-                            </tr>
-                        {% endfor %}
-                        {% if not productos and not cartas %}
-                            <tr><td colspan="4">Sin resultados con stock.</td></tr>
-                        {% endif %}
-                    </tbody>
-                </table>
-            {% endif %}
+            <div id="resultados-pos" aria-live="polite">
+                {% include "ventas/_resultados_pos.html" %}
+            </div>
         </section>
 
-        <section>
-            <h2>Carrito</h2>
-            <table>
-                <thead><tr><th>Ítem</th><th>Cant.</th><th>Subtotal</th><th></th></tr></thead>
-                <tbody>
-                    {% for linea in lineas %}
-                        <tr>
-                            <td>{{ linea.item }}</td>
-                            <td>{{ linea.cantidad }}</td>
-                            <td>{{ linea.subtotal|pesos }}</td>
-                            <td>
-                                <form method="post" action="{% url 'ventas:pos_quitar' %}" class="en-linea">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="clave" value="{{ linea.clave }}">
-                                    <button type="submit">Quitar</button>
-                                </form>
-                            </td>
-                        </tr>
-                    {% empty %}
-                        <tr><td colspan="4">El carrito está vacío.</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-
+        <section class="tarjeta pos-carrito">
+            <h2>{% icono "carrito" %} Carrito {% if lineas %}<span class="estado">{{ lineas|length }} ítem{{ lineas|length|pluralize }}</span>{% endif %}</h2>
             {% if lineas %}
-                <p><strong>Subtotal: {{ subtotal|pesos }}</strong></p>
-                <form method="post" action="{% url 'ventas:pos_confirmar' %}">
+                <ul class="pos-lineas">
+                    {% for linea in lineas %}
+                        <li>
+                            <div class="pos-linea-nombre">
+                                <strong>{{ linea.item }}</strong>
+                                <small class="dato">{{ linea.item.precio|pesos }} c/u</small>
+                            </div>
+                            <div class="pos-linea-cantidad">
+                                <form method="post" action="{% url 'ventas:pos_cantidad' %}">
+                                    {% csrf_token %}
+                    <input type="hidden" name="busqueda" value="{{ busqueda }}" data-busqueda-pos>
+                                    <input type="hidden" name="clave" value="{{ linea.clave }}">
+                                    <input type="hidden" name="cantidad" value="{{ linea.cantidad|add:'-1' }}">
+                                    <button type="submit" class="boton-secundario boton-chico boton-icono" title="Una menos">{% icono "quitar" %}<span class="sr-only">Una menos</span></button>
+                                </form>
+                                <span class="pos-cantidad">{{ linea.cantidad }}</span>
+                                <form method="post" action="{% url 'ventas:pos_cantidad' %}">
+                                    {% csrf_token %}
+                    <input type="hidden" name="busqueda" value="{{ busqueda }}" data-busqueda-pos>
+                                    <input type="hidden" name="clave" value="{{ linea.clave }}">
+                                    <input type="hidden" name="cantidad" value="{{ linea.cantidad|add:'1' }}">
+                                    <button type="submit" class="boton-secundario boton-chico boton-icono" title="Una más">{% icono "agregar" %}<span class="sr-only">Una más</span></button>
+                                </form>
+                            </div>
+                            <strong class="pos-linea-subtotal">{{ linea.subtotal|pesos }}</strong>
+                            <form method="post" action="{% url 'ventas:pos_quitar' %}">
+                                {% csrf_token %}
+                    <input type="hidden" name="busqueda" value="{{ busqueda }}" data-busqueda-pos>
+                                <input type="hidden" name="clave" value="{{ linea.clave }}">
+                                <button type="submit" class="boton-peligro boton-chico boton-icono" title="Quitar del carrito">{% icono "eliminar" %}<span class="sr-only">Quitar</span></button>
+                            </form>
+                        </li>
+                    {% endfor %}
+                </ul>
+
+                <form method="post" action="{% url 'ventas:pos_confirmar' %}" class="pos-pago" data-pos-pago data-subtotal="{{ subtotal }}">
                     {% csrf_token %}
-                    {{ form.as_p }}
-                    <button type="submit">Confirmar venta</button>
+                    <fieldset class="pos-medios">
+                        <legend>Medio de pago</legend>
+                        {% for opcion in form.medio_pago %}
+                            <label class="pos-medio">{{ opcion.tag }} <span>{{ opcion.choice_label }}</span></label>
+                        {% endfor %}
+                    </fieldset>
+                    <div class="pos-campos">
+                        <label class="campo-filtro">Descuento ($) {{ form.descuento }}</label>
+                        <label class="campo-filtro" data-solo-efectivo>Paga con ($) {{ form.efectivo_recibido }}</label>
+                    </div>
+                    <div class="acciones pos-billetes" data-solo-efectivo>
+                        <span class="dato">Rápido:</span>
+                        <button type="button" class="boton-secundario boton-chico" data-paga-con="exacto">Exacto</button>
+                        <button type="button" class="boton-secundario boton-chico" data-paga-con="10000">$10.000</button>
+                        <button type="button" class="boton-secundario boton-chico" data-paga-con="20000">$20.000</button>
+                        <button type="button" class="boton-secundario boton-chico" data-paga-con="50000">$50.000</button>
+                    </div>
+                    <div class="buscador-cliente" data-buscar-cliente="{% url 'gestion:buscar_clientes' %}">
+                        <label class="campo-filtro" for="{{ form.cliente_nombre.id_for_label }}">Cliente (opcional): busca por nombre o correo, o escribe solo el nombre</label>
+                        {{ form.cliente_nombre }}
+                        {{ form.cliente }}
+                        <ul class="sugerencias" hidden></ul>
+                        <p class="dato" data-cliente-elegido hidden>{% icono "usuario" %} Cliente con cuenta: <strong></strong>. La compra aparecerá en su historial.</p>
+                    </div>
+                    <dl class="pos-totales">
+                        <div><dt>Subtotal</dt><dd>{{ subtotal|pesos }}</dd></div>
+                        <div data-fila-descuento hidden><dt>Descuento</dt><dd data-descuento></dd></div>
+                        <div class="pos-total"><dt>Total a pagar</dt><dd data-total>{{ subtotal|pesos }}</dd></div>
+                        <div data-fila-vuelto hidden><dt>Vuelto</dt><dd data-vuelto></dd></div>
+                    </dl>
+                    <button type="submit" class="boton-grande pos-confirmar" {% if estado_caja != "abierta" %}disabled{% endif %}>{% icono "confirmar" %} Confirmar venta</button>
                 </form>
-                <form method="post" action="{% url 'ventas:pos_vaciar' %}">
+                <form method="post" action="{% url 'ventas:pos_vaciar' %}" data-confirmar="Se quitarán todos los ítems del carrito." data-confirmar-titulo="¿Vaciar el carrito?" data-confirmar-boton="Vaciar">
                     {% csrf_token %}
-                    <button type="submit" class="boton-secundario">Vaciar carrito</button>
+                    <input type="hidden" name="busqueda" value="{{ busqueda }}" data-busqueda-pos>
+                    <button type="submit" class="boton-secundario boton-chico">{% icono "eliminar" %} Vaciar carrito</button>
                 </form>
+            {% else %}
+                <p class="texto-vacio">El carrito está vacío. Busca un producto o carta y presiona «Agregar».</p>
             {% endif %}
         </section>
     </div>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{% static 'js/pos.js' %}" defer></script>
+    <script src="{% static 'js/buscar_cliente.js' %}" defer></script>
 {% endblock %}

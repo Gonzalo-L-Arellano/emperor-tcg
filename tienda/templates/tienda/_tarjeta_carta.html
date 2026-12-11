@@ -1,0 +1,51 @@
+{% load precios %}
+{# Tarjeta de carta del catálogo y del inicio. Necesita una carta de tienda.consultas.cartas_disponibles() / cartas_del_catalogo() #}
+<article class="tarjeta-carta tarjeta-con-acciones" data-producto-tarjeta>
+    <a class="tarjeta-carta-enlace" href="{% url 'tienda:detalle_carta' carta.pk %}">
+        <span class="tarjeta-carta-imagen{% if not carta.imagen %} color-{{ carta.color|lower }}{% endif %}">
+            {% if carta.imagen %}
+                <img src="{{ carta.imagen.url }}" alt="" loading="lazy">
+            {% else %}
+                <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M50 8 92 50 50 92 8 50Z"/><path d="M50 26 74 50 50 74 26 50Z"/><path d="M8 50h84M50 8v84"/></svg>
+            {% endif %}
+            {% if carta.stock_total == 0 %}<span class="insignia insignia-agotada">Agotada</span>{% elif carta.stock_total == 1 %}<span class="insignia">Última unidad</span>{% endif %}
+        </span>
+        <span class="tarjeta-carta-codigo">{{ carta.codigo }}{% if carta.simbolo_variante %} {{ carta.simbolo_variante }}{% endif %} · {{ carta.rareza }}</span>
+        <span class="tarjeta-carta-nombre">{{ carta.nombre }}</span>
+        <span class="tarjeta-carta-precio">{% if carta.stock_total == 0 %}<small>Agotada</small>{% else %}{% if carta.estados_disponibles > 1 %}<small>desde</small> {% endif %}{{ carta.precio_desde|pesos }} <small class="tarjeta-estado" title="Estado que se agrega con los botones">{{ carta.estado_desde }}</small>{% endif %}</span>
+    </a>
+
+    {# Botones sin entrar a la ficha: agregan el estado del precio que se muestra (el más barato con stock) #}
+    <div class="tarjeta-acciones">
+        {% if user.is_authenticated %}
+            {% if carta.stock_desde_id %}
+                <form method="post" action="{% url 'tienda:agregar_carta' carta.stock_desde_id %}" data-ajax-carrito>
+                    {% csrf_token %}
+                    <input type="hidden" name="cantidad" value="1">
+                    <input type="hidden" name="siguiente" value="{{ request.get_full_path }}">
+                    <button type="submit" class="boton-chico tarjeta-boton-carrito" title="Agregar 1 al carrito ({{ carta.estado_desde }})">{% icono "agregar-carrito" %} Agregar</button>
+                </form>
+                <form method="post" action="{% url 'tienda:agregar_carta' carta.stock_desde_id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="cantidad" value="1">
+                    <input type="hidden" name="comprar_ahora" value="1">
+                    <button type="submit" class="boton-secundario boton-chico" title="Agregar y pagar ahora">{% icono "comprar" %} Comprar</button>
+                </form>
+            {% endif %}
+            {% if user.es_cliente %}
+                <form method="post" action="{% if carta.pk in ids_deseos %}{% url 'tienda:quitar_de_deseos' carta.pk %}{% else %}{% url 'tienda:agregar_a_deseos' carta.pk %}{% endif %}" data-ajax-deseo
+                      data-url-agregar="{% url 'tienda:agregar_a_deseos' carta.pk %}" data-url-quitar="{% url 'tienda:quitar_de_deseos' carta.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="siguiente" value="{{ request.get_full_path }}">
+                    {% if carta.pk in ids_deseos %}
+                        <button type="submit" class="boton-secundario boton-chico boton-icono boton-deseo" aria-pressed="true" title="Quitar de mis deseos">{% icono "deseo" %}<span class="sr-only">Quitar de mis deseos</span></button>
+                    {% else %}
+                        <button type="submit" class="boton-secundario boton-chico boton-icono boton-deseo" aria-pressed="false" title="{% if carta.stock_total == 0 %}Avísame cuando llegue{% else %}Agregar a mis deseos{% endif %}">{% icono "deseo" %}<span class="sr-only">Agregar a mis deseos</span></button>
+                    {% endif %}
+                </form>
+            {% endif %}
+        {% else %}
+            <a class="boton boton-chico" href="{% url 'cuentas:login' %}?next={{ request.get_full_path|urlencode }}">{% icono "agregar-carrito" %} {% if carta.stock_total %}Comprar{% else %}Avísame{% endif %}</a>
+        {% endif %}
+    </div>
+</article>

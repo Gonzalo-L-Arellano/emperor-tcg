@@ -1,0 +1,25 @@
+{% load precios %}
+{# Sección «Se busca» (inicio y página de compras). Necesita: buscadas, total_buscadas #}
+<section id="se-busca" class="sb-fondo">
+    <div class="contenedor sb-contenido">
+        <div class="sb-cabeza">
+            <div class="sb-titulos">
+                <span class="sb-mono sb-terminal">&gt;&gt; casa_de_recompensas.sys · {{ total_buscadas }} objetivo{{ total_buscadas|pluralize }} activo{{ total_buscadas|pluralize }}</span>
+                <span class="sb-titulo sb-contorno" aria-hidden="true">Se busca</span>
+                <h2 class="sb-titulo sb-relleno">Se busca</h2>
+            </div>
+            <div class="sb-intro">
+                <p class="sb-mono">La tienda paga por estas cartas. Tráelas, las revisamos frente a ti y cobras si aceptas la oferta.</p>
+                <a class="sb-boton" href="{% url 'compras:agendar' %}">Agendar visita
+                    <svg viewBox="0 0 30 14" aria-hidden="true" fill="currentColor"><path d="M0 0h5l6 7-6 7H0l6-7zM9 0h5l6 7-6 7H9l6-7zM18 0h5l6 7-6 7h-5l6-7z"/></svg>
+                </a>
+            </div>
+        </div>
+
+        <div class="sb-grilla">
+            {% for buscada in buscadas %}
+                {% include "compras/_cartel.html" with numero=forloop.counter %}
+            {% endfor %}
+        </div>
+    </div>
+</section>

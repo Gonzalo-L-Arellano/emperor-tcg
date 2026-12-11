@@ -3,8 +3,13 @@
 {% block titulo %}Vendedores · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Vendedores</h1>
-    <p><a href="{% url 'cuentas:crear_vendedor' %}">+ Nuevo vendedor</a></p>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Vendedores</h1>
+            <p class="subtitulo">Cuentas del personal que atiende la tienda. Un vendedor desactivado no puede ingresar; su historial se conserva.</p>
+        </div>
+        <div class="acciones"><a class="boton" href="{% url 'cuentas:crear_vendedor' %}">{% icono "nuevo-usuario" %} Nuevo vendedor</a></div>
+    </div>
 
     <table>
         <thead>
@@ -13,8 +18,9 @@
                 <th>Nombre</th>
                 <th>Correo</th>
                 <th>Teléfono</th>
+                <th>Etiquetas QR</th>
                 <th>Estado</th>
-                <th>Acciones</th>
+                <th class="acciones-columna">Acciones</th>
             </tr>
         </thead>
         <tbody>
@@ -24,17 +30,25 @@
                     <td>{{ vendedor.get_full_name|default:"—" }}</td>
                     <td>{{ vendedor.email }}</td>
                     <td>{{ vendedor.telefono|default:"—" }}</td>
-                    <td>{% if vendedor.is_active %}Activo{% else %}Inactivo{% endif %}</td>
-                    <td>
-                        <a href="{% url 'cuentas:editar_vendedor' vendedor.pk %}">Editar</a>
-                        <form method="post" action="{% url 'cuentas:cambiar_estado_vendedor' vendedor.pk %}" class="en-linea">
+                    <td>{% if vendedor.de_confianza %}<span class="estado estado-ok">Puede imprimir</span>{% else %}—{% endif %}</td>
+                    <td>{% if vendedor.is_active %}<span class="estado estado-ok">Activo</span>{% else %}<span class="estado estado-peligro">Suspendido</span>{% endif %}</td>
+                    <td class="acciones-columna"><div class="acciones">
+                        <a class="boton boton-secundario boton-chico" href="{% url 'cuentas:editar_vendedor' vendedor.pk %}">{% icono "editar" %} Editar</a>
+                        <form method="post" action="{% url 'cuentas:cambiar_estado_vendedor' vendedor.pk %}"
+                              {% if vendedor.is_active %}data-confirmar="{{ vendedor.get_full_name|default:vendedor.username }} no podrá ingresar al sistema; al intentarlo verá que su cuenta está suspendida. Su historial de ventas se conserva."
+                              data-confirmar-titulo="¿Suspender a {{ vendedor.username }}?" data-confirmar-boton="Suspender" data-confirmar-peligro{% endif %}>
                             {% csrf_token %}
-                            <button type="submit"{% if vendedor.is_active %} class="boton-peligro"{% endif %}>{% if vendedor.is_active %}Desactivar{% else %}Activar{% endif %}</button>
+                            <input type="hidden" name="activar" value="{% if vendedor.is_active %}0{% else %}1{% endif %}">
+                            {% if vendedor.is_active %}
+                                <button type="submit" class="boton-peligro boton-chico">{% icono "baja" %} Desactivar</button>
+                            {% else %}
+                                <button type="submit" class="boton-chico">{% icono "activar" %} Activar</button>
+                            {% endif %}
                         </form>
-                    </td>
+                    </div></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="6">Aún no hay vendedores.</td></tr>
+                <tr><td colspan="7">Aún no hay vendedores.</td></tr>
             {% endfor %}
         </tbody>
     </table>

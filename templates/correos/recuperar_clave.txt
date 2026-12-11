@@ -1,0 +1,11 @@
+Hola {{ user.get_full_name|default:user.username }}:
+
+Recibimos una solicitud para cambiar la contraseña de tu cuenta de Emperor TCG (usuario: {{ user.username }}).
+
+Para crear una contraseña nueva, abre este enlace (vence en 24 horas y sirve una sola vez):
+{{ protocol }}://{{ domain }}{% url 'cuentas:restablecer_clave' uidb64=uid token=token %}
+
+Si no lo pediste tú, ignora este correo: tu contraseña sigue igual.
+
+Emperor TCG
+{{ sitio_url }}

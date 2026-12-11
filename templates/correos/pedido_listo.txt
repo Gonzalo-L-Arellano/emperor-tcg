@@ -1,0 +1,13 @@
+{% load precios %}Hola {{ venta.nombre_cliente }}:
+
+Tu pedido {{ venta.folio }} ya está listo para retiro en Emperor TCG.
+
+{% for detalle in detalles %}- {{ detalle }}
+{% endfor %}
+Total pagado: {{ venta.total|pesos }}
+
+Al retirar, indica el folio {{ venta.folio }}. Puedes ver tu pedido aquí:
+{{ enlace }}
+
+Emperor TCG
+{{ sitio_url }}

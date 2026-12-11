@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block titulo %}{{ titulo }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>{{ titulo }}</h1>
+            {% if subtitulo %}<p class="subtitulo">{{ subtitulo }}</p>{% endif %}
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url url_volver %}">{% icono "volver" %} Volver</a>
+        </div>
+    </div>
+    <form method="post" class="tarjeta formulario-angosto">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="acciones-formulario">
+            <button type="submit">{% icono "guardar" %} Guardar</button>
+            <a class="boton boton-secundario" href="{% url url_volver %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
+    </form>
+{% endblock %}

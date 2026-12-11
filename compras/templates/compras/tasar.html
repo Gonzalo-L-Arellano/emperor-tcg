@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Atender visita · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'compras:agenda' %}">Agenda de visitas</a></li><li>Atender visita</li></ol>
+            <h1>Atender visita de {{ cita.cliente.get_full_name|default:cita.cliente.username }}</h1>
+            <p class="subtitulo">{{ cita.fecha_hora|date:"l d/m/Y"|capfirst }} a las {{ cita.fecha_hora|time:"H:i" }} h
+                {% if cita.comentario %} · Comentario: {{ cita.comentario }}{% endif %}</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'compras:agenda' %}">{% icono "volver" %} Volver a la agenda</a>
+        </div>
+    </div>
+    <p>Revisa autenticidad y estado de <strong>cada copia</strong>: va una fila por copia, así cada una puede quedar con su
+       propio estado y precio (nunca más que el máximo publicado). Desmarca «Se compra» en las copias que no compras.
+       Lo que pagas queda como costo de compra.</p>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ formset.management_form }}
+        {{ formset.non_form_errors }}
+        <table>
+            <thead><tr><th>Carta</th><th>Copia</th><th>Mínimo</th><th class="numero">Máximo c/u</th><th>Se compra</th><th>Estado real</th><th>Pago</th><th>Precio de venta si el estado es nuevo</th></tr></thead>
+            <tbody>
+                {% for item, numero, linea in filas %}
+                    <tr class="fila-copia">
+                        <td>{% if numero == 1 %}<strong>{{ item.carta_buscada.carta }}</strong>
+                            {% if item.cantidad > item.carta_buscada.cantidad_pendiente %}<br><small>La tienda solo busca {{ item.carta_buscada.cantidad_pendiente }} más</small>{% endif %}{% endif %}</td>
+                        <td class="folio">{{ numero }} de {{ item.cantidad }}</td>
+                        <td>{{ item.carta_buscada.estado_minimo }}</td>
+                        <td class="numero">{{ item.carta_buscada.monto_maximo|pesos }}</td>
+                        <td>{{ linea.non_field_errors }}<label class="en-linea"><input type="checkbox" name="{{ linea.comprar.html_name }}" data-copia-comprar {% if linea.comprar.value %}checked{% endif %}> Sí</label></td>
+                        <td>{{ linea.estado.errors }}{{ linea.estado }}</td>
+                        <td>{{ linea.precio_unitario.errors }}<input type="number" name="{{ linea.precio_unitario.html_name }}" value="{{ linea.precio_unitario.value|default:'' }}" min="0" max="{{ item.carta_buscada.monto_maximo }}" data-copia-pago aria-label="Pago por esta copia"></td>
+                        <td>{{ linea.precio_venta.errors }}<input type="number" name="{{ linea.precio_venta.html_name }}" value="{{ linea.precio_venta.value|default:'' }}" min="1" aria-label="Precio de venta del estado nuevo"></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><th colspan="6">Total a pagar al cliente</th><th colspan="2" data-total-tasacion>—</th></tr></tfoot>
+        </table>
+        <script>
+            // Total a pagar mientras se tasa (sin JavaScript se ve igual en el comprobante)
+            (function () {
+                var total = document.querySelector("[data-total-tasacion]");
+                function recalcular() {
+                    var suma = 0;
+                    document.querySelectorAll("tr.fila-copia").forEach(function (fila) {
+                        if (fila.querySelector("[data-copia-comprar]").checked) {
+                            suma += parseInt(fila.querySelector("[data-copia-pago]").value, 10) || 0;
+                        }
+                    });
+                    total.textContent = "$" + suma.toLocaleString("es-CL");
+                }
+                document.addEventListener("input", recalcular);
+                document.addEventListener("change", recalcular);
+                recalcular();
+            })();
+        </script>
+
+        <div class="tarjeta formulario-angosto">
+            {{ cierre.as_p }}
+            <p class="dato">Pagar en efectivo requiere la caja del día abierta (sale de la caja).</p>
+            <div class="acciones-formulario">
+                <button type="submit">{% icono "compra-cliente" %} Registrar compra</button>
+                <a class="boton boton-secundario" href="{% url 'compras:agenda' %}">{% icono "cancelar" %} Volver a la agenda</a>
+            </div>
+        </div>
+    </form>
+
+    <h2>¿No se compró nada?</h2>
+    <div class="acciones">{% include "compras/_acciones_cita.html" %}</div>
+{% endblock %}

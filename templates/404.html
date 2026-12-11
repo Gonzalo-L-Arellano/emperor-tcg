@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block titulo %}Página no encontrada · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>No encontramos esta página</h1>
+    <p>Puede que el enlace esté mal escrito, que el producto ya no exista o que la página se haya movido.</p>
+    <p>
+        <a class="boton" href="{% url 'inicio' %}">Ir al inicio</a>
+        <a class="boton boton-secundario" href="{% url 'tienda:catalogo_cartas' %}">Ver cartas sueltas</a>
+        {% if user.es_administrador or user.es_vendedor %}
+            <a class="boton boton-secundario" href="{% url 'gestion:inicio' %}">Panel de gestión</a>
+        {% endif %}
+    </p>
+{% endblock %}

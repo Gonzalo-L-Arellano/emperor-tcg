@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Mis visitas · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Mis visitas</h1>
+    <p>Visitas que agendaste para venderle a la tienda cartas que busca. Puedes cancelar las que aún no se atienden.</p>
+    <div class="acciones barra-acciones">
+        <a class="boton" href="{% url 'compras:agendar' %}">{% icono "calendario" %} Agendar visita</a>
+        <a class="boton boton-secundario" href="{% url 'compras:se_busca' %}">{% icono "se-busca" %} Cartas que busca la tienda</a>
+    </div>
+
+    <table>
+        <thead><tr><th>Fecha</th><th>Cartas que traes</th><th>Estado</th><th></th></tr></thead>
+        <tbody>
+            {% for cita in pagina %}
+                <tr>
+                    <td>{{ cita.fecha_hora|date:"l d/m/Y"|capfirst }}<br><strong>{{ cita.fecha_hora|time:"H:i" }} h</strong></td>
+                    <td>{% for item in cita.items.all %}{{ item.cantidad }} × {{ item.carta_buscada.carta }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+                    <td>
+                        {{ cita.get_estado_display }}
+                        {% if cita.compra %}<br>La tienda te pagó {{ cita.compra.total|pesos }} ({{ cita.compra.get_medio_pago_display|lower }}).{% endif %}
+                    </td>
+                    <td>
+                        {% if cita.estado == "AGENDADA" and cita.fecha_hora > ahora %}
+                            <form method="post" action="{% url 'compras:cancelar_mi_cita' cita.pk %}" class="en-linea"
+                                  data-confirmar="Se liberará tu horario del {{ cita.fecha_hora|date:'d/m/Y \a \l\a\s H:i' }}. Podrás agendar otra visita después."
+                                  data-confirmar-titulo="¿Cancelar tu visita?" data-confirmar-boton="Cancelar visita" data-confirmar-peligro>
+                                {% csrf_token %}
+                                <button type="submit" class="boton-peligro boton-chico">{% icono "anular" %} Cancelar visita</button>
+                            </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="4">Aún no has agendado visitas.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% include "_paginacion.html" %}
+{% endblock %}

@@ -1,0 +1,34 @@
+{% load precios %}
+{# Tarjeta de torneo (cartelera e inicio). Necesita `ids_inscritos` (torneos.models.torneos_inscritos) #}
+<article class="tarjeta-torneo">
+    <div class="torneo-cabeza">
+        <div class="torneo-fecha">
+            <span class="titulo-neon torneo-dia">{{ torneo.fecha_hora|date:"d" }}</span>
+            <span class="torneo-mes">{{ torneo.fecha_hora|date:"M"|upper }}</span>
+        </div>
+        <span class="etiqueta-estado">{{ torneo.get_estado_display }}</span>
+    </div>
+    <h3>{{ torneo.nombre }}</h3>
+    <span class="dato">{{ torneo.fecha_hora|date:"l H:i"|capfirst }}{% if torneo.formato %} · {{ torneo.formato }}{% endif %}</span>
+    {% if torneo.estado == "FINALIZADO" %}
+        <span class="dato">{% icono "torneo" %} Jugado: revisa los resultados</span>
+    {% else %}
+        <div class="cupos">
+            <span class="dato">{{ torneo.cupos_disponibles }} de {{ torneo.cupos }} cupos disponibles</span>
+            <div class="barra" aria-hidden="true"><span style="width: {% widthratio torneo.cupos_ocupados torneo.cupos 100 %}%"></span></div>
+        </div>
+    {% endif %}
+    {% if torneo.premio_producto and torneo.sobres_por_jugador %}
+        <span class="dato">Premio: {{ torneo.sobres_por_jugador }} × {{ torneo.premio_producto.nombre }} por jugador inscrito</span>
+    {% endif %}
+    <div class="tarjeta-pie">
+        <strong class="precio">{{ torneo.precio_inscripcion|pesos }}</strong>
+        {% if torneo.pk in ids_inscritos and torneo.estado != "FINALIZADO" %}
+            <a class="boton boton-inscrito" href="{% url 'torneos:detalle_torneo' torneo.pk %}#inscripcion">{% icono "confirmar" %} Ya inscrito<span class="sr-only">: {{ torneo.nombre }}</span></a>
+        {% elif torneo.estado == "ABIERTO" and torneo.cupos_disponibles %}
+            <a class="boton" href="{% url 'torneos:detalle_torneo' torneo.pk %}#inscripcion">{% icono "inscribir" %} Inscribirme<span class="sr-only">: {{ torneo.nombre }}</span></a>
+        {% else %}
+            <a class="boton boton-secundario" href="{% url 'torneos:detalle_torneo' torneo.pk %}">{% icono "ver" %} {% if torneo.estado == "FINALIZADO" %}Resultados{% else %}Ver torneo{% endif %}<span class="sr-only">: {{ torneo.nombre }}</span></a>
+        {% endif %}
+    </div>
+</article>

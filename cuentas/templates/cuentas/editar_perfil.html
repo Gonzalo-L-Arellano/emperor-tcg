@@ -4,10 +4,13 @@
 
 {% block contenido %}
     <h1>Editar mis datos</h1>
-    <form method="post">
+    <form method="post" data-confirmar="Se guardarán tus datos personales. Si cambias el correo, tendrás que confirmarlo de nuevo con el enlace que te enviaremos."
+          data-confirmar-titulo="¿Guardar los cambios de tus datos?" data-confirmar-boton="Guardar cambios">
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit">Guardar</button>
-        <a href="{% url 'cuentas:perfil' %}">Cancelar</a>
+        <div class="acciones-formulario">
+            <button type="submit">{% icono "guardar" %} Guardar</button>
+            <a class="boton boton-secundario" href="{% url 'cuentas:perfil' %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
     </form>
 {% endblock %}

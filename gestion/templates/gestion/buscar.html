@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+
+{% block titulo %}Buscar «{{ texto }}» · Gestión{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Resultados para «{{ texto }}»</h1>
+            <p class="subtitulo">Busca en cartas, productos, clientes y torneos sin importar mayúsculas ni tildes. Un folio completo (V-000123, C-000004, T-0002) abre directamente su ficha.</p>
+        </div>
+    </div>
+    {% if not total %}
+        <p class="texto-vacio">No se encontró nada. Prueba con un folio completo (V-000123, C-000004, T-0002), el código de una carta (GD01-001) o el nombre de un cliente.</p>
+    {% endif %}
+
+    {% if cartas %}
+        <h2>Cartas</h2>
+        <table>
+            <thead><tr><th>Código</th><th>Carta</th><th>Expansión</th><th class="numero">Stock</th><th class="acciones-columna">Acciones</th></tr></thead>
+            <tbody>
+                {% for carta in cartas %}
+                    <tr>
+                        <td>{{ carta.codigo }}</td>
+                        <td>{{ carta.nombre }}{% if not carta.activo %} <span class="estado estado-peligro">De baja</span>{% endif %}</td>
+                        <td>{{ carta.expansion.codigo }}</td>
+                        <td class="numero">{{ carta.stock_total|default:0 }}</td>
+                        <td class="acciones-columna"><a class="boton boton-chico" href="{% url 'inventario:detalle_carta' carta.pk %}">{% icono "ver" %} Ver ficha</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    {% if productos %}
+        <h2>Producto sellado</h2>
+        <table>
+            <thead><tr><th>SKU</th><th>Producto</th><th class="numero">Stock</th><th class="acciones-columna">Acciones</th></tr></thead>
+            <tbody>
+                {% for producto in productos %}
+                    <tr>
+                        <td>{{ producto.sku }}</td>
+                        <td>{{ producto.nombre }}</td>
+                        <td class="numero">{{ producto.stock }}</td>
+                        <td class="acciones-columna"><div class="acciones">
+                            <a class="boton boton-chico" href="{% url 'inventario:movimiento_producto' producto.pk %}">{% icono "stock" %} Stock</a>
+                            <a class="boton boton-secundario boton-chico" href="{% url 'inventario:lista_productos' %}?busqueda={{ producto.sku|urlencode }}">{% icono "lista" %} En la lista</a>
+                        </div></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    {% if clientes %}
+        <h2>Clientes</h2>
+        <table>
+            <thead><tr><th>Nombre</th><th>Usuario</th><th>Correo</th><th class="numero">Compras</th><th class="acciones-columna">Acciones</th></tr></thead>
+            <tbody>
+                {% for cliente in clientes %}
+                    <tr>
+                        <td>{{ cliente.get_full_name|default:"—" }}</td>
+                        <td>{{ cliente.username }}</td>
+                        <td>{{ cliente.email|default:"—" }}</td>
+                        <td class="numero">{{ cliente.cantidad_compras }}</td>
+                        <td class="acciones-columna"><a class="boton boton-chico" href="{% url 'gestion:detalle_cliente' cliente.pk %}">{% icono "ver" %} Ver ficha</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    {% if torneos %}
+        <h2>Torneos</h2>
+        <table>
+            <thead><tr><th>Código</th><th>Torneo</th><th>Fecha</th><th>Estado</th><th class="acciones-columna">Acciones</th></tr></thead>
+            <tbody>
+                {% for torneo in torneos %}
+                    <tr>
+                        <td>{{ torneo.codigo }}</td>
+                        <td>{{ torneo.nombre }}</td>
+                        <td>{{ torneo.fecha_hora|date:"d/m/Y H:i" }}</td>
+                        <td>{{ torneo.get_estado_display }}</td>
+                        <td class="acciones-columna"><a class="boton boton-chico" href="{% url 'torneos:gestionar_torneo' torneo.pk %}">{% icono "torneo" %} Gestionar</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,13 @@
+{% load precios %}
+{# Cuadro del efectivo: necesita `r` con los mismos campos de ventas.caja.resumen_del_dia() o un CierreCaja #}
+<table class="arqueo">
+    <tbody>
+        <tr><td><span class="signo"></span>Fondo inicial (apertura)</td><td>{{ r.efectivo_inicial|pesos }}</td></tr>
+        <tr><td><span class="signo">+</span>Ventas en efectivo</td><td>{{ r.total_efectivo|pesos }}</td></tr>
+        <tr><td><span class="signo">+</span>Ingresos de efectivo</td><td>{{ r.ingresos_efectivo|pesos }}</td></tr>
+        <tr><td><span class="signo">−</span>Retiros de efectivo</td><td>{{ r.retiros_efectivo|pesos }}</td></tr>
+        <tr><td><span class="signo">−</span>Devoluciones a clientes en efectivo</td><td>{{ r.devoluciones_efectivo|pesos }}</td></tr>
+        <tr><td><span class="signo">−</span>Compras de cartas a clientes en efectivo</td><td>{{ r.compras_efectivo|pesos }}</td></tr>
+        <tr class="arqueo-total"><td><span class="signo">=</span>Efectivo que debería haber en la caja</td><td>{{ r.efectivo_esperado|pesos }}</td></tr>
+    </tbody>
+</table>

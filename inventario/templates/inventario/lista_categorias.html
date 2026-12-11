@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block titulo %}Categorías · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Categorías de producto</h1>
+            <p class="subtitulo">Una categoría desactivada deja de aparecer al crear productos y <strong>sus productos dejan de venderse</strong>
+               en la tienda y el POS; siguen en el inventario. Al reactivarla vuelven a la venta.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton" href="{% url 'inventario:crear_categoria' %}">{% icono "agregar" %} Nueva categoría</a>
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr><th>Nombre</th><th>Descripción</th><th class="numero">Productos</th><th>Estado</th><th class="acciones-columna">Acciones</th></tr>
+        </thead>
+        <tbody>
+            {% for categoria in pagina %}
+                <tr>
+                    <td><strong>{{ categoria.nombre }}</strong></td>
+                    <td>{{ categoria.descripcion|default:"—"|truncatechars:60 }}</td>
+                    <td class="numero">{{ categoria.total_productos }}</td>
+                    <td>{% if categoria.activo %}<span class="estado estado-ok">Activa</span>{% else %}<span class="estado estado-peligro">Inactiva</span>{% endif %}</td>
+                    <td class="acciones-columna">
+                        <div class="acciones">
+                            <a class="boton boton-secundario boton-chico" href="{% url 'inventario:lista_productos' %}?categoria={{ categoria.pk }}">{% icono "caja-producto" %} Productos</a>
+                            <a class="boton boton-secundario boton-chico" href="{% url 'inventario:editar_categoria' categoria.pk %}">{% icono "editar" %} Editar</a>
+                            <form method="post" action="{% url 'inventario:cambiar_estado_categoria' categoria.pk %}"
+                                  {% if categoria.activo %}data-confirmar="Esto bloquea la venta de {{ categoria.total_productos }} producto{{ categoria.total_productos|pluralize }} de «{{ categoria.nombre }}» en la tienda y el POS. Seguirán en el inventario y podrás reactivarla cuando quieras."
+                                  data-confirmar-titulo="¿Desactivar la categoría {{ categoria.nombre }}?" data-confirmar-boton="Desactivar" data-confirmar-peligro{% endif %}>
+                                {% csrf_token %}
+                                <input type="hidden" name="activar" value="{% if categoria.activo %}0{% else %}1{% endif %}">
+                                {% if categoria.activo %}
+                                    <button type="submit" class="boton-peligro boton-chico">{% icono "baja" %} Desactivar</button>
+                                {% else %}
+                                    <button type="submit" class="boton-chico">{% icono "activar" %} Activar</button>
+                                {% endif %}
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="5">Aún no hay categorías.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include "_paginacion.html" %}
+{% endblock %}

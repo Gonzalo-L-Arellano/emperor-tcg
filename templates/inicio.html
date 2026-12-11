@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% load precios %}
+{% load precios static %}
 
+{% block head_extra %}{% if buscadas %}{% include "compras/_fuentes.html" %}{% endif %}{% endblock %}
 {% block clase_main %}{% endblock %}
 
 {% block contenido %}
@@ -57,24 +58,12 @@
     <section id="cartas" class="contenedor seccion">
         <div class="seccion-cabeza">
             <h2>Recién llegadas</h2>
+            <a class="boton boton-secundario boton-chico" href="{% url 'tienda:catalogo_cartas' %}">{% icono "cartas" %} Ver todas las cartas</a>
         </div>
         {% if cartas %}
             <div class="grilla-cartas">
                 {% for carta in cartas %}
-                    {# Enlaza a la página de precio del estado más barato; con el catálogo de tienda irá a su ficha #}
-                    <a class="tarjeta-carta" href="{% url 'inventario:precio_publico' carta.stock_mas_barato %}">
-                        <span class="tarjeta-carta-imagen{% if not carta.imagen %} color-{{ carta.color|lower }}{% endif %}">
-                            {% if carta.imagen %}
-                                <img src="{{ carta.imagen.url }}" alt="" loading="lazy">
-                            {% else %}
-                                <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M50 8 92 50 50 92 8 50Z"/><path d="M50 26 74 50 50 74 26 50Z"/><path d="M8 50h84M50 8v84"/></svg>
-                            {% endif %}
-                            {% if carta.stock_total == 1 %}<span class="insignia">Última unidad</span>{% endif %}
-                        </span>
-                        <span class="tarjeta-carta-codigo">{{ carta.codigo }}{% if carta.simbolo_variante %} {{ carta.simbolo_variante }}{% endif %} · {{ carta.rareza }}</span>
-                        <span class="tarjeta-carta-nombre">{{ carta.nombre }}</span>
-                        <span class="tarjeta-carta-precio">{% if carta.estados_disponibles > 1 %}<small>desde</small> {% endif %}{{ carta.precio_desde|pesos }}</span>
-                    </a>
+                    {% include "tienda/_tarjeta_carta.html" %}
                 {% endfor %}
             </div>
         {% else %}
@@ -82,36 +71,21 @@
         {% endif %}
     </section>
 
+    {% if buscadas %}
+        <div class="seccion">
+            {% include "compras/_se_busca.html" %}
+        </div>
+    {% endif %}
+
     <section id="torneos" class="contenedor seccion">
         <div class="seccion-cabeza">
             <h2>Próximos torneos</h2>
-            <a href="{% url 'torneos:lista_torneos' %}">Ver todos los torneos</a>
+            <a class="boton boton-secundario boton-chico" href="{% url 'torneos:lista_torneos' %}">{% icono "torneo" %} Ver todos los torneos</a>
         </div>
         {% if torneos %}
             <div class="grilla-torneos">
                 {% for torneo in torneos %}
-                    <article class="tarjeta-torneo">
-                        <div class="torneo-cabeza">
-                            <div class="torneo-fecha">
-                                <span class="titulo-neon torneo-dia">{{ torneo.fecha_hora|date:"d" }}</span>
-                                <span class="torneo-mes">{{ torneo.fecha_hora|date:"M"|upper }}</span>
-                            </div>
-                            <span class="etiqueta-estado">{{ torneo.get_estado_display }}</span>
-                        </div>
-                        <h3>{{ torneo.nombre }}</h3>
-                        <span class="dato">{{ torneo.fecha_hora|date:"l H:i"|capfirst }}{% if torneo.formato %} · {{ torneo.formato }}{% endif %}</span>
-                        <div class="cupos">
-                            <span class="dato">{{ torneo.cupos_disponibles }} de {{ torneo.cupos }} cupos disponibles</span>
-                            <div class="barra" aria-hidden="true"><span style="width: {% widthratio torneo.cupos_ocupados torneo.cupos 100 %}%"></span></div>
-                        </div>
-                        {% if torneo.premio_producto and torneo.sobres_por_jugador %}
-                            <span class="dato">Premio: {{ torneo.sobres_por_jugador }} × {{ torneo.premio_producto.nombre }} por jugador inscrito</span>
-                        {% endif %}
-                        <div class="tarjeta-pie">
-                            <strong class="precio">{{ torneo.precio_inscripcion|pesos }}</strong>
-                            <a class="boton boton-secundario" href="{% url 'torneos:detalle_torneo' torneo.pk %}">Ver torneo<span class="sr-only">: {{ torneo.nombre }}</span></a>
-                        </div>
-                    </article>
+                    {% include "torneos/_tarjeta_torneo.html" %}
                 {% endfor %}
             </div>
         {% else %}
@@ -119,3 +93,5 @@
         {% endif %}
     </section>
 {% endblock %}
+
+{% block scripts %}{% if buscadas %}<script src="{% static 'js/cuenta_regresiva.js' %}" defer></script>{% endif %}{% endblock %}

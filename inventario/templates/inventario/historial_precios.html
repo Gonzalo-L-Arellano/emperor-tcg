@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Historial de precios · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Historial de precios</h1>
+            <p class="subtitulo">Cada cambio de precio de las cartas sueltas queda guardado: cuándo, quién, de cuánto a cuánto. En la ficha de cada carta está el gráfico con su evolución.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="?{{ request.GET.urlencode }}&amp;exportar=1">{% icono "excel" %} Exportar Excel</a>
+        </div>
+    </div>
+
+    {% if carta_filtrada %}
+        <p class="mensaje">Mostrando solo <strong>{{ carta_filtrada }}</strong>.
+            <a href="{% url 'inventario:detalle_carta' carta_filtrada.pk %}">Ir a su ficha</a> ·
+            <a href="{% url 'inventario:historial_precios' %}">Ver todas las cartas</a></p>
+    {% endif %}
+
+    <form method="get" class="filtros">
+        {% if carta_filtrada %}<input type="hidden" name="carta" value="{{ carta_filtrada.pk }}">{% endif %}
+        <label class="campo-filtro campo-filtro-ancho">Buscar carta
+            <input type="search" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Nombre o código">
+        </label>
+        <label class="campo-filtro">Estado
+            <select name="estado">
+                <option value="">Todos</option>
+                {% for valor, nombre in estados %}
+                    <option value="{{ valor }}" {% if request.GET.estado == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Cambio
+            <select name="direccion">
+                <option value="">Subidas y bajadas</option>
+                <option value="sube" {% if request.GET.direccion == "sube" %}selected{% endif %}>Solo subidas</option>
+                <option value="baja" {% if request.GET.direccion == "baja" %}selected{% endif %}>Solo bajadas</option>
+            </select>
+        </label>
+        <label class="campo-filtro">Cambiado por
+            <select name="usuario">
+                <option value="">Cualquiera</option>
+                {% for usuario in usuarios %}
+                    <option value="{{ usuario.pk }}" {% if request.GET.usuario == usuario.pk|stringformat:"s" %}selected{% endif %}>{{ usuario.get_full_name|default:usuario.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
+        <label class="campo-filtro">Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'inventario:historial_precios' %}">{% icono "limpiar" %} Limpiar filtros</a>
+    </form>
+
+    <table>
+        <thead>
+            <tr><th>Fecha</th><th>Carta</th><th>Estado</th><th class="numero">Antes</th><th class="numero">Ahora</th><th class="numero">Variación</th><th>Cambiado por</th><th class="acciones-columna">Acciones</th></tr>
+        </thead>
+        <tbody>
+            {% for cambio in pagina %}
+                <tr>
+                    <td>{{ cambio.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ cambio.stock_carta.carta }}</td>
+                    <td>{{ cambio.stock_carta.estado }}</td>
+                    <td class="numero">{{ cambio.precio_anterior|pesos }}</td>
+                    <td class="numero">{{ cambio.precio_nuevo|pesos }}</td>
+                    <td class="numero">{% if cambio.variacion is not None %}<span class="{% if cambio.variacion > 0 %}variacion-sube{% elif cambio.variacion < 0 %}variacion-baja{% endif %}">{% if cambio.variacion > 0 %}+{% endif %}{{ cambio.variacion }}%</span>{% endif %}</td>
+                    <td>{{ cambio.usuario.get_full_name|default:cambio.usuario.username|default:"—" }}</td>
+                    <td class="acciones-columna">
+                        <a class="boton boton-secundario boton-chico" href="{% url 'inventario:detalle_carta' cambio.stock_carta.carta_id %}">{% icono "grafico" %} Ver gráfico</a>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8">No hay cambios de precio con estos filtros.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% include "_paginacion.html" %}
+{% endblock %}

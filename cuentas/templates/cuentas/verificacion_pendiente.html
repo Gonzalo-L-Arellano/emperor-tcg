@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block titulo %}Confirma tu correo · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <h1>Confirma tu correo</h1>
+    <p>Te enviamos un enlace a <strong>{{ user.email }}</strong>. Ábrelo para confirmar que el correo es tuyo
+       (revisa también la carpeta de spam).</p>
+    <p>Con el correo confirmado puedes comprar en línea, agendar visitas para vendernos cartas, inscribirte en
+       torneos por la web y recibir los avisos de tu lista de deseos.</p>
+
+    <form method="post">
+        {% csrf_token %}
+        <button type="submit">Enviarme un enlace nuevo</button>
+    </form>
+    <p>¿El correo está mal escrito? <a href="{% url 'cuentas:editar_perfil' %}">Corrígelo en tu perfil</a> y te enviaremos el enlace al correo nuevo.</p>
+{% endblock %}

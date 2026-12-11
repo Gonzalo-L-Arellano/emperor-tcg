@@ -38,6 +38,9 @@ class Torneo(models.Model):
     premios_apartados = models.PositiveIntegerField(default=0, editable=False)
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.ABIERTO)
     motivo_suspension = models.CharField(max_length=255, blank=True)
+    recordatorio_enviado = models.BooleanField(
+        default=False, editable=False, help_text="Ya se envió el correo del día antes (enviar_recordatorios)"
+    )
     creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
 
@@ -128,3 +131,12 @@ class Inscripcion(models.Model):
         if self.jugador:
             return self.jugador.get_full_name() or self.jugador.username
         return self.nombre_jugador
+
+
+def torneos_inscritos(usuario):
+    """Ids de los torneos donde `usuario` tiene una inscripción vigente (pagada). Vacío si no inició sesión."""
+    if not usuario.is_authenticated:
+        return set()
+    return set(
+        Inscripcion.objects.filter(jugador=usuario, venta__estado=Venta.Estado.PAGADA).values_list("torneo_id", flat=True)
+    )

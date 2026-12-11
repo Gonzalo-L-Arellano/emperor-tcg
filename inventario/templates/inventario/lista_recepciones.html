@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load precios %}
+
+{% block titulo %}Recepciones · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Recepciones de mercadería</h1>
+            <p class="subtitulo">Ingreso de producto sellado comprado a proveedores, con su factura o guía y su costo.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton" href="{% url 'inventario:crear_recepcion' %}">{% icono "agregar" %} Nueva recepción</a>
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_proveedores' %}">{% icono "proveedor" %} Proveedores</a>
+        </div>
+    </div>
+
+    <form method="get" class="filtros">
+        <label class="campo-filtro">Proveedor
+            <select name="proveedor">
+                <option value="">Todos</option>
+                {% for proveedor in proveedores %}
+                    <option value="{{ proveedor.pk }}" {% if request.GET.proveedor == proveedor.pk|stringformat:"d" %}selected{% endif %}>{{ proveedor.nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'inventario:lista_recepciones' %}">{% icono "limpiar" %} Limpiar filtros</a>
+    </form>
+
+    <table>
+        <thead>
+            <tr><th>Folio</th><th>Fecha</th><th>Proveedor</th><th>Documento</th><th class="numero">Total costo</th><th>Usuario</th><th class="acciones-columna">Acciones</th></tr>
+        </thead>
+        <tbody>
+            {% for recepcion in pagina %}
+                <tr>
+                    <td class="folio"><strong>{{ recepcion.folio }}</strong></td>
+                    <td>{{ recepcion.fecha|date:"d/m/Y H:i" }}</td>
+                    <td>{{ recepcion.proveedor }}</td>
+                    <td>{{ recepcion.documento }} ({{ recepcion.fecha_documento|date:"d/m/Y" }})</td>
+                    <td class="numero">{{ recepcion.total|pesos }}</td>
+                    <td>{{ recepcion.usuario.username|default:"—" }}</td>
+                    <td class="acciones-columna"><a class="boton boton-chico" href="{% url 'inventario:detalle_recepcion' recepcion.pk %}">{% icono "ver" %} Ver detalle</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7">Aún no hay recepciones.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% include "_paginacion.html" %}
+{% endblock %}

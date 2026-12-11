@@ -2,34 +2,76 @@
 {% load precios %}
 
 {% block titulo %}{{ torneo.nombre }} · Emperor TCG{% endblock %}
+{% block og_titulo %}Torneo: {{ torneo.nombre }}{% endblock %}
+{% block og_descripcion %}{{ torneo.fecha_hora|date:"l j \d\e F, H:i" }} en Emperor TCG{% if torneo.formato %} · {{ torneo.formato }}{% endif %}. Inscríbete en la tienda o en línea.{% endblock %}
 
 {% block contenido %}
-    <h1>{{ torneo.nombre }}</h1>
-    <p>
-        {{ torneo.fecha_hora|date:"l d/m/Y H:i" }}{% if torneo.formato %} · {{ torneo.formato }}{% endif %}<br>
-        Estado: <strong>{{ torneo.get_estado_display }}</strong>
-        {% if torneo.estado == "SUSPENDIDO" and torneo.motivo_suspension %}({{ torneo.motivo_suspension }}){% endif %}
-    </p>
-    {% if torneo.descripcion %}<p>{{ torneo.descripcion|linebreaksbr }}</p>{% endif %}
+    <p><a class="boton boton-secundario boton-chico" href="{% url 'torneos:lista_torneos' %}">{% icono "volver" %} Todos los torneos</a>
+       {% if es_personal %}<a class="boton boton-secundario boton-chico" href="{% url 'torneos:gestionar_torneo' torneo.pk %}">{% icono "editar" %} Gestionar</a>{% endif %}</p>
 
-    <p>
-        Inscripción: <strong>{{ torneo.precio_inscripcion|pesos }}</strong> ·
-        Cupos disponibles: <strong>{{ torneo.cupos_disponibles }}</strong> de {{ torneo.cupos }}
-    </p>
-    {% if torneo.estado == "ABIERTO" %}
-        <p>Inscríbete en la tienda (Av. Apoquindo 5681, Las Condes). Pronto también en línea.</p>
-    {% endif %}
+    <div class="torneo-ficha">
+        <div>
+            <span class="antetitulo">{{ torneo.fecha_hora|date:"l d/m/Y · H:i" }}{% if torneo.formato %} · {{ torneo.formato }}{% endif %}</span>
+            <h1>{{ torneo.nombre }}</h1>
+            <p><span class="etiqueta-estado">{{ torneo.get_estado_display }}</span>
+               {% if torneo.estado == "SUSPENDIDO" and torneo.motivo_suspension %} Motivo: {{ torneo.motivo_suspension }}{% endif %}</p>
+            {% if torneo.descripcion %}<p>{{ torneo.descripcion|linebreaksbr }}</p>{% endif %}
+
+            <dl class="torneo-datos">
+                <dt>Inscripción</dt><dd><strong class="precio">{{ torneo.precio_inscripcion|pesos }}</strong></dd>
+                <dt>Cupos</dt><dd>{{ torneo.cupos_disponibles }} disponibles de {{ torneo.cupos }} ({{ inscritos }} inscrito{{ inscritos|pluralize }})</dd>
+                <dt>Lugar</dt><dd>{{ tienda_direccion }}</dd>
+            </dl>
+        </div>
+
+        <aside class="tarjeta torneo-inscripcion" id="inscripcion">
+            <h2>{% icono "inscribir" %} Inscripción</h2>
+            {% if ya_inscrito and torneo.estado == "ABIERTO" or ya_inscrito and torneo.estado == "CERRADO" %}
+                <p class="mensaje success">{% icono "confirmar" %} <strong>Ya estás inscrito.</strong> Te esperamos el {{ torneo.fecha_hora|date:"l d/m \a \l\a\s H:i" }}.</p>
+                <a class="boton boton-secundario" href="{% url 'ventas:mis_compras' %}">{% icono "comprobante" %} Ver mi inscripción</a>
+            {% elif torneo.estado != "ABIERTO" %}
+                <p class="texto-vacio">{% if torneo.estado == "FINALIZADO" %}Este torneo ya se jugó.{% elif torneo.estado == "SUSPENDIDO" %}Este torneo fue suspendido.{% else %}Las inscripciones están cerradas.{% endif %}</p>
+            {% elif not torneo.cupos_disponibles %}
+                <p class="texto-vacio">No quedan cupos para este torneo.</p>
+            {% elif not user.is_authenticated %}
+                <p>Crea tu cuenta o ingresa para pagar tu cupo en línea.</p>
+                <a class="boton boton-grande" href="{% url 'cuentas:login' %}?next={{ request.path|urlencode }}%23inscripcion">{% icono "usuario" %} Ingresar para inscribirme</a>
+            {% elif not user.email_verificado %}
+                <p class="mensaje warning">Confirma tu correo para inscribirte en línea.</p>
+                <a class="boton" href="{% url 'cuentas:verificacion_pendiente' %}">{% icono "correo" %} Confirmar mi correo</a>
+            {% else %}
+                <form method="post" action="{% url 'tienda:inscribirse_torneo' torneo.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="boton-grande">{% icono "inscribir" %} Inscribirme y pagar {{ torneo.precio_inscripcion|pesos }}</button>
+                </form>
+            {% endif %}
+            {% if torneo.estado == "ABIERTO" and torneo.cupos_disponibles %}
+                <p class="dato">Pago en línea con Webpay. También puedes inscribirte en la tienda ({{ tienda_direccion }}).</p>
+            {% endif %}
+        </aside>
+    </div>
 
     {% if torneo.premio_producto and torneo.sobres_por_jugador %}
-        <h2>Premios</h2>
-        <p>{{ torneo.sobres_por_jugador }} × {{ torneo.premio_producto.nombre }} por cada jugador inscrito, repartidos así:</p>
-        <ul>
-            {% for premio in reparto %}<li>{{ premio.posicion }}° lugar: {{ premio.porcentaje }}%</li>{% endfor %}
-        </ul>
+        <h2>{% icono "torneo" %} Premios</h2>
+        <p>{{ torneo.sobres_por_jugador }} × {{ torneo.premio_producto.nombre }} por cada jugador inscrito, repartidos por posición.</p>
+        <table class="tabla-premios">
+            <thead><tr><th>Posición</th><th class="numero">% del pozo</th><th class="numero">Con {{ inscritos }} inscrito{{ inscritos|pluralize }} (hoy)</th><th class="numero">Con los {{ torneo.cupos }} cupos llenos</th></tr></thead>
+            <tbody>
+                {% for posicion, porcentaje, sobres in premios_actuales %}
+                    <tr>
+                        <td>{{ posicion }}° lugar</td>
+                        <td class="numero">{{ porcentaje }}%</td>
+                        <td class="numero">{{ sobres }} sobre{{ sobres|pluralize }}</td>
+                        <td class="numero">{% for p, pc, s in premios_llenos %}{% if p == posicion %}{{ s }} sobre{{ s|pluralize }}{% endif %}{% endfor %}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="dato">Los premios se redondean hacia abajo; lo que sobra va al 1° lugar.</p>
     {% endif %}
 
     {% if resultados %}
-        <h2>Resultados</h2>
+        <h2>{% icono "resultados" %} Resultados</h2>
         <table>
             <thead><tr><th>Posición</th><th>Jugador</th><th>Premio</th></tr></thead>
             <tbody>
@@ -43,9 +85,4 @@
             </tbody>
         </table>
     {% endif %}
-
-    <p>
-        <a href="{% url 'torneos:lista_torneos' %}">« Todos los torneos</a>
-        {% if es_personal %}· <a href="{% url 'torneos:gestionar_torneo' torneo.pk %}">Gestionar</a>{% endif %}
-    </p>
 {% endblock %}

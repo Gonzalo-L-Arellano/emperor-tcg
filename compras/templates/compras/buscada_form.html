@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block titulo %}{{ titulo }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'compras:lista_buscadas' %}">Cartas buscadas</a></li><li>{{ titulo }}</li></ol>
+            <h1>{{ titulo }}</h1>
+            <p class="subtitulo">El monto máximo por unidad es el porcentaje indicado sobre el precio de venta NM en inglés de la carta. Se muestra como «Pagamos hasta el X% de su valor, sujeto a tasación».</p>
+        </div>
+        <div class="acciones"><a class="boton boton-secundario" href="{% url 'compras:lista_buscadas' %}">{% icono "volver" %} Volver</a></div>
+    </div>
+    <form method="post" class="tarjeta formulario-angosto">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="acciones-formulario">
+            <button type="submit">{% icono "guardar" %} Guardar</button>
+            <a class="boton boton-secundario" href="{% url 'compras:lista_buscadas' %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
+    </form>
+{% endblock %}

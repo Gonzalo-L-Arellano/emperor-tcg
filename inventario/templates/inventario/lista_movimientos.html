@@ -1,23 +1,56 @@
 {% extends "base.html" %}
+{% load precios %}
 
-{% block titulo %}Movimientos · Emperor TCG{% endblock %}
+{% block titulo %}Movimientos de stock · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Historial de movimientos</h1>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Movimientos de stock</h1>
+            <p class="subtitulo">Todo lo que entró y salió del inventario: ventas, anulaciones, recepciones, compras a clientes, aperturas, premios, entradas, salidas y ajustes.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="?{{ request.GET.urlencode }}&amp;exportar=1">{% icono "excel" %} Exportar Excel</a>
+        </div>
+    </div>
 
     <form method="get" class="filtros">
-        <select name="tipo">
-            <option value="">Todos los tipos</option>
-            {% for valor, nombre in tipos %}
-                <option value="{{ valor }}" {% if request.GET.tipo == valor %}selected{% endif %}>{{ nombre }}</option>
-            {% endfor %}
-        </select>
-        <button type="submit">Filtrar</button>
+        <label class="campo-filtro campo-filtro-ancho">Buscar
+            <input type="search" name="busqueda" value="{{ request.GET.busqueda }}" placeholder="Producto, carta, SKU o referencia (V-, T-…)">
+        </label>
+        <label class="campo-filtro">Tipo
+            <select name="tipo">
+                <option value="">Todos</option>
+                {% for valor, nombre in tipos %}
+                    <option value="{{ valor }}" {% if request.GET.tipo == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Causa
+            <select name="causa">
+                <option value="">Todas</option>
+                {% for valor, nombre in causas %}
+                    <option value="{{ valor }}" {% if request.GET.causa == valor %}selected{% endif %}>{{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Usuario
+            <select name="usuario">
+                <option value="">Todos</option>
+                {% for usuario in usuarios %}
+                    <option value="{{ usuario.pk }}" {% if request.GET.usuario == usuario.pk|stringformat:"s" %}selected{% endif %}>{{ usuario.username }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
+        <label class="campo-filtro">Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'inventario:lista_movimientos' %}">{% icono "limpiar" %} Limpiar filtros</a>
     </form>
 
     <table>
         <thead>
-            <tr><th>Fecha</th><th>Ítem</th><th>Tipo</th><th>Cambio</th><th>Stock</th><th>Motivo</th><th>Referencia</th><th>Usuario</th></tr>
+            <tr><th>Fecha</th><th>Ítem</th><th>Tipo</th><th class="numero">Cambio</th><th>Stock</th><th>Causa y motivo</th><th>Referencia</th><th>Usuario</th></tr>
         </thead>
         <tbody>
             {% for movimiento in pagina %}
@@ -25,14 +58,14 @@
                     <td>{{ movimiento.fecha|date:"d/m/Y H:i" }}</td>
                     <td>{{ movimiento.item }}</td>
                     <td>{{ movimiento.get_tipo_display }}</td>
-                    <td>{{ movimiento.cantidad|stringformat:"+d" }}</td>
+                    <td class="numero"><strong class="{% if movimiento.cantidad > 0 %}variacion-sube{% else %}variacion-baja{% endif %}">{{ movimiento.cantidad|stringformat:"+d" }}</strong></td>
                     <td>{{ movimiento.stock_anterior }} → {{ movimiento.stock_nuevo }}</td>
-                    <td>{{ movimiento.motivo }}</td>
+                    <td>{% if movimiento.causa %}{{ movimiento.get_causa_display }}: {% endif %}{{ movimiento.motivo }}</td>
                     <td>{{ movimiento.referencia|default:"—" }}</td>
                     <td>{{ movimiento.usuario.username|default:"—" }}</td>
                 </tr>
             {% empty %}
-                <tr><td colspan="8">Sin movimientos.</td></tr>
+                <tr><td colspan="8">Sin movimientos con estos filtros.</td></tr>
             {% endfor %}
         </tbody>
     </table>

@@ -1,0 +1,13 @@
+Hola {{ deseo.cliente.get_full_name|default:deseo.cliente.username }}:
+
+Buenas noticias: llegó {{ carta.nombre }} ({{ carta.codigo }}), que tienes en tu lista de deseos.
+
+Hay pocas unidades y no se reservan: el stock se descuenta al pagar.
+Míralas aquí:
+{{ enlace }}
+
+Tu lista de deseos:
+{{ mis_deseos }}
+
+Emperor TCG
+{{ sitio_url }}

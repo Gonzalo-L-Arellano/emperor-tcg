@@ -3,11 +3,59 @@
 {% block titulo %}{{ titulo }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>{{ titulo }}</h1>
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'inventario:lista_cartas' %}">Cartas sueltas</a></li><li>{{ titulo }}</li></ol>
+            <h1>{{ titulo }}</h1>
+            {% if nueva %}
+                <p class="subtitulo">Completa los datos de la carta y, abajo, el precio y stock de cada estado que tengas. Los estados que dejes vacíos no se crean; puedes agregarlos después desde la ficha.</p>
+            {% endif %}
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_cartas' %}">{% icono "volver" %} Volver a cartas</a>
+        </div>
+    </div>
+
     <form method="post" enctype="multipart/form-data">
         {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Guardar</button>
-        <a href="{% url 'inventario:lista_cartas' %}">Cancelar</a>
+        {{ form.non_field_errors }}
+        <div class="columnas-2">
+            <section class="tarjeta">
+                <h2>Datos de la carta</h2>
+                {% for campo in form %}
+                    {% if not campo.name|slice:":7" == "precio_" and not campo.name|slice:":6" == "stock_" %}
+                        <p class="campo">
+                            {{ campo.label_tag }}
+                            {{ campo }}
+                            {% if campo.help_text %}<span class="helptext">{{ campo.help_text }}</span>{% endif %}
+                            {{ campo.errors }}
+                        </p>
+                    {% endif %}
+                {% endfor %}
+            </section>
+
+            {% if nueva %}
+                <section class="tarjeta">
+                    <h2>Estados, precios y stock</h2>
+                    <p class="dato">Precio con IVA incluido. Deja el precio vacío en los estados que no tienes.</p>
+                    <table>
+                        <thead><tr><th>Estado</th><th>Precio ($)</th><th>Stock inicial</th></tr></thead>
+                        <tbody>
+                            {% for nombre, precio, stock in form.filas_estados %}
+                                <tr>
+                                    <td>{{ nombre }}</td>
+                                    <td>{{ precio }}{{ precio.errors }}</td>
+                                    <td>{{ stock }}{{ stock.errors }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </section>
+            {% endif %}
+        </div>
+        <div class="acciones-formulario">
+            <button type="submit">{% icono "guardar" %} {% if nueva %}Crear carta{% else %}Guardar cambios{% endif %}</button>
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_cartas' %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
     </form>
 {% endblock %}

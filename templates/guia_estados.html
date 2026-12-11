@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block titulo %}Guía de estados de las cartas · Emperor TCG{% endblock %}
+{% block descripcion %}Qué significa Near Mint, Lightly Played, Moderately Played, Heavily Played y Dañada en las cartas de Emperor TCG.{% endblock %}
+
+{% block contenido %}
+    <article class="texto-legal">
+        <h1>Guía de estados de las cartas</h1>
+        <p>Cada carta suelta se vende con su estado, revisado a mano en la tienda. El precio cambia según el estado,
+           por eso una misma carta puede aparecer más de una vez. Usamos la escala habitual de los juegos de cartas:</p>
+
+        <table>
+            <thead><tr><th>Estado</th><th>Cómo se ve</th></tr></thead>
+            <tbody>
+                <tr>
+                    <td><strong>Near Mint (NM)</strong></td>
+                    <td>Como recién salida del sobre. Puede tener alguna marca mínima que solo se nota mirándola de cerca; sin rayas ni bordes gastados.</td>
+                </tr>
+                <tr>
+                    <td><strong>Lightly Played (LP)</strong></td>
+                    <td>Poco uso: un leve desgaste en los bordes o esquinas, o rayas finas que se ven con la luz. Se ve muy bien en un mazo o una carpeta.</td>
+                </tr>
+                <tr>
+                    <td><strong>Moderately Played (MP)</strong></td>
+                    <td>Uso notorio: bordes blanqueados, esquinas gastadas o rayas a simple vista. Sin dobleces que marquen la carta.</td>
+                </tr>
+                <tr>
+                    <td><strong>Heavily Played (HP)</strong></td>
+                    <td>Mucho uso: desgaste fuerte en todo el contorno, marcas o un pliegue leve. Sirve para jugar con fundas.</td>
+                </tr>
+                <tr>
+                    <td><strong>Dañada (DMG)</strong></td>
+                    <td>Dobleces marcados, rasgaduras, manchas, humedad o escritura. Se puede jugar con fundas opacas si el torneo lo permite.</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>Cuando nos vendes cartas</h2>
+        <p>Cada carta que buscamos indica el <strong>estado mínimo</strong> que aceptamos. Revisamos autenticidad y estado frente a ti
+           al momento de la visita; si la carta está en un estado más bajo que el pedido, no podemos comprarla.
+           <a href="{% url 'compras:como_vender' %}">Así funciona la venta de cartas</a>.</p>
+
+        <h2>¿Dudas sobre una carta?</h2>
+        <p>Escríbenos por <a href="{{ whatsapp_url }}" rel="noopener">WhatsApp</a> o visítanos en la tienda y te la mostramos antes de comprarla.</p>
+    </article>
+{% endblock %}
