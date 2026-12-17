@@ -1264,7 +1264,7 @@ class DarDeBajaCartaTests(DatosBase):
         self.assertTrue(Deseo.objects.get().esperando_stock)  # dada de baja: espera
         self.client.force_login(self.cliente)
         deseos = self.client.get(reverse("tienda:mis_deseos"))
-        self.assertContains(deseos, "La tienda ya no trabaja esta carta")
+        self.assertContains(deseos, "No disponible por ahora")
 
         self.client.force_login(self.admin)
         self.client.post(self.url, {"activar": "1"})
