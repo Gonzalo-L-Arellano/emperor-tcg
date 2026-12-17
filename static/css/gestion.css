@@ -1320,3 +1320,12 @@ body.gestion .dos-columnas table {
 body.gestion .pasos strong {
     color: var(--tinta);
 }
+
+/* Campo que no se puede cambiar (ej: RUT de un proveedor con recepciones) */
+body.gestion input:disabled,
+body.gestion select:disabled,
+body.gestion textarea:disabled {
+    background: var(--fondo);
+    color: var(--tinta-suave);
+    cursor: not-allowed;
+}

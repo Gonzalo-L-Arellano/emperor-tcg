@@ -1457,6 +1457,23 @@ class RecepcionTests(DatosBase):
         self.assertTrue(form.is_valid())
         self.assertEqual(form.cleaned_data["rut"], "11.111.111-1")
 
+    def test_rut_solo_se_corrige_sin_recepciones(self):
+        from .recepciones import registrar_recepcion
+
+        url = reverse("inventario:editar_proveedor", args=[self.proveedor.pk])
+        self.client.force_login(self.admin)
+        self.client.post(url, {"nombre": "Distribuidora", "rut": "11.111.111-1"})
+        self.proveedor.refresh_from_db()
+        self.assertEqual(self.proveedor.rut, "11.111.111-1")  # sin recepciones: se corrige
+
+        registrar_recepcion(self.proveedor, "F-1", self.hoy, [(self.sobre, 1, 2500)], self.admin)
+        formulario = self.client.get(url)
+        self.assertContains(formulario, "ya tiene recepciones registradas")
+        self.assertTrue(formulario.context["form"].fields["rut"].disabled)
+        self.client.post(url, {"nombre": "Distribuidora Sur", "rut": "76.086.428-5"})
+        self.proveedor.refresh_from_db()
+        self.assertEqual((self.proveedor.nombre, self.proveedor.rut), ("Distribuidora Sur", "11.111.111-1"))
+
 
 class KardexTests(DatosBase):
     def test_saldo_y_exportacion(self):

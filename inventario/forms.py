@@ -417,12 +417,21 @@ class ProveedorForm(FormularioModelo):
     class Meta:
         model = Proveedor
         fields = ("nombre", "rut", "contacto", "telefono", "email", "notas")
+        labels = {"rut": "RUT"}
 
     notas = forms.CharField(required=False, max_length=TEXTO_LARGO_MAXIMO, widget=forms.Textarea(attrs={"rows": 3}))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         avisar_duplicado(self, "rut", "proveedor")
+        # Con recepciones el RUT queda fijo: sus facturas se emitieron con ese RUT. Antes se puede corregir.
+        # Un campo deshabilitado no toma lo que llegue en el formulario: Django conserva el valor guardado.
+        if self.instance.pk and self.instance.recepciones.exists():
+            self.fields["rut"].disabled = True
+            self.fields["rut"].help_text = (
+                "No se puede cambiar: ya tiene recepciones registradas con este RUT. "
+                "Si cambió la empresa, crea un proveedor nuevo y desactiva este."
+            )
         # El prefijo del país va fuera del número; en Chile acepta fijo o celular
         self.fields["telefono"] = TelefonoField(
             required=False, solo_celular=False, label="Teléfono",
