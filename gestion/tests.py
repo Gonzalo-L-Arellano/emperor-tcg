@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 from django.contrib.auth.models import Permission
@@ -177,6 +178,11 @@ class ClientesTests(DatosGestion):
         self.assertContains(respuesta, "En preparación")
         self.assertContains(respuesta, compra.folio)
         self.assertContains(respuesta, "+56911112222")
+        # En las tablas no hay enlaces de texto: cada acción es un botón con su nombre
+        tablas = respuesta.content.decode()[respuesta.content.decode().index("<h2>Compras</h2>"):]
+        self.assertFalse(re.findall(r'<a (?![^>]*class="boton)', tablas))
+        for boton in ("Ver comprobante", "Ver compra"):
+            self.assertContains(respuesta, boton)
 
     def test_ficha_solo_de_clientes(self):
         self.client.force_login(self.admin)
