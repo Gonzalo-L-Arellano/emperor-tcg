@@ -32,7 +32,7 @@
     <script src="{% static 'js/interfaz.js' %}" defer></script>
     {% block head_extra %}{% endblock %}
 </head>
-<body>
+<body{% if user.is_authenticated %} data-sesion="1"{% endif %}>
     <a class="saltar" href="#contenido">Ir al contenido</a>
 
     <div class="barra-superior">

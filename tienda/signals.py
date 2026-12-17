@@ -18,8 +18,8 @@ def stock_carta_guardado(sender, instance, update_fields=None, **kwargs):
 
 @receiver(post_save, sender=Carta)
 def carta_guardada(sender, instance, update_fields=None, **kwargs):
-    # Al pausar o reanudar la venta: pausada = espera; reanudada con stock = aviso
-    if update_fields is not None and "en_venta" in update_fields:
+    # Al pausar/reanudar la venta o dar de baja/reactivar: si no se vende, espera; si vuelve con stock, aviso
+    if update_fields is not None and {"en_venta", "activo"} & set(update_fields):
         revisar_deseos(instance)
 
 

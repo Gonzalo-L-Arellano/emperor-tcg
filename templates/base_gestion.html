@@ -21,7 +21,7 @@
     <script src="{% static 'js/interfaz.js' %}" defer></script>
     {% block head_extra %}{% endblock %}
 </head>
-<body class="gestion">
+<body class="gestion"{% if user.is_authenticated %} data-sesion="1"{% endif %}>
     <a class="saltar" href="#contenido">Ir al contenido</a>
     <div class="gestion-marco">
         <aside class="gestion-menu no-imprimir">

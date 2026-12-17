@@ -3210,3 +3210,10 @@ body.filtrando #contenido .grilla-torneos {
 .barra-acciones {
     margin: 1.25rem 0 1.75rem;
 }
+
+/* Una segunda acción dentro de la misma tarjeta, separada de la primera */
+.separador-arriba {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--linea);
+}

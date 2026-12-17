@@ -153,9 +153,13 @@ def movimiento_producto(request, pk):
 
 
 def _cartas_filtradas(request):
-    """Cartas activas según los filtros de la lista (los usa también la exportación a Excel)."""
+    """Cartas según los filtros de la lista (los usa también la exportación a Excel).
+
+    Por defecto, solo las activas. El administrador puede ver las dadas de baja (`?estado=baja`) para reactivarlas.
+    """
+    dadas_de_baja = request.GET.get("estado") == "baja" and request.user.es_administrador
     # La búsqueda va antes de sumar el stock (sin tildes ni mayúsculas: config/busqueda.py)
-    cartas = buscar(Carta.objects.filter(activo=True), request.GET.get("busqueda", ""), "codigo", "nombre")
+    cartas = buscar(Carta.objects.filter(activo=not dadas_de_baja), request.GET.get("busqueda", ""), "codigo", "nombre")
     cartas = (
         cartas.select_related("expansion")
         .annotate(stock_total=Sum("stocks__stock"))
@@ -197,6 +201,7 @@ def lista_cartas(request):
         "total_sin_stock": total_cartas - con_stock,
         "total_unidades": unidades or 0,
         "total_pausadas": Carta.objects.filter(activo=True, en_venta=False).count(),
+        "total_de_baja": Carta.objects.filter(activo=False).count(),
         "expansiones": Expansion.objects.all(),
         "rarezas": Carta.Rareza.choices,
         "tipos": Carta.Tipo.choices,
@@ -304,6 +309,7 @@ def detalle_carta(request, pk, form_stock=None):
     contexto = {
         "carta": carta,
         "stocks": stocks,
+        "total_stock": sum(stock_carta.stock for stock_carta in stocks),
         "form_stock": form_stock,
         "faltan_estados": len(form_stock.fields["estado"].choices) > 0,
         "puede_qr": _puede_qr(request.user),
@@ -313,13 +319,19 @@ def detalle_carta(request, pk, form_stock=None):
     return render(request, "inventario/detalle_carta.html", contexto)
 
 
-def _cambios_filtrados(request):
-    """Cambios de precio según los filtros del historial (los usa también la exportación a Excel)."""
+def _cambios_filtrados(request, carta=None):
+    """Cambios de precio según los filtros del historial (los usa también la exportación a Excel).
+
+    Con `carta`, solo los de esa carta (historial individual); si no, de todas, con búsqueda por carta.
+    """
     cambios = HistorialPrecio.objects.select_related("stock_carta__carta__expansion", "usuario")
-    cambios = buscar(cambios, request.GET.get("busqueda", ""), "stock_carta__carta__codigo", "stock_carta__carta__nombre")
-    carta = id_valido(request.GET.get("carta"))
-    if carta:
-        cambios = cambios.filter(stock_carta__carta_id=carta)
+    if carta is not None:
+        cambios = cambios.filter(stock_carta__carta=carta)
+    else:
+        cambios = buscar(cambios, request.GET.get("busqueda", ""), "stock_carta__carta__codigo", "stock_carta__carta__nombre")
+        carta_id = id_valido(request.GET.get("carta"))
+        if carta_id:
+            cambios = cambios.filter(stock_carta__carta_id=carta_id)
     estado = request.GET.get("estado")
     if estado in StockCarta.Estado.values:
         cambios = cambios.filter(stock_carta__estado=estado)
@@ -369,6 +381,39 @@ def historial_precios(request):
 
 
 @solo_administrador
+def historial_precios_carta(request, pk):
+    """Historial de precios de UNA carta: resumen por estado, gráfico y todos sus cambios, con filtros y Excel."""
+    carta = get_object_or_404(Carta.objects.select_related("expansion"), pk=pk)
+    cambios = _cambios_filtrados(request, carta=carta)
+    if "exportar" in request.GET:
+        filas = [
+            [c.fecha, c.stock_carta.get_estado_display(), c.precio_anterior, c.precio_nuevo,
+             c.precio_nuevo - c.precio_anterior, (precios.variacion(c.precio_anterior, c.precio_nuevo) or 0) / 100,
+             c.usuario.get_full_name() or c.usuario.username if c.usuario else ""]
+            for c in cambios.order_by("fecha")
+        ]
+        return respuesta_excel(f"historial_de_precios_{carta.codigo}", [Hoja(
+            "Cambios de precio", ["Fecha", "Estado", "Precio anterior", "Precio nuevo", "Diferencia", "Variación",
+                                  "Cambiado por"],
+            filas, pesos=["Precio anterior", "Precio nuevo", "Diferencia"], porcentajes=["Variación"],
+            titulo_largo=f"Historial de precios de {carta}", filtros=describir_filtros(request),
+        )])
+    pagina = paginar(request, cambios)
+    for cambio in pagina:
+        cambio.variacion = precios.variacion(cambio.precio_anterior, cambio.precio_nuevo)
+        cambio.diferencia = cambio.precio_nuevo - cambio.precio_anterior
+        cambio.diferencia_abs = abs(cambio.diferencia)
+    contexto = {
+        "carta": carta,
+        "resumen": precios.resumen_por_estado(carta),
+        "datos_grafico": precios.datos_grafico(carta, con_costo=True),
+        "pagina": pagina,
+        "estados": [(s.estado, s.get_estado_display()) for s in carta.stocks.all()],
+    }
+    return render(request, "inventario/historial_precios_carta.html", contexto)
+
+
+@solo_administrador
 @require_POST
 def pausar_venta_carta(request, pk):
     """Pausa o reanuda la venta de la carta. Sigue en el inventario y se puede publicar en «Se busca»."""
@@ -387,11 +432,28 @@ def pausar_venta_carta(request, pk):
     return redirect("inventario:detalle_carta", pk=carta.pk)
 
 
+@solo_administrador
+@require_POST
+def cambiar_estado_carta(request, pk):
+    """Baja lógica de la carta (o reactivación). Dada de baja sale del inventario, la tienda, el POS,
+    las etiquetas QR y «Se busca»; no se borra para conservar ventas, compras y movimientos."""
+    carta = get_object_or_404(Carta, pk=pk)
+    activa = estado_pedido(request, carta.activo)
+    if activa != carta.activo:  # si el botón se presionó dos veces, ya quedó como se pidió
+        carta.activo = activa
+        carta.save(update_fields=["activo"])
+    if carta.activo:
+        messages.success(request, f"{carta} reactivada: vuelve al inventario{' y a la venta' if carta.vendible else ''}.")
+        return redirect("inventario:detalle_carta", pk=carta.pk)
+    messages.success(request, f"{carta} dada de baja. Puedes reactivarla en Cartas sueltas → «Mostrar: Dadas de baja».")
+    return redirect("inventario:lista_cartas")
+
+
 @solo_personal
 @require_POST
 def agregar_stock_carta(request, pk):
     """Agrega un estado a la carta con su precio y stock inicial."""
-    carta = get_object_or_404(Carta, pk=pk)
+    carta = get_object_or_404(Carta, pk=pk, activo=True)
     form = StockCartaForm(request.POST, carta=carta)
     if not form.is_valid():
         return detalle_carta(request, pk, form_stock=form)
@@ -412,7 +474,7 @@ def agregar_stock_carta(request, pk):
 @solo_administrador
 @require_POST
 def cambiar_precio_carta(request, pk):
-    stock_carta = get_object_or_404(StockCarta, pk=pk)
+    stock_carta = get_object_or_404(StockCarta, pk=pk, carta__activo=True)
     form = PrecioForm(request.POST)
     if form.is_valid():
         if cambiar_precio(stock_carta, form.cleaned_data["precio"], request.user):
@@ -424,7 +486,7 @@ def cambiar_precio_carta(request, pk):
 
 @solo_personal
 def movimiento_carta(request, pk):
-    stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk)
+    stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk, carta__activo=True)
     return _vista_movimiento(request, stock_carta, stock_carta.movimientos.all(), str(stock_carta))
 
 

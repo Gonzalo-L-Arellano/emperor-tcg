@@ -1,3 +1,4 @@
+from datetime import timedelta
 from io import BytesIO
 from unittest import mock
 
@@ -6,6 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 from PIL import Image
 
@@ -225,6 +227,39 @@ class HistorialPreciosTests(DatosBase):
         self.assertIn("costo", self.client.get(ficha).context["datos_grafico"]["estados"][0])
         publica = self.client.get(reverse("tienda:detalle_carta", args=[self.carta.pk]))
         self.assertNotContains(publica, "9000")
+
+    def test_historial_individual_de_la_carta(self):
+        """Pedido del profesor: el historial de cada carta en su propia página, con un botón en cada carta."""
+        otra = Carta.objects.create(codigo="GD01-002", nombre="Guncannon", expansion=self.expansion,
+                                    rareza=Carta.Rareza.RARA, tipo=Carta.Tipo.UNIDAD)
+        otra_nm = StockCarta.objects.create(carta=otra, estado="NM", precio=3000)
+        lp = StockCarta.objects.create(carta=self.carta, estado="LP", precio=12000)
+        cambiar_precio(self.stock_nm, 18000, self.admin)
+        cambiar_precio(self.stock_nm, 16000, self.admin)
+        cambiar_precio(otra_nm, 2500, self.admin)  # de otra carta: no debe aparecer
+        url = reverse("inventario:historial_precios_carta", args=[self.carta.pk])
+
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("inventario:lista_cartas")), url)
+
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(url)
+        self.assertEqual([c.precio_nuevo for c in respuesta.context["pagina"]], [16000, 18000])
+        resumen = {fila["stock"].estado: fila for fila in respuesta.context["resumen"]}
+        self.assertEqual((resumen["NM"]["inicial"], resumen["NM"]["cambios"], resumen["NM"]["variacion"]), (15000, 2, 7))
+        self.assertEqual((resumen[lp.estado]["cambios"], resumen[lp.estado]["variacion"]), (0, None))
+        self.assertIn("costo", respuesta.context["datos_grafico"]["estados"][0])
+        self.assertEqual(len(self.client.get(url, {"estado": "LP"}).context["pagina"]), 0)
+        self.assertEqual(len(self.client.get(url, {"direccion": "baja"}).context["pagina"]), 1)
+        # Botón en la ficha y en cada fila de la lista
+        self.assertContains(self.client.get(reverse("inventario:detalle_carta", args=[self.carta.pk])), url)
+        self.assertContains(self.client.get(reverse("inventario:lista_cartas")), f'href="{url}" title="Historial de precios')
+        libro = load_workbook(BytesIO(self.client.get(url, {"exportar": 1}).content))
+        hoja = libro["Cambios de precio"]
+        self.assertIn("GD01-001", hoja["A1"].value)
+        filas = list(hoja.iter_rows(min_row=FILA_ENCABEZADO + 1, values_only=True))
+        self.assertEqual([(f[2], f[3], f[4]) for f in filas], [(15000, 18000, 3000), (18000, 16000, -2000)])
 
     def test_historial_filtra_y_exporta_solo_el_dueno(self):
         otra = Carta.objects.create(codigo="GD01-002", nombre="Guncannon", expansion=self.expansion,
@@ -935,6 +970,100 @@ class ImagenesTests(DatosBase):
 # --- Pausar venta ---
 
 
+def imagen_bytes(formato="PNG"):
+    buffer = BytesIO()
+    Image.new("RGB", (50, 70), "purple").save(buffer, formato)
+    return buffer.getvalue()
+
+
+class DescargarImagenesTests(DatosBase):
+    """Comando descargar_imagenes_cartas (imágenes oficiales de cartas y sellado)."""
+
+    def setUp(self):
+        super().setUp()
+        import shutil
+        import tempfile
+
+        carpeta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, carpeta, ignore_errors=True)
+        ajuste = override_settings(MEDIA_ROOT=carpeta)
+        ajuste.enable()
+        self.addCleanup(ajuste.disable)
+        self.alternativa = Carta.objects.create(
+            codigo="GD01-001", variante=Carta.Variante.PLUS, nombre="Gundam", expansion=self.expansion,
+            rareza=Carta.Rareza.LEGEND_RARE, tipo=Carta.Tipo.UNIDAD, color=Carta.Color.AZUL,
+        )
+
+    def descargar(self, respuestas, *argumentos):
+        """Corre descargar_imagenes_cartas sin internet: `respuestas` dice qué devuelve cada URL."""
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        pedidas = []
+
+        def abrir(pedido, timeout, context):
+            self.assertIsNotNone(context)  # siempre valida el certificado
+            pedidas.append(pedido.full_url)
+            respuesta = respuestas(pedido.full_url)
+            if isinstance(respuesta, Exception):
+                raise respuesta
+            return mock.MagicMock(**{"__enter__.return_value.read.return_value": respuesta})
+
+        modulo = "inventario.management.commands.descargar_imagenes_cartas"
+        salida = StringIO()
+        with mock.patch(f"{modulo}.urlopen", abrir), mock.patch(f"{modulo}.PAUSA", 0):
+            call_command("descargar_imagenes_cartas", *argumentos, stdout=salida)
+        return pedidas, salida.getvalue()
+
+    def test_descarga_las_oficiales_solo_de_las_que_faltan(self):
+        from urllib.error import HTTPError
+
+        def respuestas(url):
+            if url.endswith("/GD01-001.webp"):
+                return imagen_bytes()
+            return HTTPError(url, 404, "Not Found", None, None)
+
+        pedidas, salida = self.descargar(respuestas)
+        self.assertEqual(pedidas, [
+            "https://www.gundam-gcg.com/en/images/cards/card/GD01-001.webp",
+            "https://www.gundam-gcg.com/en/images/cards/card/GD01-001_p1.webp",
+        ])
+        self.assertIn("1 imágenes cargadas", salida)
+        self.assertIn("GD01-001_p1 (HTTP 404)", salida)
+        self.carta.refresh_from_db()
+        self.assertTrue(self.carta.imagen.name.startswith("cartas/GD01-001"))
+
+        pedidas, _ = self.descargar(respuestas)  # la segunda vez solo intenta la que falta
+        self.assertEqual(len(pedidas), 1)
+        self.assertTrue(pedidas[0].endswith("_p1.webp"))
+
+    def test_descarga_la_imagen_oficial_del_sellado(self):
+        from .catalogo import IMAGENES_SELLADO
+
+        sobre = Producto.objects.create(nombre="Sobre Newtype Rising [GD01]", categoria=self.categoria, precio=3990)
+        Producto.objects.create(nombre="Micas Dragon Shield Matte negras (100 unidades)", categoria=self.categoria,
+                                precio=12990)
+        pedidas, salida = self.descargar(lambda url: imagen_bytes(), "--todas")
+        self.assertIn(IMAGENES_SELLADO["sobre_gd01"], pedidas)
+        self.assertEqual(len(pedidas), 3)  # 2 cartas + el sobre (las micas no tienen imagen oficial)
+        sobre.refresh_from_db()
+        self.assertTrue(sobre.imagen.name.startswith("productos/sobre_gd01"))
+        self.assertIn("sin imagen oficial", salida)
+        self.assertIn("Micas Dragon Shield", salida)
+
+    def test_sin_internet_se_detiene(self):
+        from urllib.error import URLError
+
+        from django.core.management import CommandError
+
+        with mock.patch("inventario.management.commands.descargar_imagenes_cartas.MAX_FALLAS_SEGUIDAS", 2):
+            with self.assertRaises(CommandError):
+                self.descargar(lambda url: URLError("sin conexión"))
+        self.carta.refresh_from_db()
+        self.assertFalse(self.carta.imagen)
+
+
 class PausarVentaTests(DatosBase):
     def setUp(self):
         super().setUp()
@@ -983,6 +1112,87 @@ class PausarVentaTests(DatosBase):
 
         self.carta.pausar_venta(self.admin)
         self.assertIn(self.carta, CartaBuscadaForm().fields["carta"].queryset)
+
+
+class DarDeBajaCartaTests(DatosBase):
+    """Baja lógica de una carta (como el producto sellado) y su reactivación."""
+
+    def setUp(self):
+        super().setUp()
+        registrar_movimiento(self.stock_nm, MovimientoStock.Tipo.ENTRADA, 3, self.admin)
+        self.url = reverse("inventario:cambiar_estado_carta", args=[self.carta.pk])
+
+    def test_solo_admin_y_por_post(self):
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.post(self.url, {"activar": "0"}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.assertContains(self.client.get(reverse("inventario:detalle_carta", args=[self.carta.pk])), "Dar de baja")
+
+    def test_dar_de_baja_la_saca_de_todo_y_reactivar_la_devuelve(self):
+        from compras.models import CartaBuscada
+        from compras.servicios import cartas_buscadas_vigentes
+
+        buscada = CartaBuscada.objects.create(
+            carta=self.carta, cantidad=2, porcentaje=70, vigente_hasta=timezone.now() + timedelta(days=5),
+            creada_por=self.admin,
+        )
+        self.client.force_login(self.admin)
+        respuesta = self.client.post(self.url, {"activar": "0"})
+        self.assertRedirects(respuesta, reverse("inventario:lista_cartas"))
+        self.carta.refresh_from_db()
+        self.assertFalse(self.carta.activo)
+        self.stock_nm.refresh_from_db()
+        self.assertEqual(self.stock_nm.stock, 3)  # el stock y el historial se conservan
+
+        lista = reverse("inventario:lista_cartas")
+        self.assertNotContains(self.client.get(lista), ">Gundam<")
+        dadas_de_baja = self.client.get(lista, {"estado": "baja"})
+        self.assertContains(dadas_de_baja, "Reactivar")
+        self.assertEqual(list(dadas_de_baja.context["pagina"]), [self.carta])
+        self.assertEqual(self.client.get(reverse("tienda:detalle_carta", args=[self.carta.pk])).status_code, 404)
+        self.assertNotIn(buscada, cartas_buscadas_vigentes())
+        ficha = self.client.get(reverse("inventario:detalle_carta", args=[self.carta.pk]))
+        self.assertContains(ficha, "Carta dada de baja")
+        self.assertNotContains(ficha, "Ver en la tienda")
+        self.assertNotContains(ficha, reverse("inventario:movimiento_carta", args=[self.stock_nm.pk]))
+        precio = reverse("inventario:cambiar_precio_carta", args=[self.stock_nm.pk])
+        self.assertEqual(self.client.post(precio, {"precio": 999}).status_code, 404)
+
+        self.client.post(self.url, {"activar": "0"})  # presionar dos veces no la reactiva
+        self.carta.refresh_from_db()
+        self.assertFalse(self.carta.activo)
+
+        respuesta = self.client.post(self.url, {"activar": "1"})
+        self.assertRedirects(respuesta, reverse("inventario:detalle_carta", args=[self.carta.pk]))
+        self.carta.refresh_from_db()
+        self.assertTrue(self.carta.activo)
+        self.assertIn(buscada, cartas_buscadas_vigentes())
+
+    def test_el_vendedor_no_ve_las_dadas_de_baja(self):
+        self.carta.activo = False
+        self.carta.save()
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(reverse("inventario:lista_cartas"), {"estado": "baja"})
+        self.assertEqual(list(respuesta.context["pagina"]), [])
+
+    def test_la_lista_de_deseos_espera_y_avisa_al_reactivar(self):
+        from tienda.models import Deseo
+
+        self.cliente.email = "cliente@correo.cl"
+        self.cliente.email_verificado = True
+        self.cliente.save()
+        Deseo.objects.create(cliente=self.cliente, carta=self.carta, esperando_stock=False)
+        self.client.force_login(self.admin)
+        self.client.post(self.url, {"activar": "0"})
+        self.assertTrue(Deseo.objects.get().esperando_stock)  # dada de baja: espera
+        self.client.force_login(self.cliente)
+        deseos = self.client.get(reverse("tienda:mis_deseos"))
+        self.assertContains(deseos, "No disponible por ahora")
+
+        self.client.force_login(self.admin)
+        self.client.post(self.url, {"activar": "1"})
+        self.assertFalse(Deseo.objects.get().esperando_stock)  # vuelve con stock: aviso enviado
 
 
 class TopesTests(DatosBase):
@@ -1170,6 +1380,23 @@ class RecepcionTests(DatosBase):
         form = ProveedorForm({"nombre": "Otra", "rut": "11111111-1"})
         self.assertTrue(form.is_valid())
         self.assertEqual(form.cleaned_data["rut"], "11.111.111-1")
+
+    def test_rut_solo_se_corrige_sin_recepciones(self):
+        from .recepciones import registrar_recepcion
+
+        url = reverse("inventario:editar_proveedor", args=[self.proveedor.pk])
+        self.client.force_login(self.admin)
+        self.client.post(url, {"nombre": "Distribuidora", "rut": "11.111.111-1"})
+        self.proveedor.refresh_from_db()
+        self.assertEqual(self.proveedor.rut, "11.111.111-1")  # sin recepciones: se corrige
+
+        registrar_recepcion(self.proveedor, "F-1", self.hoy, [(self.sobre, 1, 2500)], self.admin)
+        formulario = self.client.get(url)
+        self.assertContains(formulario, "ya tiene recepciones registradas")
+        self.assertTrue(formulario.context["form"].fields["rut"].disabled)
+        self.client.post(url, {"nombre": "Distribuidora Sur", "rut": "76.086.428-5"})
+        self.proveedor.refresh_from_db()
+        self.assertEqual((self.proveedor.nombre, self.proveedor.rut), ("Distribuidora Sur", "11.111.111-1"))
 
 
 class KardexTests(DatosBase):
