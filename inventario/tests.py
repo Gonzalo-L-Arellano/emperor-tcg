@@ -1,3 +1,4 @@
+from datetime import timedelta
 from io import BytesIO
 from unittest import mock
 
@@ -6,6 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from openpyxl import Workbook, load_workbook
 from PIL import Image
 
@@ -1186,6 +1188,87 @@ class PausarVentaTests(DatosBase):
 
         self.carta.pausar_venta(self.admin)
         self.assertIn(self.carta, CartaBuscadaForm().fields["carta"].queryset)
+
+
+class DarDeBajaCartaTests(DatosBase):
+    """Baja lógica de una carta (como el producto sellado) y su reactivación."""
+
+    def setUp(self):
+        super().setUp()
+        registrar_movimiento(self.stock_nm, MovimientoStock.Tipo.ENTRADA, 3, self.admin)
+        self.url = reverse("inventario:cambiar_estado_carta", args=[self.carta.pk])
+
+    def test_solo_admin_y_por_post(self):
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.post(self.url, {"activar": "0"}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.assertContains(self.client.get(reverse("inventario:detalle_carta", args=[self.carta.pk])), "Dar de baja")
+
+    def test_dar_de_baja_la_saca_de_todo_y_reactivar_la_devuelve(self):
+        from compras.models import CartaBuscada
+        from compras.servicios import cartas_buscadas_vigentes
+
+        buscada = CartaBuscada.objects.create(
+            carta=self.carta, cantidad=2, porcentaje=70, vigente_hasta=timezone.now() + timedelta(days=5),
+            creada_por=self.admin,
+        )
+        self.client.force_login(self.admin)
+        respuesta = self.client.post(self.url, {"activar": "0"})
+        self.assertRedirects(respuesta, reverse("inventario:lista_cartas"))
+        self.carta.refresh_from_db()
+        self.assertFalse(self.carta.activo)
+        self.stock_nm.refresh_from_db()
+        self.assertEqual(self.stock_nm.stock, 3)  # el stock y el historial se conservan
+
+        lista = reverse("inventario:lista_cartas")
+        self.assertNotContains(self.client.get(lista), ">Gundam<")
+        dadas_de_baja = self.client.get(lista, {"estado": "baja"})
+        self.assertContains(dadas_de_baja, "Reactivar")
+        self.assertEqual(list(dadas_de_baja.context["pagina"]), [self.carta])
+        self.assertEqual(self.client.get(reverse("tienda:detalle_carta", args=[self.carta.pk])).status_code, 404)
+        self.assertNotIn(buscada, cartas_buscadas_vigentes())
+        ficha = self.client.get(reverse("inventario:detalle_carta", args=[self.carta.pk]))
+        self.assertContains(ficha, "Carta dada de baja")
+        self.assertNotContains(ficha, "Ver en la tienda")
+        self.assertNotContains(ficha, reverse("inventario:movimiento_carta", args=[self.stock_nm.pk]))
+        precio = reverse("inventario:cambiar_precio_carta", args=[self.stock_nm.pk])
+        self.assertEqual(self.client.post(precio, {"precio": 999}).status_code, 404)
+
+        self.client.post(self.url, {"activar": "0"})  # presionar dos veces no la reactiva
+        self.carta.refresh_from_db()
+        self.assertFalse(self.carta.activo)
+
+        respuesta = self.client.post(self.url, {"activar": "1"})
+        self.assertRedirects(respuesta, reverse("inventario:detalle_carta", args=[self.carta.pk]))
+        self.carta.refresh_from_db()
+        self.assertTrue(self.carta.activo)
+        self.assertIn(buscada, cartas_buscadas_vigentes())
+
+    def test_el_vendedor_no_ve_las_dadas_de_baja(self):
+        self.carta.activo = False
+        self.carta.save()
+        self.client.force_login(self.vendedor)
+        respuesta = self.client.get(reverse("inventario:lista_cartas"), {"estado": "baja"})
+        self.assertEqual(list(respuesta.context["pagina"]), [])
+
+    def test_la_lista_de_deseos_espera_y_avisa_al_reactivar(self):
+        from tienda.models import Deseo
+
+        self.cliente.email = "cliente@correo.cl"
+        self.cliente.email_verificado = True
+        self.cliente.save()
+        Deseo.objects.create(cliente=self.cliente, carta=self.carta, esperando_stock=False)
+        self.client.force_login(self.admin)
+        self.client.post(self.url, {"activar": "0"})
+        self.assertTrue(Deseo.objects.get().esperando_stock)  # dada de baja: espera
+        self.client.force_login(self.cliente)
+        deseos = self.client.get(reverse("tienda:mis_deseos"))
+        self.assertContains(deseos, "La tienda ya no trabaja esta carta")
+
+        self.client.force_login(self.admin)
+        self.client.post(self.url, {"activar": "1"})
+        self.assertFalse(Deseo.objects.get().esperando_stock)  # vuelve con stock: aviso enviado
 
 
 class TopesTests(DatosBase):

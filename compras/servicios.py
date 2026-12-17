@@ -29,7 +29,9 @@ def cartas_buscadas_vigentes():
 
     Las destacadas primero y luego las que vencen antes. Son pocas, así que se filtran en Python.
     """
-    candidatas = CartaBuscada.objects.filter(activa=True, vigente_hasta__gt=timezone.now()).select_related("carta")
+    candidatas = CartaBuscada.objects.filter(
+        activa=True, vigente_hasta__gt=timezone.now(), carta__activo=True
+    ).select_related("carta")
     return [buscada for buscada in candidatas if buscada.cantidad_pendiente > 0]
 
 

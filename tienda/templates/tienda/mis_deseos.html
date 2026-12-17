@@ -15,16 +15,22 @@
                         <td>{% if deseo.carta.imagen %}<img class="miniatura" src="{{ deseo.carta.imagen.url }}" alt="">{% endif %}</td>
                         <td>
                             <div class="acciones">
+                                {% if not deseo.carta.activo %}
+                                <span>{{ deseo.carta.codigo }} {{ deseo.carta.nombre }}</span>
+                                {% else %}
                                 <a href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{{ deseo.carta.codigo }} {{ deseo.carta.nombre }}</a>
                                 {% if deseo.disponible %}
                                     <a class="boton boton-chico" href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{% icono "agregar-carrito" %} Ver y comprar</a>
                                 {% else %}
                                     <a class="boton boton-secundario boton-chico" href="{% url 'tienda:detalle_carta' deseo.carta.pk %}">{% icono "ver" %} Ver</a>
                                 {% endif %}
+                                {% endif %}
                             </div>
                         </td>
                         <td>
-                            {% if deseo.disponible %}
+                            {% if not deseo.carta.activo %}
+                                La tienda ya no trabaja esta carta
+                            {% elif deseo.disponible %}
                                 <strong class="stock-ok">{% icono "campana" %} ¡Disponible!</strong>
                             {% else %}
                                 Agotada: te avisaremos por correo

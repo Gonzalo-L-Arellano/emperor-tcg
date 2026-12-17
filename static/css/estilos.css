@@ -3250,3 +3250,10 @@ details.tarjeta summary {
     cursor: pointer;
     font-weight: 600;
 }
+
+/* Una segunda acción dentro de la misma tarjeta, separada de la primera */
+.separador-arriba {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--linea);
+}

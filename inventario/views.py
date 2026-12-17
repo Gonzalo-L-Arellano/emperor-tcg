@@ -155,9 +155,13 @@ def movimiento_producto(request, pk):
 
 
 def _cartas_filtradas(request):
-    """Cartas activas según los filtros de la lista (los usa también la exportación a Excel)."""
+    """Cartas según los filtros de la lista (los usa también la exportación a Excel).
+
+    Por defecto, solo las activas. El administrador puede ver las dadas de baja (`?estado=baja`) para reactivarlas.
+    """
+    dadas_de_baja = request.GET.get("estado") == "baja" and request.user.es_administrador
     # La búsqueda va antes de sumar el stock (sin tildes ni mayúsculas: config/busqueda.py)
-    cartas = buscar(Carta.objects.filter(activo=True), request.GET.get("busqueda", ""), "codigo", "nombre")
+    cartas = buscar(Carta.objects.filter(activo=not dadas_de_baja), request.GET.get("busqueda", ""), "codigo", "nombre")
     cartas = (
         cartas.select_related("expansion")
         .annotate(stock_total=Sum("stocks__stock"))
@@ -199,6 +203,7 @@ def lista_cartas(request):
         "total_sin_stock": total_cartas - con_stock,
         "total_unidades": unidades or 0,
         "total_pausadas": Carta.objects.filter(activo=True, en_venta=False).count(),
+        "total_de_baja": Carta.objects.filter(activo=False).count(),
         "expansiones": Expansion.objects.all(),
         "rarezas": Carta.Rareza.choices,
         "tipos": Carta.Tipo.choices,
@@ -306,6 +311,7 @@ def detalle_carta(request, pk, form_stock=None):
     contexto = {
         "carta": carta,
         "stocks": stocks,
+        "total_stock": sum(stock_carta.stock for stock_carta in stocks),
         "form_stock": form_stock,
         "faltan_estados": len(form_stock.fields["estado"].choices) > 0,
         "puede_qr": _puede_qr(request.user),
@@ -428,11 +434,28 @@ def pausar_venta_carta(request, pk):
     return redirect("inventario:detalle_carta", pk=carta.pk)
 
 
+@solo_administrador
+@require_POST
+def cambiar_estado_carta(request, pk):
+    """Baja lógica de la carta (o reactivación). Dada de baja sale del inventario, la tienda, el POS,
+    las etiquetas QR y «Se busca»; no se borra para conservar ventas, compras y movimientos."""
+    carta = get_object_or_404(Carta, pk=pk)
+    activa = estado_pedido(request, carta.activo)
+    if activa != carta.activo:  # si el botón se presionó dos veces, ya quedó como se pidió
+        carta.activo = activa
+        carta.save(update_fields=["activo"])
+    if carta.activo:
+        messages.success(request, f"{carta} reactivada: vuelve al inventario{' y a la venta' if carta.vendible else ''}.")
+        return redirect("inventario:detalle_carta", pk=carta.pk)
+    messages.success(request, f"{carta} dada de baja. Puedes reactivarla en Cartas sueltas → «Mostrar: Dadas de baja».")
+    return redirect("inventario:lista_cartas")
+
+
 @solo_personal
 @require_POST
 def agregar_stock_carta(request, pk):
     """Agrega un estado a la carta con su precio y stock inicial."""
-    carta = get_object_or_404(Carta, pk=pk)
+    carta = get_object_or_404(Carta, pk=pk, activo=True)
     form = StockCartaForm(request.POST, carta=carta)
     if not form.is_valid():
         return detalle_carta(request, pk, form_stock=form)
@@ -453,7 +476,7 @@ def agregar_stock_carta(request, pk):
 @solo_administrador
 @require_POST
 def cambiar_precio_carta(request, pk):
-    stock_carta = get_object_or_404(StockCarta, pk=pk)
+    stock_carta = get_object_or_404(StockCarta, pk=pk, carta__activo=True)
     form = PrecioForm(request.POST)
     if form.is_valid():
         if cambiar_precio(stock_carta, form.cleaned_data["precio"], request.user):
@@ -465,7 +488,7 @@ def cambiar_precio_carta(request, pk):
 
 @solo_personal
 def movimiento_carta(request, pk):
-    stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk)
+    stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk, carta__activo=True)
     return _vista_movimiento(request, stock_carta, stock_carta.movimientos.all(), str(stock_carta))
 
 
