@@ -266,9 +266,19 @@ class DatosDemoTests(TestCase):
 
         from django.core.management import CommandError, call_command
 
+        from inventario.catalogo import leer_catalogo
+        from inventario.models import Carta, HistorialPrecio
+
         call_command("cargar_datos_demo", stdout=StringIO())
         self.assertTrue(Usuario.objects.filter(username="admin", rol=Usuario.Rol.ADMINISTRADOR).exists())
         self.assertTrue(Venta.objects.filter(estado=Venta.Estado.PAGADA, canal=Venta.Canal.WEB).exists())
+        # Las cartas son las del catálogo real, con su nombre oficial
+        self.assertEqual(Carta.objects.count(), len(leer_catalogo()))
+        self.assertEqual(Carta.objects.get(codigo="GD01-010", variante="NORMAL").nombre, "Unicorn Gundam 02 Banshee")
+        barbatos = Carta.objects.get(codigo="GD02-054", variante="NORMAL")
+        self.assertEqual(barbatos.stocks.get(estado="NM").precio, 30990)  # el precio de hoy es el del catálogo
+        self.assertEqual(HistorialPrecio.objects.filter(stock_carta__carta=barbatos, stock_carta__estado="NM").count(), 3)
+        self.assertFalse(Usuario.objects.filter(rol=Usuario.Rol.CLIENTE).exclude(email__endswith="@example.com").exists())
         with self.assertRaises(CommandError):
             call_command("cargar_datos_demo", stdout=StringIO())
 
