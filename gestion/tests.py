@@ -50,17 +50,17 @@ class DisenoYAccesoTests(DatosGestion):
     def test_paginas_internas_usan_el_panel_y_las_publicas_la_tienda(self):
         self.client.force_login(self.vendedor)
         interna = self.client.get(reverse("ventas:pos"))
-        self.assertContains(interna, '<body class="gestion">')
+        self.assertContains(interna, '<body class="gestion"')
         self.assertContains(interna, 'aria-label="Menú de gestión"')
         publica = self.client.get(reverse("tienda:catalogo_cartas"))
-        self.assertNotContains(publica, '<body class="gestion">')
+        self.assertNotContains(publica, '<body class="gestion"')
         self.assertContains(publica, reverse("gestion:inicio"))  # acceso al panel desde la tienda
-        self.assertContains(self.client.get(reverse("cuentas:perfil")), '<body class="gestion">')
+        self.assertContains(self.client.get(reverse("cuentas:perfil")), '<body class="gestion"')
 
     def test_cliente_siempre_ve_la_tienda(self):
         self.client.force_login(self.cliente)
-        self.assertNotContains(self.client.get(reverse("cuentas:perfil")), '<body class="gestion">')
-        self.assertNotContains(self.client.get(reverse("ventas:mis_compras")), '<body class="gestion">')
+        self.assertNotContains(self.client.get(reverse("cuentas:perfil")), '<body class="gestion"')
+        self.assertNotContains(self.client.get(reverse("ventas:mis_compras")), '<body class="gestion"')
 
     def test_login_lleva_al_personal_al_panel_y_al_cliente_a_la_tienda(self):
         url = reverse("cuentas:login")

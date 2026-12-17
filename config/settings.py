@@ -103,6 +103,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "config.middleware.NoGuardarPaginasConSesion",  # «Atrás» después de cerrar sesión no muestra la cuenta
 ]
 
 ROOT_URLCONF = "config.urls"

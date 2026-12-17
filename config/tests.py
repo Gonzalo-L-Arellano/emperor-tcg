@@ -435,3 +435,22 @@ class BusquedaYPaginacionTests(TestCase):
                        "inventario:historial_precios", "ventas:lista_cierres", "ventas:reembolsos", "ventas:retiros"]:
             respuesta = self.client.get(reverse(nombre), {"por_pagina": 50})
             self.assertEqual(respuesta.context["pagina"].paginator.per_page, 50, nombre)
+
+
+class SesionCerradaYBotonAtrasTests(TestCase):
+    """Después de cerrar sesión, «Atrás» no debe mostrar una copia guardada de la cuenta."""
+
+    def test_paginas_con_sesion_no_se_guardan_en_el_navegador(self):
+        usuario = Usuario.objects.create_user("cliente_atras", "atras@example.com", "Clave-12345")
+        publica = self.client.get(reverse("tienda:catalogo_cartas"))
+        self.assertNotIn("no-store", publica.get("Cache-Control", ""))  # sin sesión: la tienda se guarda normal
+
+        self.client.force_login(usuario)
+        respuesta = self.client.get(reverse("tienda:catalogo_cartas"))
+        self.assertIn("no-store", respuesta["Cache-Control"])
+        self.assertContains(respuesta, 'data-sesion="1"')
+
+        self.client.post(reverse("cuentas:logout"))
+        perfil = self.client.get(reverse("cuentas:perfil"))
+        self.assertRedirects(perfil, f"{reverse('cuentas:login')}?next={reverse('cuentas:perfil')}",
+                             fetch_redirect_response=False)

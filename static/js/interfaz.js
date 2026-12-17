@@ -222,3 +222,11 @@
         prepararTienda();
     });
 })();
+
+// Si el navegador igual muestra al presionar «Atrás» una copia guardada de una página con sesión
+// (caché de ida y vuelta), se vuelve a pedir: si la sesión se cerró, el servidor manda a «Ingresar».
+window.addEventListener("pageshow", function (evento) {
+    if (evento.persisted && document.body.dataset.sesion === "1") {
+        window.location.reload();
+    }
+});
