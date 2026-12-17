@@ -11,6 +11,7 @@ Baja una imagen a la vez con una pausa corta para no cargar el sitio (unos 3 min
 Necesita internet. Las imágenes quedan en la carpeta media/ de este computador.
 """
 
+import ssl
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -25,9 +26,23 @@ PAUSA = 0.4  # segundos entre una descarga y otra
 MAX_FALLAS_SEGUIDAS = 5  # sin internet o el sitio no responde: se detiene
 
 
-def descargar(url):
+def contexto_ssl():
+    """Valida el certificado del sitio con los del sistema operativo, como el navegador.
+
+    En Windows, Python a veces no encuentra la autoridad que firmó el certificado y falla con
+    CERTIFICATE_VERIFY_FAILED aunque el navegador abra la página. truststore usa la validación
+    de Windows (que baja lo que falte); sin truststore se usa la de Python.
+    """
+    try:
+        import truststore
+    except ImportError:
+        return ssl.create_default_context()
+    return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+
+
+def descargar(url, contexto=None):
     pedido = Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; EmperorTCG/1.0)"})
-    with urlopen(pedido, timeout=20) as respuesta:
+    with urlopen(pedido, timeout=20, context=contexto) as respuesta:
         contenido = respuesta.read(MAX_IMAGEN_BYTES + 1)
     if len(contenido) > MAX_IMAGEN_BYTES:
         raise ImagenInvalida(url)
@@ -53,11 +68,12 @@ class Command(BaseCommand):
             return
 
         self.stdout.write(f"Descargando {total} imágenes desde la lista oficial de cartas...")
+        contexto = contexto_ssl()
         cargadas, no_estan, con_error, fallas_seguidas = 0, [], [], 0
         for numero, carta in enumerate(cartas, start=1):
             nombre = nombre_oficial(carta)
             try:
-                contenido = descargar(URL_IMAGEN.format(nombre=nombre))
+                contenido = descargar(URL_IMAGEN.format(nombre=nombre), contexto)
                 guardar_imagen(carta, f"{nombre}.webp", contenido)
             except HTTPError as error:
                 (no_estan if error.code == 404 else con_error).append(f"{nombre} (HTTP {error.code})")

@@ -1069,7 +1069,8 @@ class ImagenesCartasTests(DatosBase):
 
         pedidas = []
 
-        def abrir(pedido, timeout):
+        def abrir(pedido, timeout, context):
+            self.assertIsNotNone(context)  # siempre valida el certificado
             pedidas.append(pedido.full_url)
             respuesta = respuestas(pedido.full_url)
             if isinstance(respuesta, Exception):
