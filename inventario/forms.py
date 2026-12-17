@@ -13,7 +13,6 @@ from config.validadores import (
     validar_nombre_persona, validar_texto,
 )
 
-from .imagenes_cartas import FORMATOS, MAX_ZIP_BYTES
 from .models import (
     Apertura, Carta, Categoria, DetalleRecepcion, Expansion, MovimientoStock, Producto, Proveedor, StockCarta,
     categorias_de_tienda, productos_de_tienda,
@@ -318,45 +317,6 @@ class ImportarForm(Formulario):
         if archivo.size > 5 * 1024 * 1024:
             raise forms.ValidationError("El archivo no puede superar los 5 MB.")
         return archivo
-
-
-class EntradaVariosArchivos(forms.FileInput):
-    allow_multiple_selected = True
-
-
-class VariosArchivosField(forms.FileField):
-    """Campo que acepta varios archivos a la vez (Django revisa cada uno como un FileField)."""
-
-    def __init__(self, *args, **kwargs):
-        kwargs.setdefault("widget", EntradaVariosArchivos(attrs={"multiple": True}))
-        super().__init__(*args, **kwargs)
-
-    def clean(self, data, initial=None):
-        revisar = super().clean
-        if isinstance(data, (list, tuple)):
-            return [revisar(archivo, initial) for archivo in data]
-        return [revisar(data, initial)]
-
-
-MAX_ARCHIVOS_SUBIDA = 100  # Django no acepta más archivos por envío (DATA_UPLOAD_MAX_NUMBER_FILES)
-
-
-class ImagenesCartasForm(Formulario):
-    archivos = VariosArchivosField(
-        label="Imágenes o archivo .zip",
-        help_text=f"JPG, PNG o WEBP (máximo 5 MB cada una) o un .zip con todas. Más de {MAX_ARCHIVOS_SUBIDA} imágenes: usa un .zip.",
-    )
-
-    def clean_archivos(self):
-        archivos = self.cleaned_data["archivos"]
-        for archivo in archivos:
-            nombre = archivo.name.lower()
-            if nombre.endswith(".zip"):
-                if archivo.size > MAX_ZIP_BYTES:
-                    raise forms.ValidationError(f"«{archivo.name}» supera los {MAX_ZIP_BYTES // (1024 * 1024)} MB: súbelo en partes.")
-            elif not any(nombre.endswith(formato) for formato in FORMATOS):
-                raise forms.ValidationError(f"«{archivo.name}» no es una imagen JPG, PNG o WEBP ni un .zip.")
-        return archivos
 
 
 class MovimientoForm(Formulario):

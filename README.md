@@ -45,13 +45,10 @@ Para volver a tu base, borra la línea `DB_NAME` del `.env`.
 
 ## Imágenes de las cartas
 
-En **Cartas sueltas → Imágenes** (administrador) se suben de una vez: un `.zip` o varias imágenes cuyo nombre
-empiece con el código de la carta (`GD01-001.png`). Arte alternativo: `GD01-001+` o `GD01-001_p1`; dorado:
-`GD01-001++` o `GD01-001_p2`. Las imágenes quedan en la carpeta `media/` (no va en git): en otro computador
-se vuelven a subir.
-
-Para bajar de una vez las imágenes oficiales (sitio de Bandai) de las cartas y del producto sellado que no tienen imagen:
-`python manage.py descargar_imagenes_cartas` (necesita internet; `--todas` las vuelve a bajar).
+Las imágenes oficiales (sitio de Bandai) de las cartas y del producto sellado que no tienen imagen se bajan con
+`python manage.py descargar_imagenes_cartas` (necesita internet; `--todas` las vuelve a bajar). Quedan en la carpeta
+`media/` (no va en git): en otro computador se vuelve a correr el comando. Una imagen puntual se cambia en
+**Editar** de la carta o del producto.
 
 ## Catálogo real (GD01 y GD02)
 

@@ -20,12 +20,10 @@ from cuentas.permisos import administrador_o_permiso, solo_administrador, solo_p
 from . import qr
 from . import precios
 from .forms import (
-    MAX_ARCHIVOS_SUBIDA, AperturaForm, CartaCrearForm, CartaForm, CartasAperturaFormSet, CategoriaForm, ExpansionForm,
-    ImagenesCartasForm, ImportarForm,
+    AperturaForm, CartaCrearForm, CartaForm, CartasAperturaFormSet, CategoriaForm, ExpansionForm, ImportarForm,
     LineasRecepcionFormSet, MovimientoForm, PrecioForm, ProductoCrearForm, ProductoForm, ProveedorForm,
     RecepcionForm, StockCartaForm, ultimos_costos,
 )
-from .imagenes_cartas import ErrorImagenes, asignar_imagenes
 from .importacion import (
     ErrorImportacion, aplicar_cartas, aplicar_productos, leer_cartas, leer_productos, plantilla_cartas,
     plantilla_productos, revisar_cartas, revisar_productos, vista_previa_cartas, vista_previa_productos,
@@ -894,39 +892,6 @@ def _vista_importar(request, tipo):
         contexto["filas_previa"] = previa["filas"][:MAX_FILAS_PREVIA]
         contexto["filas_ocultas"] = max(len(previa["filas"]) - MAX_FILAS_PREVIA, 0)
     return render(request, "inventario/importar.html", contexto)
-
-
-@solo_administrador
-def imagenes_cartas(request):
-    """Sube de una vez las imágenes de muchas cartas (varias imágenes o un .zip), nombradas con su código."""
-    resultado = None
-    form = ImagenesCartasForm()
-    if request.method == "POST":
-        form = ImagenesCartasForm(request.POST, request.FILES)
-        if form.is_valid():
-            try:
-                resultado = asignar_imagenes(form.cleaned_data["archivos"])
-            except ErrorImagenes as error:
-                form.add_error("archivos", str(error))
-            else:
-                if resultado["asignadas"]:
-                    messages.success(request, f"Se cargaron {len(resultado['asignadas'])} imágenes.")
-                else:
-                    messages.warning(request, "No se cargó ninguna imagen: revisa los nombres de los archivos.")
-                form = ImagenesCartasForm()
-
-    cartas = Carta.objects.filter(activo=True)
-    sin_imagen = cartas.filter(imagen="").select_related("expansion").order_by("codigo", "variante")
-    contexto = {
-        "form": form,
-        "resultado": resultado,
-        "total_cartas": cartas.count(),
-        "sin_imagen": sin_imagen,
-        "total_sin_imagen": sin_imagen.count(),
-        "total_con_imagen": cartas.exclude(imagen="").count(),
-        "max_archivos": MAX_ARCHIVOS_SUBIDA,
-    }
-    return render(request, "inventario/imagenes_cartas.html", contexto)
 
 
 @solo_administrador
