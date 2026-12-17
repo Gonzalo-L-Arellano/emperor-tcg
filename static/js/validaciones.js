@@ -363,6 +363,74 @@
         }
     }
 
+    // ---------- Teléfono con país: solo números y el largo de cada país ----------
+
+    // Chile: 9 dígitos (se muestran como 9 1234 5678). Otros países: hasta 12 dígitos.
+    function agruparTelefonoChile(digitos) {
+        if (digitos.length <= 1) {
+            return digitos;
+        }
+        if (digitos.length <= 5) {
+            return digitos[0] + " " + digitos.slice(1);
+        }
+        return digitos[0] + " " + digitos.slice(1, 5) + " " + digitos.slice(5);
+    }
+
+    function prepararTelefonos(form) {
+        form.querySelectorAll(".campo-telefono").forEach(function (grupo) {
+            var pais = grupo.querySelector("select");
+            var numero = grupo.querySelector("input");
+            if (!numero) {
+                return;
+            }
+            var anterior = numero.value;
+            function ajustar(evento) {
+                var prefijo = pais ? pais.value : "56";
+                var maximo = prefijo === "56" ? 9 : 12;
+                var cursor = numero.selectionStart === null ? numero.value.length : numero.selectionStart;
+                if (evento && evento.inputType === "insertText" && numero.value.replace(/\D/g, "").length > maximo) {
+                    // Ya estaba completo: la tecla no entra (no se corre ni se pierde el último dígito)
+                    numero.value = anterior;
+                    numero.setSelectionRange(cursor - 1, cursor - 1);
+                    return;
+                }
+                var digitosAntes = numero.value.slice(0, cursor).replace(/\D/g, "").length;
+                var digitos = numero.value.replace(/\D/g, "");  // letras y símbolos no entran
+                if (digitos.length > maximo && digitos.indexOf(prefijo) === 0) {
+                    // Pegaron el número con el prefijo del país (ej: +56 9 1234 5678): se quita el prefijo
+                    digitos = digitos.slice(prefijo.length);
+                    digitosAntes = Math.max(0, digitosAntes - prefijo.length);
+                }
+                digitos = digitos.slice(0, maximo);
+                var texto = prefijo === "56" ? agruparTelefonoChile(digitos) : digitos;
+                if (texto === numero.value) {
+                    anterior = texto;
+                    return;
+                }
+                numero.value = texto;
+                anterior = texto;
+                // El cursor queda después del mismo dígito en que estaba
+                var posicion = 0;
+                var vistos = 0;
+                var buscados = Math.min(digitosAntes, digitos.length);
+                while (posicion < texto.length && vistos < buscados) {
+                    if (/\d/.test(texto[posicion])) {
+                        vistos += 1;
+                    }
+                    posicion += 1;
+                }
+                if (document.activeElement === numero) {
+                    numero.setSelectionRange(posicion, posicion);
+                }
+            }
+            numero.addEventListener("input", ajustar);
+            if (pais) {
+                pais.addEventListener("change", ajustar);
+            }
+            ajustar();
+        });
+    }
+
     // ---------- Campos que se muestran según otro campo ----------
 
     function contenedorDe(campo) {
@@ -539,6 +607,7 @@
         });
 
         prepararMostrarSi(form);
+        prepararTelefonos(form);
         prepararExpansionDesdeCodigo(form);
         prepararRellenos(form);
         prepararDuplicados(form);

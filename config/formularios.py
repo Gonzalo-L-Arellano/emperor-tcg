@@ -174,7 +174,8 @@ class TelefonoWidget(forms.MultiWidget):
     def __init__(self, attrs=None):
         from .validadores import PAISES_TELEFONO
 
-        numero = {"inputmode": "tel", "autocomplete": "tel-national", "placeholder": "9 1234 5678"}
+        # maxlength alcanza para pegar «+56 9 1234 5678»; validaciones.js deja solo números y el largo de cada país
+        numero = {"inputmode": "tel", "autocomplete": "tel-national", "placeholder": "9 1234 5678", "maxlength": 20}
         numero.update(attrs or {})
         super().__init__([
             forms.Select(choices=PAISES_TELEFONO, attrs={"aria-label": "País (prefijo)", "class": "telefono-pais"}),

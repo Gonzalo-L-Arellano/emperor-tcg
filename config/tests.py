@@ -320,7 +320,8 @@ class ValidacionDosCapasTests(TestCase):
         self.assertEqual(normalizar_telefono_pais("56", "+54 11 2345 6789"), "+541123456789")  # pegado completo
         self.assertEqual(normalizar_telefono_pais("56", "2 2345 6789", solo_celular=False), "+56223456789")
         self.assertEqual(normalizar_telefono_pais("56", ""), "")
-        for codigo, numero in [("56", "2 2345 6789"), ("56", "12345"), ("54", "12a45678")]:
+        for codigo, numero in [("56", "2 2345 6789"), ("56", "12345"), ("54", "12a45678"), ("56", "9 1234 5678 9"),
+                               ("56", "9abc12345"), ("54", "1234567890123")]:
             with self.assertRaises(forms.ValidationError):
                 normalizar_telefono_pais(codigo, numero)
         self.assertEqual(separar_telefono("+541123456789"), ("54", "1123456789"))
@@ -335,6 +336,7 @@ class ValidacionDosCapasTests(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data["telefono"], "+541123456789")
         self.assertIn('value="54" selected', str(RegistroClienteForm(initial={"telefono": "+541123456789"})["telefono"]))
+        self.assertIn('maxlength="20"', str(RegistroClienteForm()["telefono"]))  # tope aunque no haya JavaScript
 
     def test_mensajes_propios_en_vez_de_los_de_django(self):
         from inventario.forms import MovimientoForm, ProductoForm
