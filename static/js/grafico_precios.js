@@ -333,7 +333,14 @@
         });
     }
 
-    document.addEventListener("DOMContentLoaded", function () {
-        document.querySelectorAll("[data-grafico]").forEach(crearGrafico);
-    });
+    function dibujarPendientes() {
+        document.querySelectorAll("[data-grafico]:not([data-grafico-listo])").forEach(function (contenedor) {
+            contenedor.setAttribute("data-grafico-listo", "");
+            crearGrafico(contenedor);
+        });
+    }
+
+    document.addEventListener("DOMContentLoaded", dibujarPendientes);
+    // Los filtros que se aplican sin recargar traen un gráfico nuevo (static/js/filtros.js)
+    document.addEventListener("contenido-actualizado", dibujarPendientes);
 })();

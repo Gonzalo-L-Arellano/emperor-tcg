@@ -97,7 +97,7 @@
                             <span class="miniatura miniatura-carta" aria-hidden="true"></span>
                         {% endif %}
                     </td>
-                    <td>{{ carta.codigo }}</td>
+                    <td class="folio">{{ carta.codigo }}</td>
                     <td>{{ carta.nombre }}{% if not carta.en_venta %} <span class="estado estado-aviso" title="{{ carta.motivo_pausa }}">Pausada en el catálogo</span>{% endif %}{% if carta.expansion.bloqueada %} <span class="estado estado-peligro" title="No se vende en la tienda ni en el POS">Expansión {{ carta.expansion.estado|lower }}</span>{% endif %}</td>
                     <td>{{ carta.get_variante_display }}</td>
                     <td>{{ carta.rareza }}</td>
@@ -107,7 +107,10 @@
                     <td class="acciones-columna">
                         <div class="acciones">
                             <a class="boton boton-chico" href="{% url 'inventario:detalle_carta' carta.pk %}">{% icono "ver" %} Ver ficha</a>
-                            {% if user.es_administrador %}<a class="boton boton-secundario boton-chico" href="{% url 'inventario:editar_carta' carta.pk %}">{% icono "editar" %} Editar</a>{% endif %}
+                            {% if user.es_administrador %}
+                                <a class="boton boton-secundario boton-chico" href="{% url 'inventario:historial_precios_carta' carta.pk %}" title="Historial de precios de esta carta">{% icono "grafico" %} Precios</a>
+                                <a class="boton boton-secundario boton-chico" href="{% url 'inventario:editar_carta' carta.pk %}">{% icono "editar" %} Editar</a>
+                            {% endif %}
                         </div>
                     </td>
                 </tr>

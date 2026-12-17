@@ -313,13 +313,19 @@ def detalle_carta(request, pk, form_stock=None):
     return render(request, "inventario/detalle_carta.html", contexto)
 
 
-def _cambios_filtrados(request):
-    """Cambios de precio según los filtros del historial (los usa también la exportación a Excel)."""
+def _cambios_filtrados(request, carta=None):
+    """Cambios de precio según los filtros del historial (los usa también la exportación a Excel).
+
+    Con `carta`, solo los de esa carta (historial individual); si no, de todas, con búsqueda por carta.
+    """
     cambios = HistorialPrecio.objects.select_related("stock_carta__carta__expansion", "usuario")
-    cambios = buscar(cambios, request.GET.get("busqueda", ""), "stock_carta__carta__codigo", "stock_carta__carta__nombre")
-    carta = id_valido(request.GET.get("carta"))
-    if carta:
-        cambios = cambios.filter(stock_carta__carta_id=carta)
+    if carta is not None:
+        cambios = cambios.filter(stock_carta__carta=carta)
+    else:
+        cambios = buscar(cambios, request.GET.get("busqueda", ""), "stock_carta__carta__codigo", "stock_carta__carta__nombre")
+        carta_id = id_valido(request.GET.get("carta"))
+        if carta_id:
+            cambios = cambios.filter(stock_carta__carta_id=carta_id)
     estado = request.GET.get("estado")
     if estado in StockCarta.Estado.values:
         cambios = cambios.filter(stock_carta__estado=estado)
@@ -366,6 +372,39 @@ def historial_precios(request):
         "carta_filtrada": Carta.objects.filter(pk=id_valido(request.GET.get("carta"))).first(),
     }
     return render(request, "inventario/historial_precios.html", contexto)
+
+
+@solo_administrador
+def historial_precios_carta(request, pk):
+    """Historial de precios de UNA carta: resumen por estado, gráfico y todos sus cambios, con filtros y Excel."""
+    carta = get_object_or_404(Carta.objects.select_related("expansion"), pk=pk)
+    cambios = _cambios_filtrados(request, carta=carta)
+    if "exportar" in request.GET:
+        filas = [
+            [c.fecha, c.stock_carta.get_estado_display(), c.precio_anterior, c.precio_nuevo,
+             c.precio_nuevo - c.precio_anterior, (precios.variacion(c.precio_anterior, c.precio_nuevo) or 0) / 100,
+             c.usuario.get_full_name() or c.usuario.username if c.usuario else ""]
+            for c in cambios.order_by("fecha")
+        ]
+        return respuesta_excel(f"historial_de_precios_{carta.codigo}", [Hoja(
+            "Cambios de precio", ["Fecha", "Estado", "Precio anterior", "Precio nuevo", "Diferencia", "Variación",
+                                  "Cambiado por"],
+            filas, pesos=["Precio anterior", "Precio nuevo", "Diferencia"], porcentajes=["Variación"],
+            titulo_largo=f"Historial de precios de {carta}", filtros=describir_filtros(request),
+        )])
+    pagina = paginar(request, cambios)
+    for cambio in pagina:
+        cambio.variacion = precios.variacion(cambio.precio_anterior, cambio.precio_nuevo)
+        cambio.diferencia = cambio.precio_nuevo - cambio.precio_anterior
+        cambio.diferencia_abs = abs(cambio.diferencia)
+    contexto = {
+        "carta": carta,
+        "resumen": precios.resumen_por_estado(carta),
+        "datos_grafico": precios.datos_grafico(carta, con_costo=True),
+        "pagina": pagina,
+        "estados": [(s.estado, s.get_estado_display()) for s in carta.stocks.all()],
+    }
+    return render(request, "inventario/historial_precios_carta.html", contexto)
 
 
 @solo_administrador

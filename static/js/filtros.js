@@ -122,6 +122,8 @@
                 }
                 reemplazarAlrededor(form, formNuevo, raiz);
                 history.replaceState(null, "", url);
+                // Aviso para los scripts que dibujan algo dentro del contenido nuevo (ej. el gráfico de precios)
+                document.dispatchEvent(new CustomEvent("contenido-actualizado"));
                 document.body.classList.remove("filtrando");
             })
             .catch(function (error) {

@@ -76,6 +76,23 @@ def datos_grafico(carta, con_costo=False):
     return {"estados": estados}
 
 
+def resumen_por_estado(carta):
+    """Por cada estado de la carta: precio actual, precio con que partió, cuántas veces cambió, variación
+    total (del primero al actual) y fecha del último cambio. Para las tarjetas del historial individual."""
+    resumen = []
+    for stock_carta in carta.stocks.all():
+        cambios = list(stock_carta.historial_precios.order_by("fecha", "id"))
+        inicial = cambios[0].precio_anterior if cambios else stock_carta.precio
+        resumen.append({
+            "stock": stock_carta,
+            "inicial": inicial,
+            "cambios": len(cambios),
+            "variacion": variacion(inicial, stock_carta.precio) if cambios else None,
+            "ultimo_cambio": cambios[-1].fecha if cambios else None,
+        })
+    return resumen
+
+
 def ultimos_cambios(carta, limite=10):
     """Últimos cambios de precio de todos los estados de la carta, con su variación en %."""
     cambios = list(

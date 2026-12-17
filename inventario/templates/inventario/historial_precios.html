@@ -7,7 +7,7 @@
     <div class="titulo-con-acciones">
         <div>
             <h1>Historial de precios</h1>
-            <p class="subtitulo">Cada cambio de precio de las cartas sueltas queda guardado: cuándo, quién, de cuánto a cuánto. En la ficha de cada carta está el gráfico con su evolución.</p>
+            <p class="subtitulo">Todos los cambios de precio de las cartas sueltas: cuándo, quién, de cuánto a cuánto. Para ver una sola carta con su gráfico, usa «Historial de la carta».</p>
         </div>
         <div class="acciones">
             <a class="boton boton-secundario" href="?{{ request.GET.urlencode }}&amp;exportar=1">{% icono "excel" %} Exportar Excel</a>
@@ -69,7 +69,7 @@
                     <td class="numero">{% if cambio.variacion is not None %}<span class="{% if cambio.variacion > 0 %}variacion-sube{% elif cambio.variacion < 0 %}variacion-baja{% endif %}">{% if cambio.variacion > 0 %}+{% endif %}{{ cambio.variacion }}%</span>{% endif %}</td>
                     <td>{{ cambio.usuario.get_full_name|default:cambio.usuario.username|default:"—" }}</td>
                     <td class="acciones-columna">
-                        <a class="boton boton-secundario boton-chico" href="{% url 'inventario:detalle_carta' cambio.stock_carta.carta_id %}">{% icono "grafico" %} Ver gráfico</a>
+                        <a class="boton boton-secundario boton-chico" href="{% url 'inventario:historial_precios_carta' cambio.stock_carta.carta_id %}">{% icono "grafico" %} Historial de la carta</a>
                     </td>
                 </tr>
             {% empty %}

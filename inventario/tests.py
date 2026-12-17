@@ -226,6 +226,39 @@ class HistorialPreciosTests(DatosBase):
         publica = self.client.get(reverse("tienda:detalle_carta", args=[self.carta.pk]))
         self.assertNotContains(publica, "9000")
 
+    def test_historial_individual_de_la_carta(self):
+        """Pedido del profesor: el historial de cada carta en su propia página, con un botón en cada carta."""
+        otra = Carta.objects.create(codigo="GD01-002", nombre="Guncannon", expansion=self.expansion,
+                                    rareza=Carta.Rareza.RARA, tipo=Carta.Tipo.UNIDAD)
+        otra_nm = StockCarta.objects.create(carta=otra, estado="NM", precio=3000)
+        lp = StockCarta.objects.create(carta=self.carta, estado="LP", precio=12000)
+        cambiar_precio(self.stock_nm, 18000, self.admin)
+        cambiar_precio(self.stock_nm, 16000, self.admin)
+        cambiar_precio(otra_nm, 2500, self.admin)  # de otra carta: no debe aparecer
+        url = reverse("inventario:historial_precios_carta", args=[self.carta.pk])
+
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("inventario:lista_cartas")), url)
+
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(url)
+        self.assertEqual([c.precio_nuevo for c in respuesta.context["pagina"]], [16000, 18000])
+        resumen = {fila["stock"].estado: fila for fila in respuesta.context["resumen"]}
+        self.assertEqual((resumen["NM"]["inicial"], resumen["NM"]["cambios"], resumen["NM"]["variacion"]), (15000, 2, 7))
+        self.assertEqual((resumen[lp.estado]["cambios"], resumen[lp.estado]["variacion"]), (0, None))
+        self.assertIn("costo", respuesta.context["datos_grafico"]["estados"][0])
+        self.assertEqual(len(self.client.get(url, {"estado": "LP"}).context["pagina"]), 0)
+        self.assertEqual(len(self.client.get(url, {"direccion": "baja"}).context["pagina"]), 1)
+        # Botón en la ficha y en cada fila de la lista
+        self.assertContains(self.client.get(reverse("inventario:detalle_carta", args=[self.carta.pk])), url)
+        self.assertContains(self.client.get(reverse("inventario:lista_cartas")), f'href="{url}" title="Historial de precios')
+        libro = load_workbook(BytesIO(self.client.get(url, {"exportar": 1}).content))
+        hoja = libro["Cambios de precio"]
+        self.assertIn("GD01-001", hoja["A1"].value)
+        filas = list(hoja.iter_rows(min_row=FILA_ENCABEZADO + 1, values_only=True))
+        self.assertEqual([(f[2], f[3], f[4]) for f in filas], [(15000, 18000, 3000), (18000, 16000, -2000)])
+
     def test_historial_filtra_y_exporta_solo_el_dueno(self):
         otra = Carta.objects.create(codigo="GD01-002", nombre="Guncannon", expansion=self.expansion,
                                     rareza=Carta.Rareza.RARA, tipo=Carta.Tipo.UNIDAD)
