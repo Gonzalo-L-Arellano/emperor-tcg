@@ -1,11 +1,13 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from config.filtros import estado_pedido
+from config.busqueda import buscar
+from config.filtros import estado_pedido, fecha_valida
+from config.paginacion import paginar
 from cuentas.permisos import correo_verificado, solo_administrador, solo_personal
 
 from . import horario
@@ -131,7 +133,7 @@ def mis_citas(request):
         .prefetch_related("items__carta_buscada__carta")
         .order_by("-fecha_hora")
     )
-    pagina = Paginator(citas, POR_PAGINA).get_page(request.GET.get("pagina"))
+    pagina = paginar(request, citas, por_defecto=10)
     return render(request, "compras/mis_citas.html", {"pagina": pagina, "ahora": timezone.now()})
 
 
@@ -139,9 +141,12 @@ def mis_citas(request):
 @require_POST
 def cancelar_mi_cita(request, pk):
     # Filtrado por dueño: cada cliente solo cancela sus propias visitas
-    cita = get_object_or_404(Cita, pk=pk, cliente=request.user)
+    cita = Cita.objects.filter(pk=pk, cliente=request.user).first()
+    if cita is None:
+        messages.warning(request, "No encontramos esa visita entre las tuyas.")
+        return redirect("compras:mis_citas")
     try:
-        cerrar_cita(cita, Cita.Estado.CANCELADA)
+        cerrar_cita(cita, Cita.Estado.CANCELADA, request.user)
     except CompraError as error:
         messages.error(request, str(error))
     else:
@@ -159,7 +164,8 @@ def agenda(request):
     contexto = {
         "proximas": citas.filter(estado=Cita.Estado.AGENDADA, fecha_hora__gte=inicio_de_hoy),
         "atrasadas": citas.filter(estado=Cita.Estado.AGENDADA, fecha_hora__lt=inicio_de_hoy),
-        "recientes": citas.exclude(estado=Cita.Estado.AGENDADA).select_related("compra").order_by("-fecha_hora")[:20],
+        "pagina": paginar(request, citas.exclude(estado=Cita.Estado.AGENDADA)
+                          .select_related("compra", "cerrada_por").order_by("-fecha_hora"), por_defecto=10),
     }
     return render(request, "compras/agenda.html", contexto)
 
@@ -173,22 +179,21 @@ def tasar(request, pk):
         messages.info(request, f"La visita de {cita.cliente} ya se cerró ({cita.get_estado_display().lower()}).")
         return redirect("compras:agenda")
     items = list(cita.items.select_related("carta_buscada__carta"))
+    # Una fila por copia: (ítem de la visita, número de copia). Las que superan lo que la tienda aún busca van desmarcadas.
+    copias = [(item, numero) for item in items for numero in range(1, item.cantidad + 1)]
     iniciales = [
-        {"cantidad": item.cantidad, "estado": item.carta_buscada.estado_minimo, "precio_unitario": item.carta_buscada.monto_maximo}
-        for item in items
+        {"comprar": numero <= item.carta_buscada.cantidad_pendiente, "estado": item.carta_buscada.estado_minimo,
+         "precio_unitario": item.carta_buscada.monto_maximo}
+        for item, numero in copias
     ]
     formset = LineasTasacionFormSet(request.POST or None, initial=iniciales)
     cierre = CierreCompraForm(request.POST or None)
 
     if request.method == "POST" and formset.is_valid() and cierre.is_valid():
-        if len(formset.forms) != len(items):
+        if len(formset.forms) != len(copias):
             messages.error(request, "El formulario no corresponde a esta visita. Vuelve a cargar la página.")
             return redirect("compras:tasar", cita.pk)
-        lineas = [
-            (item, f.cleaned_data["cantidad"], f.cleaned_data["estado"], f.cleaned_data["precio_unitario"] or 0,
-             f.cleaned_data["precio_venta"])
-            for item, f in zip(items, formset.forms)
-        ]
+        lineas = _lineas_de_compra(copias, formset.forms)
         try:
             compra = registrar_compra(
                 cita, lineas, cierre.cleaned_data["medio_pago"], request.user, cierre.cleaned_data["observacion"]
@@ -199,8 +204,34 @@ def tasar(request, pk):
             messages.success(request, f"Compra {compra.folio} registrada. Las cartas ya están en el inventario.")
             return redirect("compras:detalle_compra", compra.pk)
 
-    contexto = {"cita": cita, "filas": list(zip(items, formset.forms)), "formset": formset, "cierre": cierre}
+    filas = [(item, numero, form) for (item, numero), form in zip(copias, formset.forms)]
+    contexto = {"cita": cita, "filas": filas, "formset": formset, "cierre": cierre}
     return render(request, "compras/tasar.html", contexto)
+
+
+def _lineas_de_compra(copias, formularios):
+    """Convierte las copias marcadas en líneas para `registrar_compra`.
+
+    Las copias de una misma carta con igual estado y precio se juntan en una línea (cantidad 2, 3…); las que
+    difieren quedan en líneas separadas. El precio de venta de un estado nuevo basta con escribirlo en una copia.
+    """
+    lineas = {}
+    precios_venta = {}
+    for (item, _), form in zip(copias, formularios):
+        datos = form.cleaned_data
+        if not datos["comprar"]:
+            continue
+        clave = (item.pk, datos["estado"], datos["precio_unitario"])
+        if clave in lineas:
+            lineas[clave][1] += 1
+        else:
+            lineas[clave] = [item, 1, datos["estado"], datos["precio_unitario"]]
+        if datos["precio_venta"]:
+            precios_venta.setdefault((item.pk, datos["estado"]), datos["precio_venta"])
+    return [
+        (item, cantidad, estado, precio, precios_venta.get((item.pk, estado)))
+        for item, cantidad, estado, precio in lineas.values()
+    ]
 
 
 @solo_personal
@@ -210,7 +241,7 @@ def cerrar_cita_personal(request, pk):
     cita = get_object_or_404(Cita, pk=pk)
     estado = request.POST.get("estado")
     try:
-        cerrar_cita(cita, estado)
+        cerrar_cita(cita, estado, request.user)
     except CompraError as error:
         messages.error(request, str(error))
     else:
@@ -221,8 +252,23 @@ def cerrar_cita_personal(request, pk):
 @solo_personal
 def lista_compras(request):
     compras = Compra.objects.select_related("cliente", "registrada_por")
-    pagina = Paginator(compras, POR_PAGINA).get_page(request.GET.get("pagina"))
-    return render(request, "compras/lista_compras.html", {"pagina": pagina})
+    compras = buscar(compras, request.GET.get("busqueda", "")[:100], "folio", "cliente__username",
+                     "cliente__first_name", "cliente__last_name", "cliente__apellido_materno", "cliente__email")
+    medio = request.GET.get("medio_pago")
+    if medio in Compra.MedioPago.values:
+        compras = compras.filter(medio_pago=medio)
+    desde = fecha_valida(request.GET.get("desde"))
+    hasta = fecha_valida(request.GET.get("hasta"))
+    if desde:
+        compras = compras.filter(fecha__date__gte=desde)
+    if hasta:
+        compras = compras.filter(fecha__date__lte=hasta)
+    contexto = {
+        "pagina": paginar(request, compras),
+        "medios": Compra.MedioPago.choices,
+        "total_pagado": compras.aggregate(suma=Sum("total"))["suma"] or 0,
+    }
+    return render(request, "compras/lista_compras.html", contexto)
 
 
 @solo_personal

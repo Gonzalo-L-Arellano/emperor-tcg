@@ -11,10 +11,10 @@
                 ({{ request.get_host }}). Sirven para probar, pero no los pegues en las cartas.
             </p>
         {% endif %}
-        <p>
-            <button type="button" onclick="window.print()">Imprimir</button>
-            <a href="{% url 'inventario:seleccionar_qr' %}">« Volver</a>
-        </p>
+        <div class="acciones" style="margin-bottom: 1rem">
+            <button type="button" onclick="window.print()">{% icono "imprimir" %} Imprimir</button>
+            <a class="boton boton-secundario" href="{% url 'inventario:seleccionar_qr' %}">{% icono "volver" %} Volver</a>
+        </div>
     </div>
 
     <div class="hoja-etiquetas">

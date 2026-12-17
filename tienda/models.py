@@ -58,7 +58,7 @@ class ItemCarrito(models.Model):
     @property
     def stock_disponible(self):
         """Lo que se puede comprar hoy (0 si el producto o la carta se dieron de baja o la venta está pausada)."""
-        activo = self.producto.activo if self.producto else self.stock_carta.carta.vendible
+        activo = self.producto.vendible if self.producto else self.stock_carta.carta.vendible
         return self.item.stock if activo else 0
 
     @property

@@ -13,6 +13,7 @@ from . import horario
 from .forms import CartaBuscadaForm
 from .models import CartaBuscada, Cita, Compra, estados_aceptados
 from .servicios import CompraError, agendar_cita, cartas_buscadas_vigentes, cerrar_cita, registrar_compra
+from config.pruebas import abrir_caja
 
 CLAVE = "clave-segura-123"
 NM = StockCarta.Estado.NM
@@ -169,7 +170,7 @@ class AgendaTests(DatosCompras):
     def test_cliente_cancela_solo_sus_visitas(self):
         cita = self.agendar()
         self.client.force_login(self.otro)
-        self.assertEqual(self.client.post(reverse("compras:cancelar_mi_cita", args=[cita.pk])).status_code, 404)
+        self.assertRedirects(self.client.post(reverse("compras:cancelar_mi_cita", args=[cita.pk])), reverse("compras:mis_citas"))
         self.client.force_login(self.cliente)
         self.client.post(reverse("compras:cancelar_mi_cita", args=[cita.pk]))
         cita.refresh_from_db()
@@ -199,6 +200,7 @@ class CompraTests(DatosCompras):
         super().setUp()
         self.cita = self.agendar(cantidad=2)
         self.item = self.cita.items.get()
+        abrir_caja()  # sin caja abierta no se vende en el local
 
     def comprar(self, cantidad=2, estado=NM, precio=11000, precio_venta=None):
         return registrar_compra(self.cita, [(self.item, cantidad, estado, precio, precio_venta)], "EFECTIVO", self.vendedor)
@@ -236,9 +238,38 @@ class CompraTests(DatosCompras):
     def test_sin_cartas_compradas_no_hay_compra(self):
         with self.assertRaises(CompraError):
             self.comprar(cantidad=0)
-        cerrar_cita(self.cita, Cita.Estado.ATENDIDA)
+        cerrar_cita(self.cita, Cita.Estado.SIN_COMPRA, self.vendedor)
         self.cita.refresh_from_db()
-        self.assertEqual(self.cita.estado, Cita.Estado.ATENDIDA)
+        self.assertEqual((self.cita.estado, self.cita.cerrada_por), (Cita.Estado.SIN_COMPRA, self.vendedor))
+        self.assertEqual(self.cita.get_estado_display(), "Atendida sin compra")
+        self.assertIsNotNone(self.cita.fecha_cierre)
+
+    def test_con_compra_queda_atendida_por_quien_la_registro(self):
+        self.comprar()
+        self.cita.refresh_from_db()
+        self.assertEqual((self.cita.estado, self.cita.cerrada_por), (Cita.Estado.ATENDIDA, self.vendedor))
+        self.assertEqual(self.cita.get_estado_display(), "Atendida con compra")
+
+    def test_atendida_con_compra_solo_al_registrar_la_compra(self):
+        with self.assertRaises(CompraError):
+            cerrar_cita(self.cita, Cita.Estado.ATENDIDA, self.vendedor)
+
+    def test_agenda_muestra_quien_atendio_o_cerro(self):
+        self.client.force_login(self.vendedor)
+        self.client.post(reverse("compras:cerrar_cita", args=[self.cita.pk]), {"estado": "SIN_COMPRA"})
+        self.cita.refresh_from_db()
+        self.assertEqual((self.cita.estado, self.cita.cerrada_por), (Cita.Estado.SIN_COMPRA, self.vendedor))
+        respuesta = self.client.get(reverse("compras:agenda"))
+        self.assertContains(respuesta, "Atendida sin compra")
+        self.assertContains(respuesta, self.vendedor.username)
+
+        otra = self.agendar(bloque=1)
+        self.client.force_login(self.cliente)
+        self.client.post(reverse("compras:cancelar_mi_cita", args=[otra.pk]))
+        otra.refresh_from_db()
+        self.assertTrue(otra.cancelada_por_el_cliente)
+        self.client.force_login(self.vendedor)
+        self.assertContains(self.client.get(reverse("compras:agenda")), "El cliente")
 
     def test_busqueda_completa_deja_de_mostrarse(self):
         CartaBuscada.objects.filter(pk=self.buscada.pk).update(cantidad=2)
@@ -249,9 +280,11 @@ class CompraTests(DatosCompras):
         self.client.force_login(self.vendedor)
         url = reverse("compras:tasar", args=[self.cita.pk])
         self.assertEqual(self.client.get(url).status_code, 200)
+        # El cliente trae 2 copias: una fila por copia; aquí solo se compra la primera
         datos = {
-            "form-TOTAL_FORMS": 1, "form-INITIAL_FORMS": 1,
-            "form-0-cantidad": 1, "form-0-estado": NM, "form-0-precio_unitario": 10000,
+            "form-TOTAL_FORMS": 2, "form-INITIAL_FORMS": 2,
+            "form-0-comprar": "on", "form-0-estado": NM, "form-0-precio_unitario": 10000,
+            "form-1-estado": NM, "form-1-precio_unitario": 10000,
             "medio_pago": "TRANSFERENCIA",
         }
         respuesta = self.client.post(url, datos)
@@ -259,6 +292,36 @@ class CompraTests(DatosCompras):
         self.assertRedirects(respuesta, reverse("compras:detalle_compra", args=[compra.pk]))
         self.assertEqual((compra.total, compra.medio_pago), (10000, "TRANSFERENCIA"))
         self.assertContains(self.client.get(respuesta.url), "Total pagado: $10.000")
+
+    def test_cada_copia_con_su_estado_y_precio(self):
+        """Dos copias de la misma carta tasadas distinto: NM a $11.000 y LP a $8.000 (estado nuevo en el inventario)."""
+        self.client.force_login(self.vendedor)
+        url = reverse("compras:tasar", args=[self.cita.pk])
+        self.assertContains(self.client.get(url), "1 de 2")
+        datos = {
+            "form-TOTAL_FORMS": 2, "form-INITIAL_FORMS": 2,
+            "form-0-comprar": "on", "form-0-estado": NM, "form-0-precio_unitario": 11000,
+            "form-1-comprar": "on", "form-1-estado": LP, "form-1-precio_unitario": 8000, "form-1-precio_venta": 12000,
+            "medio_pago": "TRANSFERENCIA",
+        }
+        self.client.post(url, datos)
+        compra = Compra.objects.get()
+        self.assertEqual(compra.total, 19000)
+        detalles = sorted((d.stock_carta.estado, d.cantidad, d.precio_unitario) for d in compra.detalles.all())
+        self.assertEqual(detalles, [(LP, 1, 8000), (NM, 1, 11000)])
+        lp = StockCarta.objects.get(carta=self.gundam, estado=LP)
+        self.assertEqual((lp.stock, lp.precio, lp.costo_promedio), (1, 12000, 8000))
+
+    def test_copias_iguales_se_juntan_y_marcada_sin_pago_avisa(self):
+        self.client.force_login(self.vendedor)
+        url = reverse("compras:tasar", args=[self.cita.pk])
+        base = {"form-TOTAL_FORMS": 2, "form-INITIAL_FORMS": 2, "medio_pago": "TRANSFERENCIA",
+                "form-0-comprar": "on", "form-0-estado": NM, "form-1-comprar": "on", "form-1-estado": NM}
+        respuesta = self.client.post(url, {**base, "form-0-precio_unitario": 11000, "form-1-precio_unitario": ""})
+        self.assertContains(respuesta, "Indica cuánto pagas por esta copia")
+        self.client.post(url, {**base, "form-0-precio_unitario": 11000, "form-1-precio_unitario": 11000})
+        detalle = Compra.objects.get().detalles.get()  # misma carta, estado y precio: una sola línea
+        self.assertEqual((detalle.cantidad, detalle.precio_unitario), (2, 11000))
 
     def test_tasar_es_del_personal(self):
         self.client.force_login(self.cliente)
@@ -278,12 +341,12 @@ class CorreosCitaTests(DatosCompras):
         self.assertIn(reverse("compras:mis_citas"), mail.outbox[0].body)
 
         with self.captureOnCommitCallbacks(execute=True):
-            cerrar_cita(cita, Cita.Estado.CANCELADA)
+            cerrar_cita(cita, Cita.Estado.CANCELADA, self.cliente)
         self.assertEqual(len(mail.outbox), 2)
         self.assertIn("cancelada", mail.outbox[1].subject)
 
     def test_sin_correo_no_envia_y_atendida_no_avisa(self):
         with self.captureOnCommitCallbacks(execute=True):
             cita = self.agendar()
-            cerrar_cita(cita, Cita.Estado.NO_ASISTIO)
+            cerrar_cita(cita, Cita.Estado.NO_ASISTIO, self.vendedor)
         self.assertEqual(len(mail.outbox), 0)

@@ -1,15 +1,35 @@
 {% load precios %}
 {# Tarjeta de producto sellado del catálogo #}
-<a class="tarjeta-carta tarjeta-producto" href="{% url 'tienda:detalle_producto' producto.pk %}">
-    <span class="tarjeta-carta-imagen">
-        {% if producto.imagen %}
-            <img src="{{ producto.imagen.url }}" alt="" loading="lazy">
+<article class="tarjeta-carta tarjeta-producto tarjeta-con-acciones" data-producto-tarjeta>
+    <a class="tarjeta-carta-enlace" href="{% url 'tienda:detalle_producto' producto.pk %}">
+        <span class="tarjeta-carta-imagen">
+            {% if producto.imagen %}
+                <img src="{{ producto.imagen.url }}" alt="" loading="lazy">
+            {% else %}
+                <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="18" y="12" width="64" height="76" rx="4"/><path d="M18 30h64M18 70h64"/></svg>
+            {% endif %}
+            {% if producto.stock <= producto.stock_critico %}<span class="insignia">Últimas unidades</span>{% endif %}
+        </span>
+        <span class="tarjeta-carta-codigo">{{ producto.categoria.nombre }}{% if producto.expansion %} · {{ producto.expansion.codigo }}{% endif %}</span>
+        <span class="tarjeta-carta-nombre">{{ producto.nombre }}</span>
+        <span class="tarjeta-carta-precio">{{ producto.precio|pesos }}</span>
+    </a>
+    <div class="tarjeta-acciones">
+        {% if user.is_authenticated %}
+            <form method="post" action="{% url 'tienda:agregar_producto' producto.pk %}" data-ajax-carrito>
+                {% csrf_token %}
+                <input type="hidden" name="cantidad" value="1">
+                <input type="hidden" name="siguiente" value="{{ request.get_full_path }}">
+                <button type="submit" class="boton-chico tarjeta-boton-carrito" title="Agregar 1 al carrito">{% icono "agregar-carrito" %} Agregar</button>
+            </form>
+            <form method="post" action="{% url 'tienda:agregar_producto' producto.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="cantidad" value="1">
+                <input type="hidden" name="comprar_ahora" value="1">
+                <button type="submit" class="boton-secundario boton-chico" title="Agregar y pagar ahora">{% icono "comprar" %} Comprar</button>
+            </form>
         {% else %}
-            <svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="18" y="12" width="64" height="76" rx="4"/><path d="M18 30h64M18 70h64"/></svg>
+            <a class="boton boton-chico" href="{% url 'cuentas:login' %}?next={{ request.get_full_path|urlencode }}">{% icono "agregar-carrito" %} Comprar</a>
         {% endif %}
-        {% if producto.stock <= producto.stock_critico %}<span class="insignia">Últimas unidades</span>{% endif %}
-    </span>
-    <span class="tarjeta-carta-codigo">{{ producto.categoria.nombre }}{% if producto.expansion %} · {{ producto.expansion.codigo }}{% endif %}</span>
-    <span class="tarjeta-carta-nombre">{{ producto.nombre }}</span>
-    <span class="tarjeta-carta-precio">{{ producto.precio|pesos }}</span>
-</a>
+    </div>
+</article>

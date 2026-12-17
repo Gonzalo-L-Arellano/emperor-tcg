@@ -4,47 +4,62 @@
 {% block titulo %}Inicio · Gestión{% endblock %}
 
 {% block contenido %}
-    <h1>Hola, {{ user.first_name|default:user.username }}</h1>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Hola, {{ user.first_name|default:user.username }}</h1>
+            <p class="subtitulo">Resumen de hoy, {% now "l d \d\e F" %}. Los recuadros llevan a la sección correspondiente.</p>
+        </div>
+    </div>
+
+    <nav class="accesos" aria-label="Accesos rápidos">
+        <a class="acceso" href="{% url 'ventas:pos' %}">{% icono "pos" %}<strong>Nueva venta</strong><small>Punto de venta</small></a>
+        <a class="acceso" href="{% url 'ventas:caja' %}">{% icono "caja" %}<strong>Caja</strong><small>{{ menu_estado_caja.texto }}</small></a>
+        <a class="acceso" href="{% url 'ventas:retiros' %}">{% icono "retiro-tienda" %}<strong>Retiros</strong><small>{{ hoy.por_preparar }} por preparar</small></a>
+        <a class="acceso" href="{% url 'compras:agenda' %}">{% icono "calendario" %}<strong>Agenda</strong><small>Visitas para vender cartas</small></a>
+        <a class="acceso" href="{% url 'inventario:crear_carta' %}">{% icono "cartas" %}<strong>Nueva carta</strong><small>Con sus estados y precios</small></a>
+        <a class="acceso" href="{% url 'gestion:torneos' %}">{% icono "torneo" %}<strong>Torneos</strong><small>Inscribir y resultados</small></a>
+    </nav>
 
     <div class="resumen">
-        <a class="resumen-tarjeta" href="{% url 'ventas:lista_ventas' %}">
+        <a class="resumen-tarjeta" href="{% url 'ventas:lista_ventas' %}?desde={% now 'Y-m-d' %}&amp;estado=PAGADA">
             <strong>{{ hoy.ventas_total|pesos }}</strong>
-            <span>Ventas de hoy · {{ hoy.ventas_cantidad }} ({{ hoy.ventas_web }} web)</span>
+            <span>Ventas de hoy</span><small>{{ hoy.ventas_cantidad }} venta{{ hoy.ventas_cantidad|pluralize }} ({{ hoy.ventas_web }} web)</small>
         </a>
-        <a class="resumen-tarjeta" href="{% url 'ventas:cierre_caja' %}">
-            <strong>{{ hoy.efectivo_neto|pesos }}</strong>
-            <span>Efectivo del día (ventas − compras)</span>
+        <a class="resumen-tarjeta" href="{% url 'ventas:caja' %}">
+            <strong>{{ hoy.efectivo_en_caja|pesos }}</strong>
+            <span>Efectivo en caja</span><small>{{ menu_estado_caja.corto }}</small>
         </a>
-        <a class="resumen-tarjeta{% if hoy.por_preparar %} resumen-aviso{% endif %}" href="{% url 'ventas:retiros' %}">
+        <a class="resumen-tarjeta{% if hoy.por_preparar %} resumen-aviso{% endif %}" href="{% url 'ventas:retiros' %}?estado=preparar">
             <strong>{{ hoy.por_preparar }}</strong>
-            <span>Pedidos por preparar · {{ hoy.listos }} listo{{ hoy.listos|pluralize }}</span>
+            <span>Pedidos por preparar</span><small>{{ hoy.listos }} listo{{ hoy.listos|pluralize }} para retiro</small>
         </a>
         <a class="resumen-tarjeta{% if hoy.productos_criticos %} resumen-peligro{% endif %}" href="{% url 'inventario:lista_productos' %}?alerta=critico">
             <strong>{{ hoy.productos_criticos }}</strong>
-            <span>Productos en stock crítico · {{ hoy.cartas_ultima_unidad }} carta{{ hoy.cartas_ultima_unidad|pluralize }} en última unidad</span>
+            <span>Productos en stock crítico</span><small>{{ hoy.cartas_ultima_unidad }} carta{{ hoy.cartas_ultima_unidad|pluralize }} en última unidad</small>
         </a>
     </div>
 
     <div class="panel-columnas">
         <section>
-            <div class="titulo-con-acciones">
+            <div class="titulo-con-acciones" style="border: 0; padding: 0">
                 <h2>Últimas ventas</h2>
-                <a href="{% url 'ventas:lista_ventas' %}">Ver todas</a>
+                <a class="boton boton-secundario boton-chico" href="{% url 'ventas:lista_ventas' %}">{% icono "venta" %} Ver todas</a>
             </div>
             <table>
-                <thead><tr><th>Folio</th><th>Fecha</th><th>Canal</th><th>Cliente</th><th>Medio</th><th>Total</th></tr></thead>
+                <thead><tr><th>Folio</th><th>Fecha</th><th>Canal</th><th>Cliente</th><th>Medio</th><th class="numero">Total</th><th class="acciones-columna"><span class="sr-only">Acciones</span></th></tr></thead>
                 <tbody>
                     {% for venta in ultimas_ventas %}
                         <tr>
-                            <td><a href="{% url 'ventas:detalle_venta' venta.pk %}">{{ venta.folio }}</a></td>
+                            <td class="folio"><strong>{{ venta.folio }}</strong></td>
                             <td>{{ venta.fecha|date:"d/m H:i" }}</td>
-                            <td>{{ venta.get_canal_display }}</td>
+                            <td>{% if venta.canal == "POS" %}Local{% else %}Web{% endif %}</td>
                             <td>{{ venta.nombre_cliente|default:"—" }}</td>
                             <td>{{ venta.get_medio_pago_display }}</td>
-                            <td>{{ venta.total|pesos }}</td>
+                            <td class="numero">{{ venta.total|pesos }}</td>
+                            <td class="acciones-columna"><a class="boton boton-secundario boton-chico boton-icono" href="{% url 'ventas:detalle_venta' venta.pk %}" title="Ver comprobante">{% icono "comprobante" %}<span class="sr-only">Ver comprobante</span></a></td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="6">Todavía no hay ventas.</td></tr>
+                        <tr><td colspan="7">Todavía no hay ventas.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -55,20 +70,22 @@
             <ul class="panel-lista">
                 {% for cita in agenda.citas %}
                     <li>
-                        <strong>{{ cita.fecha_hora|time:"H:i" }}</strong> Visita de {{ cita.cliente.get_full_name|default:cita.cliente.username }}
-                        <small>{% for item in cita.items.all %}{{ item.cantidad }} x {{ item.carta_buscada.carta.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %} · <a href="{% url 'compras:tasar' cita.pk %}">Tasar</a></small>
+                        <strong>{{ cita.fecha_hora|date:"D d/m/Y" }} a las {{ cita.fecha_hora|time:"H:i" }}</strong> Visita de {{ cita.cliente.get_full_name|default:cita.cliente.username }}
+                        <small>{% for item in cita.items.all %}{{ item.cantidad }} x {{ item.carta_buscada.carta.nombre }}{% if not forloop.last %}, {% endif %}{% endfor %}</small>
+                        <a class="boton boton-chico" href="{% url 'compras:tasar' cita.pk %}">{% icono "tasar" %} Atender y tasar</a>
                     </li>
                 {% endfor %}
                 {% for torneo in agenda.torneos %}
                     <li>
-                        <strong>{{ torneo.fecha_hora|date:"D d/m H:i" }}</strong> {{ torneo.nombre }}
-                        <small>{{ torneo.cupos_ocupados }} de {{ torneo.cupos }} cupos · <a href="{% url 'torneos:gestionar_torneo' torneo.pk %}">Gestionar</a></small>
+                        <strong>{{ torneo.fecha_hora|date:"D d/m/Y H:i" }}</strong> {{ torneo.nombre }}
+                        <small>{{ torneo.cupos_ocupados }} de {{ torneo.cupos }} cupos</small>
+                        <a class="boton boton-secundario boton-chico" href="{% url 'torneos:gestionar_torneo' torneo.pk %}">{% icono "torneo" %} Gestionar</a>
                     </li>
                 {% endfor %}
                 {% if reembolsos %}
                     <li>
-                        <strong>{{ reembolsos }} reembolso{{ reembolsos|pluralize }} pendiente{{ reembolsos|pluralize }}</strong>
-                        <small><a href="{% url 'ventas:reembolsos' %}">Ir a reembolsos</a></small>
+                        <strong>{{ reembolsos }} devolución{{ reembolsos|pluralize:"es" }} de dinero pendiente{{ reembolsos|pluralize }}</strong>
+                        <a class="boton boton-secundario boton-chico" href="{% url 'ventas:reembolsos' %}">{% icono "reembolso" %} Ir a reembolsos</a>
                     </li>
                 {% endif %}
                 {% if not agenda.citas and not agenda.torneos and not reembolsos %}

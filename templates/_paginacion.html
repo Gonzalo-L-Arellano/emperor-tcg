@@ -1,7 +1,47 @@
-{% if pagina.has_other_pages %}
-    <p class="paginacion">
-        {% if pagina.has_previous %}<a href="{% querystring pagina=pagina.previous_page_number %}">« Anterior</a>{% endif %}
-        Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}
-        {% if pagina.has_next %}<a href="{% querystring pagina=pagina.next_page_number %}">Siguiente »</a>{% endif %}
-    </p>
+{# Paginación de cualquier lista. Necesita `pagina` creada con config.paginacion.paginar() #}
+{% if pagina.paginator.count %}
+    <nav class="paginacion no-imprimir" aria-label="Páginas">
+        <span class="paginacion-total">Mostrando <strong>{{ pagina.start_index }}–{{ pagina.end_index }}</strong> de <strong>{{ pagina.paginator.count }}</strong></span>
+        {% if pagina.has_other_pages %}
+            <span class="paginacion-paginas">
+                {% if pagina.has_previous %}
+                    <a class="paginacion-boton" href="{% querystring pagina=pagina.previous_page_number %}" title="Página anterior">{% icono "anterior" %}<span class="sr-only">Página anterior</span></a>
+                {% else %}
+                    <span class="paginacion-boton deshabilitado" aria-hidden="true">{% icono "anterior" %}</span>
+                {% endif %}
+                {% for numero in pagina.numeros %}
+                    {% if numero == pagina.paginator.ELLIPSIS %}
+                        <span class="paginacion-puntos" aria-hidden="true">…</span>
+                    {% elif numero == pagina.number %}
+                        <span class="paginacion-boton actual" aria-current="page">{{ numero }}</span>
+                    {% else %}
+                        <a class="paginacion-boton" href="{% querystring pagina=numero %}">{{ numero }}</a>
+                    {% endif %}
+                {% endfor %}
+                {% if pagina.has_next %}
+                    <a class="paginacion-boton" href="{% querystring pagina=pagina.next_page_number %}" title="Página siguiente">{% icono "siguiente" %}<span class="sr-only">Página siguiente</span></a>
+                {% else %}
+                    <span class="paginacion-boton deshabilitado" aria-hidden="true">{% icono "siguiente" %}</span>
+                {% endif %}
+            </span>
+        {% endif %}
+        {% if pagina.opciones_por_pagina and pagina.paginator.count > pagina.opciones_por_pagina.0 %}
+            <form method="get" class="paginacion-tamano">
+                {% for clave, valores in request.GET.lists %}
+                    {% if clave != "pagina" and clave != "por_pagina" %}
+                        {% for valor in valores %}<input type="hidden" name="{{ clave }}" value="{{ valor }}">{% endfor %}
+                    {% endif %}
+                {% endfor %}
+                <label>Mostrar
+                    <select name="por_pagina" data-enviar-al-cambiar>
+                        {% for opcion in pagina.opciones_por_pagina %}
+                            <option value="{{ opcion }}" {% if opcion == pagina.paginator.per_page %}selected{% endif %}>{{ opcion }}</option>
+                        {% endfor %}
+                    </select>
+                    por página
+                </label>
+                <noscript><button type="submit" class="boton-secundario boton-chico">Aplicar</button></noscript>
+            </form>
+        {% endif %}
+    </nav>
 {% endif %}

@@ -26,7 +26,8 @@ from config.correos import enviar_correo_al_confirmar, url_absoluta
 from inventario.models import MovimientoStock, Producto, StockCarta
 from inventario.stock import StockInsuficiente, registrar_movimiento
 
-from .models import CierreCaja, DetalleVenta, Venta
+from .caja import CajaError, exigir_caja_abierta, exigir_efectivo
+from .models import DetalleVenta, Venta
 
 TASA_IVA = Decimal("1.19")
 
@@ -99,20 +100,31 @@ def _descontar_stock(venta, usuario):
 
 
 @transaction.atomic
-def crear_venta(lineas, vendedor, *, canal, medio_pago, descuento=0, cliente=None, cliente_nombre=""):
+def crear_venta(lineas, vendedor, *, canal, medio_pago, descuento=0, cliente=None, cliente_nombre="",
+                efectivo_recibido=None):
     """Venta pagada en el momento (POS). Descuenta el stock; si algo falla no se guarda nada.
 
     `lineas`: lista de (Producto o StockCarta, cantidad).
+    `efectivo_recibido`: en efectivo, con cuánto pagó el cliente (opcional; el comprobante muestra el vuelto).
+    En el local la caja del día debe estar abierta (ventas/caja.py).
     """
     lineas = _ordenar_lineas(lineas)
-    if canal == Venta.Canal.POS and CierreCaja.objects.filter(fecha=timezone.localdate()).exists():
-        raise VentaError("La caja de hoy ya está cerrada. Pida al administrador reabrirla.")
+    if canal == Venta.Canal.POS:
+        try:
+            exigir_caja_abierta("vender en el local")
+        except CajaError as error:
+            raise VentaError(str(error)) from None
     venta = Venta.objects.create(
         canal=canal, estado=Venta.Estado.PAGADA, medio_pago=medio_pago,
         cliente=cliente, cliente_nombre=cliente_nombre, vendedor=vendedor,
         entregada=(canal == Venta.Canal.POS),
     )
     _guardar_totales(venta, _crear_detalles(venta, lineas), descuento)
+    if medio_pago == Venta.MedioPago.EFECTIVO and efectivo_recibido is not None:
+        if efectivo_recibido < venta.total:
+            raise VentaError(f"El cliente pagó ${efectivo_recibido:,} y el total es ${venta.total:,}.".replace(",", "."))
+        venta.efectivo_recibido = efectivo_recibido
+        venta.save(update_fields=["efectivo_recibido"])
     _descontar_stock(venta, vendedor)
     return venta
 
@@ -177,8 +189,12 @@ def _avisar_pago(venta, asunto, plantilla):
 
 
 @transaction.atomic
-def anular_venta(venta, usuario, motivo):
-    """Anula una venta. Si estaba pagada, repone el stock."""
+def anular_venta(venta, usuario, motivo, devolucion=None):
+    """Anula una venta. Si estaba pagada, repone el stock y hay que devolver el dinero.
+
+    `devolucion`: cómo se devuelve el dinero ahora mismo (Venta.MedioReembolso). Si no se indica, la venta
+    queda en «Reembolsos» pendiente para registrarlo después. En efectivo sale de la caja de hoy.
+    """
     if not motivo:
         raise VentaError("Debe indicar el motivo de la anulación.")
 
@@ -186,21 +202,24 @@ def anular_venta(venta, usuario, motivo):
     if venta.estado == Venta.Estado.ANULADA:
         raise VentaError(f"La venta {venta.folio} ya está anulada.")
 
-    if venta.estado == Venta.Estado.PAGADA:
+    estaba_pagada = venta.estado == Venta.Estado.PAGADA
+    if estaba_pagada:
         for detalle in venta.detalles.select_related("producto", "stock_carta"):
             registrar_movimiento(
                 detalle.item, MovimientoStock.Tipo.ANULACION, detalle.cantidad, usuario,
                 motivo=f"Anulación de venta {venta.folio}", referencia=venta.folio,
             )
-        # Lo pagado en línea se devuelve por transferencia: queda en la lista de reembolsos pendientes
-        if venta.canal == Venta.Canal.WEB:
-            venta.requiere_reembolso = True
+        # Hay que devolver lo pagado: queda en «Reembolsos» hasta que se registre cómo se devolvió
+        venta.requiere_reembolso = True
 
     venta.estado = Venta.Estado.ANULADA
     venta.fecha_anulacion = timezone.now()
     venta.anulada_por = usuario
     venta.motivo_anulacion = motivo
     venta.save(update_fields=["estado", "fecha_anulacion", "anulada_por", "motivo_anulacion", "requiere_reembolso"])
+    if estaba_pagada and devolucion:
+        marcar_reembolsada(venta, usuario, devolucion)
+        venta.refresh_from_db()
     return venta
 
 
@@ -217,13 +236,14 @@ def _venta_web_por_entregar(venta):
 
 
 @transaction.atomic
-def marcar_lista_para_retiro(venta):
-    """El pedido web está preparado en la tienda y el cliente ya puede pasar a buscarlo."""
+def marcar_lista_para_retiro(venta, usuario):
+    """El pedido web está preparado (usuario sacó los productos de bodega) y el cliente ya puede pasar a buscarlo."""
     venta = _venta_web_por_entregar(venta)
     if venta.fecha_lista_retiro:
         raise VentaError(f"La venta {venta.folio} ya está lista para retiro.")
     venta.fecha_lista_retiro = timezone.now()
-    venta.save(update_fields=["fecha_lista_retiro"])
+    venta.preparada_por = usuario
+    venta.save(update_fields=["fecha_lista_retiro", "preparada_por"])
     if venta.cliente and venta.cliente.email:
         enviar_correo_al_confirmar(
             venta.cliente.email, f"Tu pedido {venta.folio} está listo para retiro", "pedido_listo",
@@ -238,25 +258,58 @@ def marcar_lista_para_retiro(venta):
 
 @transaction.atomic
 def marcar_entregada(venta, usuario):
-    """El cliente retiró su pedido web en la tienda."""
+    """El cliente retiró su pedido web en la tienda.
+
+    Si se entrega sin haberlo marcado «Lista», quien entrega también fue quien lo sacó de bodega.
+    """
     venta = _venta_web_por_entregar(venta)
+    ahora = timezone.now()
+    if not venta.fecha_lista_retiro:
+        venta.fecha_lista_retiro = ahora
+        venta.preparada_por = usuario
     venta.entregada = True
-    venta.fecha_entrega = timezone.now()
+    venta.fecha_entrega = ahora
     venta.entregada_por = usuario
-    venta.save(update_fields=["entregada", "fecha_entrega", "entregada_por"])
+    venta.save(update_fields=["entregada", "fecha_entrega", "entregada_por", "fecha_lista_retiro", "preparada_por"])
     return venta
 
 
+def medios_de_reembolso(venta):
+    """Formas de devolver el dinero que tienen sentido para esta venta, con la más habitual primero."""
+    Medio = Venta.MedioReembolso
+    if venta.canal == Venta.Canal.WEB:
+        return [Medio.TRANSFERENCIA, Medio.WEBPAY, Medio.EFECTIVO]
+    if venta.medio_pago in (Venta.MedioPago.DEBITO, Venta.MedioPago.CREDITO):
+        return [Medio.TARJETA, Medio.EFECTIVO, Medio.TRANSFERENCIA]
+    if venta.medio_pago == Venta.MedioPago.TRANSFERENCIA:
+        return [Medio.TRANSFERENCIA, Medio.EFECTIVO]
+    return [Medio.EFECTIVO, Medio.TRANSFERENCIA]
+
+
 @transaction.atomic
-def marcar_reembolsada(venta, usuario):
-    """Registra que el dinero de una venta web anulada ya se devolvió al cliente."""
+def marcar_reembolsada(venta, usuario, medio=None):
+    """Registra que ya se devolvió al cliente el dinero de una venta anulada, y cómo (por defecto, la forma
+    habitual: transferencia en la web, el mismo medio de pago en el local).
+
+    En efectivo, la caja de hoy debe estar abierta y tener ese dinero: la devolución se resta en su cierre.
+    """
     venta = Venta.objects.select_for_update().get(pk=venta.pk)
+    medio = medio or medios_de_reembolso(venta)[0]
     if not venta.requiere_reembolso:
         raise VentaError(f"La venta {venta.folio} no requiere reembolso.")
     if venta.reembolsada:
         raise VentaError(f"La venta {venta.folio} ya fue reembolsada.")
+    if medio not in medios_de_reembolso(venta):
+        raise VentaError("Esa forma de devolución no corresponde a esta venta.")
+    if medio == Venta.MedioReembolso.EFECTIVO:
+        try:
+            exigir_caja_abierta("devolver dinero en efectivo")
+            exigir_efectivo(venta.total, "una devolución")
+        except CajaError as error:
+            raise VentaError(str(error)) from None
     venta.reembolsada = True
     venta.fecha_reembolso = timezone.now()
     venta.reembolsada_por = usuario
-    venta.save(update_fields=["reembolsada", "fecha_reembolso", "reembolsada_por"])
+    venta.medio_reembolso = medio
+    venta.save(update_fields=["reembolsada", "fecha_reembolso", "reembolsada_por", "medio_reembolso"])
     return venta

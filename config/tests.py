@@ -9,6 +9,8 @@ from inventario.models import Carta, Expansion, MovimientoStock, StockCarta
 from inventario.stock import registrar_movimiento
 from torneos.models import Torneo
 from torneos.servicios import crear_torneo, suspender_torneo
+from config.formularios import TelefonoField
+from config.pruebas import abrir_caja
 
 CLAVE = "clave-segura-123"
 ENTRADA = MovimientoStock.Tipo.ENTRADA
@@ -126,6 +128,7 @@ class ErroresAmigablesTests(TestCase):
         )
         self.cita = Cita.objects.create(cliente=self.cliente, fecha_hora=timezone.now() + timedelta(days=1))
         ItemCita.objects.create(cita=self.cita, carta_buscada=buscada, cantidad=1)
+        abrir_caja()  # sin caja abierta no se vende en el local
 
     def test_filtros_con_valores_raros_no_rompen_las_listas(self):
         self.client.force_login(self.admin)
@@ -196,10 +199,10 @@ class ErroresAmigablesTests(TestCase):
         self.assertRedirects(respuesta, reverse("compras:agenda"))
         self.assertContains(respuesta, "ya se cerró")
 
-        cierre = cerrar_caja(self.admin, efectivo_inicial=0, efectivo_contado=0)
+        cierre = cerrar_caja(self.admin, efectivo_contado=0)
         reabrir = reverse("ventas:reabrir_caja", args=[cierre.pk])
-        self.assertRedirects(self.client.post(reabrir), reverse("ventas:pos"))
-        respuesta = self.client.post(reabrir, follow=True)
+        self.assertRedirects(self.client.post(reabrir, {"motivo": "Prueba"}), reverse("ventas:caja"))
+        respuesta = self.client.post(reabrir, {"motivo": "Prueba"}, follow=True)
         self.assertContains(respuesta, "La caja ya estaba abierta")
 
     def test_paginas_de_error_propias(self):
@@ -267,3 +270,187 @@ class ReducirImagenTests(TestCase):
         from inventario.forms import validar_imagen
 
         self.assertEqual(validar_imagen(self.foto()).name, "foto.jpg")
+
+
+class ValidacionesAuditoriaTests(TestCase):
+    """Validaciones agregadas en la auditoría de campos (30-11)."""
+
+    def test_validadores_comunes(self):
+        from django import forms
+
+        from config import validadores as v
+
+        self.assertEqual(v.validar_codigo_carta(" gd01-001 "), "GD01-001")
+        self.assertEqual(v.validar_codigo_expansion("st01"), "ST01")
+        self.assertEqual(v.normalizar_telefono("2 2345 6789"), "+56223456789")
+        self.assertEqual(v.validar_texto("  Caja   dañada "), "Caja dañada")
+        self.assertEqual(v.validar_documento("F-12345"), "F-12345")
+        for funcion, valor in [
+            (v.validar_codigo_carta, "GD01001"), (v.validar_codigo_expansion, "GD 01!"),
+            (v.normalizar_telefono, "12345"), (v.validar_texto, "--"), (v.validar_documento, "factura"),
+            (v.validar_id_bandai, "abc$%"),
+        ]:
+            with self.assertRaises(forms.ValidationError, msg=valor):
+                funcion(valor)
+
+    def test_formularios(self):
+        from datetime import date
+
+        from inventario.forms import CartaForm, ExpansionForm, ProveedorForm
+        from ventas.forms import ConfirmarVentaForm
+
+        self.assertIn("codigo", CartaForm({"codigo": "hola", "nombre": "Gundam"}).errors)
+        self.assertIn("fecha_lanzamiento", ExpansionForm({"codigo": "GD09", "nombre": "Nueva", "fecha_lanzamiento": date(1999, 1, 1)}).errors)
+        errores = ProveedorForm({"nombre": "Dist", "rut": "11.111.111-1", "contacto": "Juan 123", "telefono": "555"}).errors
+        self.assertIn("contacto", errores)
+        self.assertIn("telefono", errores)
+        self.assertIn("cliente_nombre", ConfirmarVentaForm({"medio_pago": "EFECTIVO", "descuento": 0, "cliente_nombre": "R2-D2"}).errors)
+
+
+class ValidacionDosCapasTests(TestCase):
+    """Retroalimentación 04-12: mensajes propios en el servidor y reglas para el navegador."""
+
+    def test_telefono_con_prefijo_del_pais_aparte(self):
+        from django import forms
+
+        from config.validadores import normalizar_telefono_pais, separar_telefono
+
+        self.assertEqual(normalizar_telefono_pais("56", "9 1234 5678"), "+56912345678")
+        self.assertEqual(normalizar_telefono_pais("54", "11 2345-6789"), "+541123456789")
+        self.assertEqual(normalizar_telefono_pais("56", "+54 11 2345 6789"), "+541123456789")  # pegado completo
+        self.assertEqual(normalizar_telefono_pais("56", "2 2345 6789", solo_celular=False), "+56223456789")
+        self.assertEqual(normalizar_telefono_pais("56", ""), "")
+        for codigo, numero in [("56", "2 2345 6789"), ("56", "12345"), ("54", "12a45678")]:
+            with self.assertRaises(forms.ValidationError):
+                normalizar_telefono_pais(codigo, numero)
+        self.assertEqual(separar_telefono("+541123456789"), ("54", "1123456789"))
+        self.assertEqual(separar_telefono("+56912345678"), ("56", "912345678"))
+
+        from cuentas.forms import RegistroClienteForm
+
+        datos = {"username": "nuevo", "first_name": "Ana", "last_name": "Soto", "apellido_materno": "Rojas",
+                 "email": "ana@correo.cl", "telefono_0": "54", "telefono_1": "11 2345 6789",
+                 "password1": "clave-segura-123", "password2": "clave-segura-123", "acepta_privacidad": "on"}
+        form = RegistroClienteForm(datos)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["telefono"], "+541123456789")
+        self.assertIn('value="54" selected', str(RegistroClienteForm(initial={"telefono": "+541123456789"})["telefono"]))
+
+    def test_mensajes_propios_en_vez_de_los_de_django(self):
+        from inventario.forms import MovimientoForm, ProductoForm
+
+        form = MovimientoForm({"tipo": "ENTRADA", "cantidad": "abc"})
+        form.is_valid()
+        self.assertEqual(form.errors["cantidad"], ["Escribe un número entero, sin puntos, comas ni letras."])
+        self.assertEqual(form.errors["motivo"], ["Completa este campo."])
+        form = ProductoForm({"nombre": "x" * 300})
+        form.is_valid()
+        self.assertEqual(form.errors["nombre"], ["Máximo 250 caracteres (escribiste 300)."])
+
+    def test_reglas_para_el_navegador(self):
+        from cuentas.forms import RegistroClienteForm
+        from inventario.forms import CartaForm, MovimientoForm, ProveedorForm
+
+        registro = RegistroClienteForm()
+        self.assertIsInstance(registro.fields["telefono"], TelefonoField)  # país aparte; lo valida el servidor
+        self.assertTrue(registro.fields["telefono"].solo_celular)
+        self.assertEqual(registro.fields["password1"].widget.attrs["data-validar"], "clave")
+        self.assertIn("Debes aceptar", registro.fields["acepta_privacidad"].widget.attrs["data-mensaje-requerido"])
+        proveedor = ProveedorForm()
+        self.assertEqual(proveedor.fields["rut"].widget.attrs["data-validar"], "rut")
+        self.assertFalse(proveedor.fields["telefono"].solo_celular)  # proveedores: fijo o celular
+        self.assertEqual(CartaForm().fields["codigo"].widget.attrs["data-duplicado"], "carta")
+        movimiento = MovimientoForm(permitir_ajuste=True)
+        self.assertEqual(movimiento.fields["causa"].widget.attrs["data-mostrar-si"], "tipo=SALIDA")
+        self.assertEqual(movimiento.fields["costo_unitario"].widget.attrs["data-mostrar-si"], "tipo=ENTRADA")
+
+    def test_reglas_propias_de_contrasena(self):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError
+
+        usuario = Usuario(username="gonzalo", first_name="Gonzalo", email="gonzalo@correo.cl")
+        for clave, mensaje in [
+            ("Ab1", "al menos 8 caracteres"), ("solo-letras", "una letra y un número"),
+            ("Gonzalo-2026", "se parece demasiado"), ("password1", "muy común"),
+        ]:
+            with self.assertRaises(ValidationError) as error:
+                validate_password(clave, usuario)
+            self.assertIn(mensaje, " ".join(error.exception.messages))
+        validate_password("Emperor-Tienda-2026", usuario)
+
+    def test_aviso_de_duplicados(self):
+        expansion = Expansion.objects.create(codigo="GD01", nombre="Newtype Rising")
+        carta = Carta.objects.create(codigo="GD01-001", nombre="Gundam", expansion=expansion,
+                                     rareza="LR", tipo="UNIDAD", color="AZUL")
+        vendedor = Usuario.objects.create_user("vendedor1", password=CLAVE, rol=Usuario.Rol.VENDEDOR)
+        url = reverse("inventario:verificar_duplicado")
+        self.assertEqual(self.client.get(url, {"tipo": "carta", "valor": "GD01-001"}).status_code, 302)  # anónimo
+        self.client.force_login(vendedor)
+        datos = self.client.get(url, {"tipo": "carta", "valor": "gd01-001", "junto": "NORMAL"}).json()
+        self.assertTrue(datos["existe"])
+        self.assertIn(reverse("inventario:detalle_carta", args=[carta.pk]), datos["enlace"])
+        self.assertFalse(self.client.get(url, {"tipo": "carta", "valor": "GD01-001", "junto": "PLUS"}).json()["existe"])
+        self.assertFalse(self.client.get(url, {"tipo": "carta", "valor": "GD01-001", "excluir": carta.pk}).json()["existe"])
+
+
+class ArchivosEstaticosTests(TestCase):
+    def test_scripts_con_el_tipo_correcto(self):
+        """Con nosniff, un .js servido como texto plano (pasa en algunos Windows) no se ejecuta."""
+        import mimetypes
+
+        self.assertEqual(mimetypes.guess_type("validaciones.js")[0], "text/javascript")
+        self.assertEqual(mimetypes.guess_type("estilos.css")[0], "text/css")
+
+
+class BusquedaYPaginacionTests(TestCase):
+    """Retroalimentación: buscar sin importar tildes ni mayúsculas, y tablas paginadas con cantidad elegible."""
+
+    def test_buscar_sin_tildes_ni_mayusculas_y_por_palabras(self):
+        from config.busqueda import buscar
+
+        jose = Usuario.objects.create_user("u1", first_name="José", last_name="Pérez Ñuñoa")
+        Usuario.objects.create_user("u2", first_name="Josefa", last_name="Soto")
+        todos = Usuario.objects.all()
+        self.assertEqual(list(buscar(todos, "JOSE perez", "first_name", "last_name")), [jose])
+        self.assertEqual(list(buscar(todos, "nunoa", "first_name", "last_name")), [jose])
+        self.assertEqual(buscar(todos, "jos", "first_name").count(), 2)
+        self.assertEqual(buscar(todos, "   ", "first_name").count(), 2)  # sin texto no filtra
+
+    def test_paginar_con_cantidad_elegida_y_pagina_fuera_de_rango(self):
+        from django.test import RequestFactory
+
+        from config.paginacion import paginar
+
+        lista = list(range(60))
+        pagina = paginar(RequestFactory().get("/", {"por_pagina": "10", "pagina": "99"}), lista)
+        self.assertEqual((pagina.number, len(pagina), pagina.paginator.per_page), (6, 10, 10))  # la última
+        pagina = paginar(RequestFactory().get("/", {"por_pagina": "7"}), lista)  # no es una opción
+        self.assertEqual(pagina.paginator.per_page, 25)
+
+    def test_las_tablas_del_panel_estan_paginadas(self):
+        admin = Usuario.objects.create_user("admin1", rol=Usuario.Rol.ADMINISTRADOR)
+        self.client.force_login(admin)
+        for nombre in ["ventas:lista_ventas", "gestion:clientes", "inventario:lista_cartas", "inventario:lista_productos",
+                       "inventario:lista_movimientos", "compras:lista_compras", "compras:agenda", "gestion:torneos",
+                       "inventario:historial_precios", "ventas:lista_cierres", "ventas:reembolsos", "ventas:retiros"]:
+            respuesta = self.client.get(reverse(nombre), {"por_pagina": 50})
+            self.assertEqual(respuesta.context["pagina"].paginator.per_page, 50, nombre)
+
+
+class SesionCerradaYBotonAtrasTests(TestCase):
+    """Después de cerrar sesión, «Atrás» no debe mostrar una copia guardada de la cuenta."""
+
+    def test_paginas_con_sesion_no_se_guardan_en_el_navegador(self):
+        usuario = Usuario.objects.create_user("cliente_atras", "atras@example.com", "Clave-12345")
+        publica = self.client.get(reverse("tienda:catalogo_cartas"))
+        self.assertNotIn("no-store", publica.get("Cache-Control", ""))  # sin sesión: la tienda se guarda normal
+
+        self.client.force_login(usuario)
+        respuesta = self.client.get(reverse("tienda:catalogo_cartas"))
+        self.assertIn("no-store", respuesta["Cache-Control"])
+        self.assertContains(respuesta, 'data-sesion="1"')
+
+        self.client.post(reverse("cuentas:logout"))
+        perfil = self.client.get(reverse("cuentas:perfil"))
+        self.assertRedirects(perfil, f"{reverse('cuentas:login')}?next={reverse('cuentas:perfil')}",
+                             fetch_redirect_response=False)

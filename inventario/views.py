@@ -1,28 +1,36 @@
 from django.conf import settings
 from django.contrib import messages
-from django.core.paginator import Paginator
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from config.excel import Hoja, respuesta_excel
+from config.busqueda import buscar
+from config.excel import Hoja, describir_filtros, respuesta_excel
+from config.paginacion import paginar
 from config.filtros import estado_pedido, fecha_valida, filtrar_ids, id_valido
+from config.validadores import normalizar_rut
+from cuentas.models import Usuario
 from cuentas.permisos import administrador_o_permiso, solo_administrador, solo_personal
 
 from . import qr
+from . import precios
 from .forms import (
-    AperturaForm, CartaForm, CartasAperturaFormSet, CategoriaForm, ExpansionForm, ImportarForm,
+    AperturaForm, CartaCrearForm, CartaForm, CartasAperturaFormSet, CategoriaForm, ExpansionForm, ImportarForm,
     LineasRecepcionFormSet, MovimientoForm, PrecioForm, ProductoCrearForm, ProductoForm, ProveedorForm,
-    RecepcionForm, StockCartaForm,
+    RecepcionForm, StockCartaForm, ultimos_costos,
 )
-from .importacion import ErrorImportacion, importar_cartas, importar_productos, plantilla_cartas, plantilla_productos
+from .importacion import (
+    ErrorImportacion, aplicar_cartas, aplicar_productos, leer_cartas, leer_productos, plantilla_cartas,
+    plantilla_productos, revisar_cartas, revisar_productos, vista_previa_cartas, vista_previa_productos,
+)
 from .models import (
-    Apertura, Carta, Expansion, MovimientoStock, Producto, Proveedor, Recepcion, StockCarta, categorias_de_tienda,
-    productos_de_tienda,
+    Apertura, Carta, Expansion, HistorialPrecio, MovimientoStock, Producto, Proveedor, Recepcion, StockCarta, categorias_de_tienda,
+    productos_de_tienda, productos_vendibles, q_expansion_vendible,
 )
 from .recepciones import RecepcionError, registrar_recepcion
 from .stock import StockInsuficiente, ajustar_stock, cambiar_precio, registrar_movimiento
@@ -41,21 +49,28 @@ def _puede_qr(usuario):
 
 
 def _productos_filtrados(request):
-    """Producto activo según los filtros de la lista (los usa también la exportación a Excel)."""
-    productos = productos_de_tienda().filter(activo=True).select_related("categoria", "expansion")
+    """Productos según los filtros de la lista (los usa también la exportación a Excel).
+
+    Por defecto, solo los activos. El administrador puede ver los dados de baja (`?estado=baja`) para reactivarlos.
+    """
+    dados_de_baja = request.GET.get("estado") == "baja" and request.user.es_administrador
+    productos = productos_de_tienda().filter(activo=not dados_de_baja).select_related("categoria", "expansion")
 
     busqueda = request.GET.get("busqueda", "").strip()
     alerta = request.GET.get("alerta")
 
-    if busqueda:
-        productos = productos.filter(
-            Q(nombre__icontains=busqueda) | Q(sku__icontains=busqueda) | Q(codigo_barras=busqueda)
-        )
+    productos = buscar(productos, busqueda, "nombre", "sku", "codigo_barras")
     productos = filtrar_ids(productos, request, "categoria", "expansion")
     if alerta == "bajo":
         productos = productos.filter(stock__lte=F("stock_minimo"))
     elif alerta == "critico":
         productos = productos.filter(stock__lte=F("stock_critico"))
+    venta = request.GET.get("venta")
+    vendibles = productos_vendibles().values("pk")
+    if venta == "en_venta":
+        productos = productos.filter(pk__in=vendibles)
+    elif venta == "bloqueado":
+        productos = productos.exclude(pk__in=vendibles)
     return productos
 
 
@@ -65,8 +80,8 @@ def lista_productos(request):
     activos = productos_de_tienda().filter(activo=True)
     resumen = activos.aggregate(productos=Count("pk"), unidades=Sum("stock"))
     contexto = {
-        "pagina": Paginator(productos, POR_PAGINA).get_page(request.GET.get("pagina")),
-        "categorias": categorias_de_tienda().filter(activo=True),
+        "pagina": paginar(request, productos),
+        "categorias": categorias_de_tienda().order_by("-activo", "nombre"),
         "expansiones": Expansion.objects.all(),
         # Resumen de todo el producto activo (no depende de los filtros)
         "total_productos": resumen["productos"],
@@ -121,8 +136,10 @@ def cambiar_estado_producto(request, pk):
     producto = get_object_or_404(Producto, pk=pk)
     producto.activo = estado_pedido(request, producto.activo)
     producto.save(update_fields=["activo"])
-    estado = "reactivado" if producto.activo else "dado de baja"
-    messages.success(request, f"Producto {producto.sku} {estado}.")
+    if producto.activo:
+        messages.success(request, f"Producto {producto.sku} reactivado: vuelve al inventario y a la venta.")
+    else:
+        messages.success(request, f"Producto {producto.sku} dado de baja. Puedes reactivarlo desde «Dados de baja».")
     return redirect("inventario:lista_productos")
 
 
@@ -136,17 +153,18 @@ def movimiento_producto(request, pk):
 
 
 def _cartas_filtradas(request):
-    """Cartas activas según los filtros de la lista (los usa también la exportación a Excel)."""
+    """Cartas según los filtros de la lista (los usa también la exportación a Excel).
+
+    Por defecto, solo las activas. El administrador puede ver las dadas de baja (`?estado=baja`) para reactivarlas.
+    """
+    dadas_de_baja = request.GET.get("estado") == "baja" and request.user.es_administrador
+    # La búsqueda va antes de sumar el stock (sin tildes ni mayúsculas: config/busqueda.py)
+    cartas = buscar(Carta.objects.filter(activo=not dadas_de_baja), request.GET.get("busqueda", ""), "codigo", "nombre")
     cartas = (
-        Carta.objects.filter(activo=True)
-        .select_related("expansion")
+        cartas.select_related("expansion")
         .annotate(stock_total=Sum("stocks__stock"))
         .order_by("codigo", "variante")  # con Sum, Django ignora el orden por defecto del modelo
     )
-
-    busqueda = request.GET.get("busqueda", "").strip()
-    if busqueda:
-        cartas = cartas.filter(Q(nombre__icontains=busqueda) | Q(codigo__icontains=busqueda))
     cartas = filtrar_ids(cartas, request, "expansion")
     for campo in ("rareza", "tipo", "color"):
         valor = request.GET.get(campo)
@@ -156,7 +174,9 @@ def _cartas_filtradas(request):
     if venta == "pausada":
         cartas = cartas.filter(en_venta=False)
     elif venta == "en_venta":
-        cartas = cartas.filter(en_venta=True)
+        cartas = cartas.filter(en_venta=True).filter(q_expansion_vendible("expansion__"))
+    elif venta == "bloqueada":
+        cartas = cartas.exclude(q_expansion_vendible("expansion__"))
     stock = request.GET.get("stock")
     if stock == "con":
         cartas = cartas.filter(stock_total__gt=0)
@@ -175,12 +195,13 @@ def lista_cartas(request):
     unidades = StockCarta.objects.filter(carta__activo=True).aggregate(total=Sum("stock"))["total"]
 
     contexto = {
-        "pagina": Paginator(cartas, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "pagina": paginar(request, cartas),
         "total_cartas": total_cartas,
         "total_con_stock": con_stock,
         "total_sin_stock": total_cartas - con_stock,
         "total_unidades": unidades or 0,
         "total_pausadas": Carta.objects.filter(activo=True, en_venta=False).count(),
+        "total_de_baja": Carta.objects.filter(activo=False).count(),
         "expansiones": Expansion.objects.all(),
         "rarezas": Carta.Rareza.choices,
         "tipos": Carta.Tipo.choices,
@@ -202,13 +223,17 @@ def exportar_cartas(request):
         [s.carta.codigo, s.carta.nombre, s.carta.get_variante_display(), s.carta.expansion.codigo,
          s.carta.get_rareza_display(), s.carta.get_tipo_display(), s.carta.get_color_display() if s.carta.color else "",
          s.get_estado_display(), s.precio, s.stock, s.precio * s.stock,
-         "Sí" if s.carta.en_venta else "Pausada"]
+         "Sí" if s.carta.vendible else ("Pausada" if s.carta.activo else "De baja"),
+         s.costo_promedio or "", s.costo_promedio * s.stock]
         for s in stocks
     ]
     return respuesta_excel("cartas", [Hoja(
         "Cartas", ["Código", "Nombre", "Variante", "Expansión", "Rareza", "Tipo", "Color", "Estado",
-                   "Precio", "Stock", "Valor en stock", "A la venta"],
-        filas, pesos=["Precio", "Valor en stock"],
+                   "Precio de venta", "Stock", "Valor a precio de venta", "A la venta", "Costo promedio",
+                   "Valor a costo"],
+        filas, pesos=["Precio de venta", "Valor a precio de venta", "Costo promedio", "Valor a costo"],
+        totales=["Stock", "Valor a precio de venta", "Valor a costo"],
+        titulo_largo="Inventario de cartas sueltas (una fila por estado)", filtros=describir_filtros(request),
     )])
 
 
@@ -217,28 +242,43 @@ def exportar_productos(request):
     productos = _productos_filtrados(request).order_by("sku")
     filas = [
         [p.sku, p.nombre, p.categoria.nombre, p.expansion.codigo if p.expansion else "", p.precio, p.stock,
-         p.stock_minimo, p.stock_critico, p.precio * p.stock]
+         p.stock_minimo, p.stock_critico, p.precio * p.stock, p.costo_promedio or "", p.costo_promedio * p.stock,
+         "Activo" if p.activo else "De baja"]
         for p in productos
     ]
     return respuesta_excel("productos", [Hoja(
-        "Productos", ["SKU", "Nombre", "Categoría", "Expansión", "Precio", "Stock", "Stock mínimo",
-                      "Stock crítico", "Valor en stock"],
-        filas, pesos=["Precio", "Valor en stock"],
+        "Productos", ["SKU", "Nombre", "Categoría", "Expansión", "Precio de venta", "Stock", "Stock mínimo",
+                      "Stock crítico", "Valor a precio de venta", "Costo promedio", "Valor a costo", "Estado"],
+        filas, pesos=["Precio de venta", "Valor a precio de venta", "Costo promedio", "Valor a costo"],
+        totales=["Stock", "Valor a precio de venta", "Valor a costo"],
+        titulo_largo="Inventario de producto sellado", filtros=describir_filtros(request),
     )])
 
 
 @solo_personal
 def crear_carta(request):
+    """Carta y sus estados (precio y stock inicial) en un solo formulario."""
     if request.method == "POST":
-        form = CartaForm(request.POST, request.FILES)
+        form = CartaCrearForm(request.POST, request.FILES)
         if form.is_valid():
-            carta = form.save()
-            messages.success(request, f"Carta {carta} creada. Agrega sus estados y precios.")
+            with transaction.atomic():
+                carta = form.save()
+                for estado, precio, stock_inicial in form.estados():
+                    stock_carta = StockCarta.objects.create(carta=carta, estado=estado, precio=precio)
+                    if stock_inicial:
+                        registrar_movimiento(
+                            stock_carta, MovimientoStock.Tipo.ENTRADA, stock_inicial, request.user, "Stock inicial"
+                        )
+            cantidad = len(form.estados())
+            if cantidad:
+                messages.success(request, f"Carta {carta} creada con {cantidad} estado{'s' if cantidad > 1 else ''}.")
+            else:
+                messages.success(request, f"Carta {carta} creada. Agrega sus estados con precio y stock cuando la tengas.")
             return redirect("inventario:detalle_carta", pk=carta.pk)
     else:
-        form = CartaForm()
+        form = CartaCrearForm()
 
-    return render(request, "inventario/carta_form.html", {"form": form, "titulo": "Nueva carta"})
+    return render(request, "inventario/carta_form.html", {"form": form, "titulo": "Nueva carta", "nueva": True})
 
 
 @solo_administrador
@@ -259,14 +299,118 @@ def editar_carta(request, pk):
 
 @solo_personal
 def detalle_carta(request, pk, form_stock=None):
-    carta = get_object_or_404(Carta.objects.select_related("expansion"), pk=pk)
+    """Ficha de la carta: estados con precio, stock y costo, agregar estado, y el historial de precios."""
+    carta = get_object_or_404(Carta.objects.select_related("expansion", "pausada_por"), pk=pk)
+    stocks = list(carta.stocks.all())
+    for stock_carta in stocks:
+        if stock_carta.costo_promedio:
+            stock_carta.margen = precios.margen_bruto(stock_carta.precio, stock_carta.costo_promedio)
+    form_stock = form_stock or StockCartaForm(carta=carta)
     contexto = {
         "carta": carta,
-        "stocks": carta.stocks.all(),
-        "form_stock": form_stock or StockCartaForm(carta=carta),
+        "stocks": stocks,
+        "total_stock": sum(stock_carta.stock for stock_carta in stocks),
+        "form_stock": form_stock,
+        "faltan_estados": len(form_stock.fields["estado"].choices) > 0,
         "puede_qr": _puede_qr(request.user),
+        "datos_grafico": precios.datos_grafico(carta, con_costo=request.user.es_administrador),
+        "cambios": precios.ultimos_cambios(carta),
     }
     return render(request, "inventario/detalle_carta.html", contexto)
+
+
+def _cambios_filtrados(request, carta=None):
+    """Cambios de precio según los filtros del historial (los usa también la exportación a Excel).
+
+    Con `carta`, solo los de esa carta (historial individual); si no, de todas, con búsqueda por carta.
+    """
+    cambios = HistorialPrecio.objects.select_related("stock_carta__carta__expansion", "usuario")
+    if carta is not None:
+        cambios = cambios.filter(stock_carta__carta=carta)
+    else:
+        cambios = buscar(cambios, request.GET.get("busqueda", ""), "stock_carta__carta__codigo", "stock_carta__carta__nombre")
+        carta_id = id_valido(request.GET.get("carta"))
+        if carta_id:
+            cambios = cambios.filter(stock_carta__carta_id=carta_id)
+    estado = request.GET.get("estado")
+    if estado in StockCarta.Estado.values:
+        cambios = cambios.filter(stock_carta__estado=estado)
+    direccion = request.GET.get("direccion")
+    if direccion == "sube":
+        cambios = cambios.filter(precio_nuevo__gt=F("precio_anterior"))
+    elif direccion == "baja":
+        cambios = cambios.filter(precio_nuevo__lt=F("precio_anterior"))
+    cambios = filtrar_ids(cambios, request, "usuario")
+    desde = fecha_valida(request.GET.get("desde"))
+    hasta = fecha_valida(request.GET.get("hasta"))
+    if desde:
+        cambios = cambios.filter(fecha__date__gte=desde)
+    if hasta:
+        cambios = cambios.filter(fecha__date__lte=hasta)
+    return cambios
+
+
+@solo_administrador
+def historial_precios(request):
+    """Todos los cambios de precio de las cartas (quién, cuándo, de cuánto a cuánto), con filtros y Excel."""
+    cambios = _cambios_filtrados(request)
+    if "exportar" in request.GET:
+        filas = [
+            [c.fecha, c.stock_carta.carta.codigo, c.stock_carta.carta.nombre, c.stock_carta.carta.get_variante_display(),
+             c.stock_carta.get_estado_display(), c.precio_anterior, c.precio_nuevo, c.precio_nuevo - c.precio_anterior,
+             (precios.variacion(c.precio_anterior, c.precio_nuevo) or 0) / 100,
+             c.usuario.get_full_name() or c.usuario.username if c.usuario else ""]
+            for c in cambios.order_by("fecha")
+        ]
+        return respuesta_excel("historial_de_precios", [Hoja(
+            "Cambios de precio", ["Fecha", "Código", "Carta", "Variante", "Estado", "Precio anterior", "Precio nuevo",
+                                  "Diferencia", "Variación", "Cambiado por"],
+            filas, pesos=["Precio anterior", "Precio nuevo", "Diferencia"], porcentajes=["Variación"],
+            titulo_largo="Historial de precios de cartas", filtros=describir_filtros(request),
+        )])
+    pagina = paginar(request, cambios)
+    for cambio in pagina:
+        cambio.variacion = precios.variacion(cambio.precio_anterior, cambio.precio_nuevo)
+    contexto = {
+        "pagina": pagina,
+        "estados": StockCarta.Estado.choices,
+        "usuarios": Usuario.objects.filter(rol__in=[Usuario.Rol.ADMINISTRADOR, Usuario.Rol.VENDEDOR]).order_by("username"),
+        "carta_filtrada": Carta.objects.filter(pk=id_valido(request.GET.get("carta"))).first(),
+    }
+    return render(request, "inventario/historial_precios.html", contexto)
+
+
+@solo_administrador
+def historial_precios_carta(request, pk):
+    """Historial de precios de UNA carta: resumen por estado, gráfico y todos sus cambios, con filtros y Excel."""
+    carta = get_object_or_404(Carta.objects.select_related("expansion"), pk=pk)
+    cambios = _cambios_filtrados(request, carta=carta)
+    if "exportar" in request.GET:
+        filas = [
+            [c.fecha, c.stock_carta.get_estado_display(), c.precio_anterior, c.precio_nuevo,
+             c.precio_nuevo - c.precio_anterior, (precios.variacion(c.precio_anterior, c.precio_nuevo) or 0) / 100,
+             c.usuario.get_full_name() or c.usuario.username if c.usuario else ""]
+            for c in cambios.order_by("fecha")
+        ]
+        return respuesta_excel(f"historial_de_precios_{carta.codigo}", [Hoja(
+            "Cambios de precio", ["Fecha", "Estado", "Precio anterior", "Precio nuevo", "Diferencia", "Variación",
+                                  "Cambiado por"],
+            filas, pesos=["Precio anterior", "Precio nuevo", "Diferencia"], porcentajes=["Variación"],
+            titulo_largo=f"Historial de precios de {carta}", filtros=describir_filtros(request),
+        )])
+    pagina = paginar(request, cambios)
+    for cambio in pagina:
+        cambio.variacion = precios.variacion(cambio.precio_anterior, cambio.precio_nuevo)
+        cambio.diferencia = cambio.precio_nuevo - cambio.precio_anterior
+        cambio.diferencia_abs = abs(cambio.diferencia)
+    contexto = {
+        "carta": carta,
+        "resumen": precios.resumen_por_estado(carta),
+        "datos_grafico": precios.datos_grafico(carta, con_costo=True),
+        "pagina": pagina,
+        "estados": [(s.estado, s.get_estado_display()) for s in carta.stocks.all()],
+    }
+    return render(request, "inventario/historial_precios_carta.html", contexto)
 
 
 @solo_administrador
@@ -282,17 +426,34 @@ def pausar_venta_carta(request, pk):
     else:
         carta.reanudar_venta()
     if carta.en_venta:
-        messages.success(request, f"{carta} está a la venta.")
+        messages.success(request, f"{carta} volvió al catálogo: se vende en la tienda y en el POS.")
     else:
-        messages.success(request, f"Venta de {carta} pausada: no aparece en la tienda ni en el POS.")
+        messages.success(request, f"{carta} quedó pausada en el catálogo: no aparece en la tienda ni en el POS.")
     return redirect("inventario:detalle_carta", pk=carta.pk)
+
+
+@solo_administrador
+@require_POST
+def cambiar_estado_carta(request, pk):
+    """Baja lógica de la carta (o reactivación). Dada de baja sale del inventario, la tienda, el POS,
+    las etiquetas QR y «Se busca»; no se borra para conservar ventas, compras y movimientos."""
+    carta = get_object_or_404(Carta, pk=pk)
+    activa = estado_pedido(request, carta.activo)
+    if activa != carta.activo:  # si el botón se presionó dos veces, ya quedó como se pidió
+        carta.activo = activa
+        carta.save(update_fields=["activo"])
+    if carta.activo:
+        messages.success(request, f"{carta} reactivada: vuelve al inventario{' y a la venta' if carta.vendible else ''}.")
+        return redirect("inventario:detalle_carta", pk=carta.pk)
+    messages.success(request, f"{carta} dada de baja. Puedes reactivarla en Cartas sueltas → «Mostrar: Dadas de baja».")
+    return redirect("inventario:lista_cartas")
 
 
 @solo_personal
 @require_POST
 def agregar_stock_carta(request, pk):
     """Agrega un estado a la carta con su precio y stock inicial."""
-    carta = get_object_or_404(Carta, pk=pk)
+    carta = get_object_or_404(Carta, pk=pk, activo=True)
     form = StockCartaForm(request.POST, carta=carta)
     if not form.is_valid():
         return detalle_carta(request, pk, form_stock=form)
@@ -313,7 +474,7 @@ def agregar_stock_carta(request, pk):
 @solo_administrador
 @require_POST
 def cambiar_precio_carta(request, pk):
-    stock_carta = get_object_or_404(StockCarta, pk=pk)
+    stock_carta = get_object_or_404(StockCarta, pk=pk, carta__activo=True)
     form = PrecioForm(request.POST)
     if form.is_valid():
         if cambiar_precio(stock_carta, form.cleaned_data["precio"], request.user):
@@ -325,7 +486,7 @@ def cambiar_precio_carta(request, pk):
 
 @solo_personal
 def movimiento_carta(request, pk):
-    stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk)
+    stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk, carta__activo=True)
     return _vista_movimiento(request, stock_carta, stock_carta.movimientos.all(), str(stock_carta))
 
 
@@ -335,9 +496,10 @@ def movimiento_carta(request, pk):
 @solo_administrador
 def lista_expansiones(request):
     expansiones = Expansion.objects.annotate(
-        total_cartas=Count("cartas", distinct=True), total_productos=Count("productos", distinct=True)
-    ).order_by("-fecha_lanzamiento", "codigo")
-    return render(request, "inventario/lista_expansiones.html", {"expansiones": expansiones})
+        total_cartas=Count("cartas", filter=Q(cartas__activo=True), distinct=True),
+        total_productos=Count("productos", filter=Q(productos__activo=True), distinct=True),
+    ).order_by("-activa", "-fecha_lanzamiento", "codigo")
+    return render(request, "inventario/lista_expansiones.html", {"pagina": paginar(request, expansiones)})
 
 
 @solo_administrador
@@ -357,9 +519,29 @@ def editar_expansion(request, pk):
 
 
 @solo_administrador
+@require_POST
+def cambiar_estado_expansion(request, pk):
+    """Desactivar una expansión (por ejemplo, anulada) bloquea la venta de sus cartas y productos;
+    siguen en el inventario. Al reactivarla vuelven a venderse (salvo que aún sea «Próximamente»)."""
+    expansion = get_object_or_404(Expansion, pk=pk)
+    expansion.activa = estado_pedido(request, expansion.activa)
+    expansion.save(update_fields=["activa"])
+    if expansion.activa:
+        detalle = " Sus cartas y productos vuelven a la venta." if not expansion.proximamente else (
+            f" Sigue como «Próximamente» hasta el {expansion.fecha_lanzamiento:%d/%m/%Y}."
+        )
+        messages.success(request, f"Expansión {expansion.codigo} activada.{detalle}")
+    else:
+        messages.success(request, f"Expansión {expansion.codigo} desactivada: sus cartas y productos no se venden.")
+    return redirect("inventario:lista_expansiones")
+
+
+@solo_administrador
 def lista_categorias(request):
-    categorias = categorias_de_tienda().annotate(total_productos=Count("productos")).order_by("-activo", "nombre")
-    return render(request, "inventario/lista_categorias.html", {"categorias": categorias})
+    categorias = categorias_de_tienda().annotate(
+        total_productos=Count("productos", filter=Q(productos__activo=True))
+    ).order_by("-activo", "nombre")
+    return render(request, "inventario/lista_categorias.html", {"pagina": paginar(request, categorias)})
 
 
 @solo_administrador
@@ -381,12 +563,15 @@ def editar_categoria(request, pk):
 @solo_administrador
 @require_POST
 def cambiar_estado_categoria(request, pk):
-    """Una categoría desactivada deja de aparecer al crear productos; sus productos no cambian."""
+    """Una categoría desactivada deja de aparecer al crear productos y sus productos dejan de venderse
+    (tienda y POS); siguen en el inventario. Al reactivarla vuelven a la venta."""
     categoria = get_object_or_404(categorias_de_tienda(), pk=pk)
     categoria.activo = estado_pedido(request, categoria.activo)
     categoria.save(update_fields=["activo"])
-    estado = "activada" if categoria.activo else "desactivada"
-    messages.success(request, f"Categoría {categoria.nombre} {estado}.")
+    if categoria.activo:
+        messages.success(request, f"Categoría {categoria.nombre} activada: sus productos vuelven a la venta.")
+    else:
+        messages.success(request, f"Categoría {categoria.nombre} desactivada: sus productos no se venden.")
     return redirect("inventario:lista_categorias")
 
 
@@ -437,20 +622,58 @@ def _vista_movimiento(request, item, movimientos, nombre):
     if permitir_ajuste:
         nombre_url = "inventario:kardex_producto" if isinstance(item, Producto) else "inventario:kardex_carta"
         url_kardex = reverse(nombre_url, args=[item.pk])
-    contexto = {"item": item, "nombre": nombre, "form": form, "movimientos": movimientos[:20], "url_kardex": url_kardex}
+    ultimos = list(movimientos.select_related("usuario")[:20])
+    if request.user.es_vendedor:
+        from gestion.solicitudes import movimiento_corregible
+        for movimiento in ultimos:
+            movimiento.corregible = movimiento_corregible(movimiento, request.user)
+    contexto = {"item": item, "nombre": nombre, "form": form, "movimientos": ultimos, "url_kardex": url_kardex}
     return render(request, "inventario/movimiento.html", contexto)
 
 
 @solo_administrador
 def lista_movimientos(request):
+    """Historial de todos los movimientos con filtros (fechas, tipo, causa, usuario, producto o carta)
+    y exportación a Excel con los mismos filtros."""
     movimientos = MovimientoStock.objects.select_related("producto", "stock_carta__carta", "usuario")
+    desde = fecha_valida(request.GET.get("desde"))
+    hasta = fecha_valida(request.GET.get("hasta"))
+    if desde:
+        movimientos = movimientos.filter(fecha__date__gte=desde)
+    if hasta:
+        movimientos = movimientos.filter(fecha__date__lte=hasta)
     tipo = request.GET.get("tipo")
-    if tipo:
+    if tipo in MovimientoStock.Tipo.values:
         movimientos = movimientos.filter(tipo=tipo)
+    causa = request.GET.get("causa")
+    if causa in MovimientoStock.Causa.values:
+        movimientos = movimientos.filter(causa=causa)
+    movimientos = filtrar_ids(movimientos, request, "usuario")
+    movimientos = buscar(
+        movimientos, request.GET.get("busqueda", "")[:100], "producto__nombre", "producto__sku",
+        "stock_carta__carta__nombre", "stock_carta__carta__codigo", "referencia",
+    )
+
+    if request.GET.get("exportar"):
+        filas = [
+            [m.fecha, str(m.item), m.get_tipo_display(), m.get_causa_display() if m.causa else "", m.cantidad,
+             m.stock_anterior, m.stock_nuevo, m.costo_unitario, m.motivo, m.referencia,
+             m.usuario.username if m.usuario else ""]
+            for m in movimientos
+        ]
+        return respuesta_excel("movimientos", [Hoja(
+            "Movimientos", ["Fecha", "Ítem", "Tipo", "Causa", "Cambio", "Stock anterior", "Stock nuevo",
+                            "Costo unitario", "Motivo", "Referencia", "Usuario"],
+            filas, pesos=["Costo unitario"],
+            titulo_largo="Movimientos de stock (entradas en positivo, salidas en negativo)",
+            filtros=describir_filtros(request),
+        )])
 
     contexto = {
-        "pagina": Paginator(movimientos, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "pagina": paginar(request, movimientos),
         "tipos": MovimientoStock.Tipo.choices,
+        "causas": MovimientoStock.Causa.choices,
+        "usuarios": Usuario.objects.filter(rol__in=[Usuario.Rol.ADMINISTRADOR, Usuario.Rol.VENDEDOR]).order_by("username"),
     }
     return render(request, "inventario/lista_movimientos.html", contexto)
 
@@ -461,7 +684,7 @@ def lista_movimientos(request):
 @solo_personal
 def lista_aperturas(request):
     aperturas = Apertura.objects.select_related("producto", "usuario")
-    pagina = Paginator(aperturas, POR_PAGINA).get_page(request.GET.get("pagina"))
+    pagina = paginar(request, aperturas)
     return render(request, "inventario/lista_aperturas.html", {"pagina": pagina})
 
 
@@ -533,14 +756,13 @@ def detalle_apertura(request, pk):
 
 
 def precio_publico(request, pk):
-    """Página pública a la que lleva el QR pegado en el protector. No requiere iniciar sesión."""
-    stock_carta = get_object_or_404(
-        StockCarta.objects.select_related("carta__expansion"), pk=pk, carta__activo=True
-    )
-    otros = stock_carta.carta.stocks.exclude(pk=stock_carta.pk).filter(stock__gt=0)
-    if not stock_carta.carta.en_venta:
-        otros = otros.none()
-    return render(request, "inventario/precio_publico.html", {"stock_carta": stock_carta, "otros": otros})
+    """Dirección corta que lleva el QR pegado en el protector (/inventario/p/<id>/). No requiere iniciar sesión.
+
+    Abre la ficha de la carta en la tienda web, con el estado de la etiqueta destacado, para comprarla ahí
+    mismo. Las etiquetas ya impresas siguen funcionando porque la dirección del QR no cambia.
+    """
+    stock_carta = get_object_or_404(StockCarta, pk=pk, carta__activo=True)
+    return redirect(f"{reverse('tienda:detalle_carta', args=[stock_carta.carta_id])}?estado={stock_carta.estado}")
 
 
 @puede_imprimir_qr
@@ -548,15 +770,13 @@ def seleccionar_qr(request):
     stocks = StockCarta.objects.filter(carta__activo=True).select_related("carta", "carta__expansion")
     if request.GET.get("con_stock", "1") == "1":
         stocks = stocks.filter(stock__gt=0)
-    busqueda = request.GET.get("busqueda", "").strip()
-    if busqueda:
-        stocks = stocks.filter(Q(carta__nombre__icontains=busqueda) | Q(carta__codigo__icontains=busqueda))
+    stocks = buscar(stocks, request.GET.get("busqueda", ""), "carta__codigo", "carta__nombre")
     expansion = id_valido(request.GET.get("expansion"))
     if expansion:
         stocks = stocks.filter(carta__expansion_id=expansion)
 
     contexto = {
-        "pagina": Paginator(stocks, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "pagina": paginar(request, stocks),
         "expansiones": Expansion.objects.all(),
     }
     return render(request, "inventario/seleccionar_qr.html", contexto)
@@ -590,40 +810,98 @@ def imprimir_qr(request):
 # --- Importación Excel ---
 
 
-def _vista_importar(request, importar, titulo, plantilla_url):
+# Cada importación en dos pasos: se sube y revisa el archivo (vista previa) y después se confirma
+IMPORTACIONES = {
+    "productos": {
+        "titulo": "Importar productos", "plantilla": "inventario:plantilla_productos",
+        "leer": leer_productos, "revisar": revisar_productos, "vista_previa": vista_previa_productos,
+        "aplicar": aplicar_productos,
+    },
+    "cartas": {
+        "titulo": "Importar cartas", "plantilla": "inventario:plantilla_cartas",
+        "leer": leer_cartas, "revisar": revisar_cartas, "vista_previa": vista_previa_cartas,
+        "aplicar": aplicar_cartas,
+    },
+}
+MAX_FILAS_PREVIA = 300
+
+
+def _vista_importar(request, tipo):
+    """1. Subir: se revisa el archivo sin guardar y sus filas quedan en la sesión.
+    2. Vista previa (GET): qué se va a crear o cambiar.
+    3. Confirmar: se revisa otra vez (algo pudo cambiar entre medio) y se guarda todo junto. O cancelar.
+    """
+    importacion = IMPORTACIONES[tipo]
+    clave = f"importacion_{tipo}"
     errores = []
-    if request.method == "POST":
+    form = ImportarForm()
+
+    if request.method == "POST" and "cancelar" in request.POST:
+        request.session.pop(clave, None)
+        messages.info(request, "Importación cancelada: no se guardó nada.")
+        return redirect(request.path)
+
+    if request.method == "POST" and "confirmar" in request.POST:
+        pendiente = request.session.pop(clave, None)
+        if pendiente is None:  # ej. se presionó «Confirmar» dos veces
+            messages.warning(request, "No hay una importación por confirmar. Sube el archivo de nuevo.")
+            return redirect(request.path)
+        try:
+            resumen = importacion["aplicar"](importacion["revisar"](pendiente["filas"]), request.user)
+        except ErrorImportacion as error:
+            errores = error.errores
+        else:
+            detalle = ", ".join(f"{clave_resumen.replace('_', ' ')}: {valor}" for clave_resumen, valor in resumen.items())
+            messages.success(request, f"Importación completada ({detalle}).")
+            return redirect(request.path)
+
+    elif request.method == "POST":
+        request.session.pop(clave, None)  # un archivo nuevo reemplaza la vista previa anterior
         form = ImportarForm(request.POST, request.FILES)
         if form.is_valid():
+            archivo = form.cleaned_data["archivo"]
             try:
-                resumen = importar(form.cleaned_data["archivo"], request.user)
+                filas = importacion["leer"](archivo)
+                importacion["revisar"](filas)
             except ErrorImportacion as error:
                 errores = error.errores
             else:
-                detalle = ", ".join(f"{clave.replace('_', ' ')}: {valor}" for clave, valor in resumen.items())
-                messages.success(request, f"Importación completada ({detalle}).")
+                request.session[clave] = {"archivo": archivo.name, "filas": filas}
                 return redirect(request.path)
-    else:
-        form = ImportarForm()
+
+    previa = None
+    pendiente = request.session.get(clave)
+    if pendiente and not errores:
+        try:
+            previa = importacion["vista_previa"](importacion["revisar"](pendiente["filas"]))
+        except ErrorImportacion as error:  # algo cambió desde que se subió el archivo
+            request.session.pop(clave, None)
+            errores = error.errores
 
     contexto = {
         "form": form,
-        "titulo": titulo,
-        "plantilla_url": plantilla_url,
+        "tipo": tipo,
+        "titulo": importacion["titulo"],
+        "plantilla_url": importacion["plantilla"],
         "errores": errores[:MAX_ERRORES_VISIBLES],
         "errores_ocultos": max(len(errores) - MAX_ERRORES_VISIBLES, 0),
+        "previa": previa,
+        "archivo": pendiente["archivo"] if previa else "",
     }
+    if previa:
+        contexto["filas_previa"] = previa["filas"][:MAX_FILAS_PREVIA]
+        contexto["filas_ocultas"] = max(len(previa["filas"]) - MAX_FILAS_PREVIA, 0)
     return render(request, "inventario/importar.html", contexto)
 
 
 @solo_administrador
 def importar_productos_excel(request):
-    return _vista_importar(request, importar_productos, "Importar productos", "inventario:plantilla_productos")
+    return _vista_importar(request, "productos")
 
 
 @solo_administrador
 def importar_cartas_excel(request):
-    return _vista_importar(request, importar_cartas, "Importar cartas", "inventario:plantilla_cartas")
+    return _vista_importar(request, "cartas")
 
 
 def _descargar(libro, nombre):
@@ -649,7 +927,7 @@ def descargar_plantilla_cartas(request):
 @solo_administrador
 def lista_proveedores(request):
     proveedores = Proveedor.objects.annotate(total_recepciones=Count("recepciones")).order_by("-activo", "nombre")
-    return render(request, "inventario/lista_proveedores.html", {"proveedores": proveedores})
+    return render(request, "inventario/lista_proveedores.html", {"pagina": paginar(request, proveedores)})
 
 
 @solo_administrador
@@ -686,7 +964,7 @@ def lista_recepciones(request):
     if proveedor:
         recepciones = recepciones.filter(proveedor_id=proveedor)
     contexto = {
-        "pagina": Paginator(recepciones, 25).get_page(request.GET.get("pagina")),
+        "pagina": paginar(request, recepciones),
         "proveedores": Proveedor.objects.all(),
     }
     return render(request, "inventario/lista_recepciones.html", contexto)
@@ -696,7 +974,7 @@ def lista_recepciones(request):
 def crear_recepcion(request):
     if request.method == "POST":
         form = RecepcionForm(request.POST)
-        formset = LineasRecepcionFormSet(request.POST, prefix="lineas")
+        formset = LineasRecepcionFormSet(request.POST, prefix="lineas", form_kwargs={"costos": ultimos_costos()})
         if form.is_valid() and formset.is_valid():
             lineas = [
                 (f.cleaned_data["producto"], f.cleaned_data["cantidad"], f.cleaned_data["costo_unitario"])
@@ -715,7 +993,7 @@ def crear_recepcion(request):
                 return redirect("inventario:detalle_recepcion", pk=recepcion.pk)
     else:
         form = RecepcionForm(initial={"fecha_documento": timezone.localdate()})
-        formset = LineasRecepcionFormSet(prefix="lineas")
+        formset = LineasRecepcionFormSet(prefix="lineas", form_kwargs={"costos": ultimos_costos()})
     return render(request, "inventario/recepcion_form.html", {"form": form, "formset": formset})
 
 
@@ -755,7 +1033,8 @@ def _kardex(request, item, nombre, url_volver):
         return respuesta_excel("kardex", [Hoja(
             "Kardex", ["Fecha", "Tipo", "Causa", "Referencia", "Entrada", "Salida", "Saldo", "Costo unitario",
                        "Motivo", "Usuario"],
-            filas, pesos=["Costo unitario"],
+            filas, pesos=["Costo unitario"], totales=["Entrada", "Salida"],
+            titulo_largo=f"Kardex de {nombre}", filtros=describir_filtros(request),
         )])
 
     totales = movimientos.aggregate(
@@ -763,7 +1042,7 @@ def _kardex(request, item, nombre, url_volver):
     )
     contexto = {
         "item": item, "nombre": nombre, "url_volver": url_volver,
-        "pagina": Paginator(movimientos, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "pagina": paginar(request, movimientos),
         "entradas": totales["entradas"] or 0, "salidas": -(totales["salidas"] or 0),
         "valor_costo": item.stock * item.costo_promedio,
     }
@@ -780,3 +1059,51 @@ def kardex_producto(request, pk):
 def kardex_carta(request, pk):
     stock_carta = get_object_or_404(StockCarta.objects.select_related("carta"), pk=pk)
     return _kardex(request, stock_carta, str(stock_carta), reverse("inventario:detalle_carta", args=[stock_carta.carta_id]))
+
+
+# --- Aviso de duplicados mientras se llena un formulario (static/js/validaciones.js) ---
+
+
+@solo_personal
+def verificar_duplicado(request):
+    """Responde en JSON si un dato ya existe, para avisar antes de llenar todo el formulario.
+
+    GET tipo=carta|producto|expansion|categoria|proveedor, valor=…, junto=… (variante de la carta),
+    excluir=pk (al editar). Solo es un aviso: el formulario igual rechaza el duplicado al guardar.
+    """
+    tipo = request.GET.get("tipo", "")
+    valor = " ".join(request.GET.get("valor", "").split())[:150]
+    excluir = id_valido(request.GET.get("excluir"))
+    encontrado, enlace, texto = None, "", ""
+    if valor:
+        if tipo == "carta":
+            variante = request.GET.get("junto") or Carta.Variante.NORMAL
+            encontrado = Carta.objects.filter(codigo__iexact=valor, variante=variante).exclude(pk=excluir).first()
+            if encontrado:
+                texto = f"La carta {encontrado} ya existe."
+                enlace = reverse("inventario:detalle_carta", args=[encontrado.pk])
+        elif tipo == "producto":
+            encontrado = productos_de_tienda().filter(nombre__iexact=valor, activo=True).exclude(pk=excluir).first()
+            if encontrado:
+                texto = f"Ya existe el producto «{encontrado.nombre}» ({encontrado.sku})."
+                enlace = f"{reverse('inventario:lista_productos')}?busqueda={encontrado.sku}"
+        elif tipo == "expansion":
+            encontrado = Expansion.objects.filter(codigo__iexact=valor).exclude(pk=excluir).first()
+            if encontrado:
+                texto = f"La expansión {encontrado} ya existe."
+                enlace = reverse("inventario:lista_expansiones")
+        elif tipo == "categoria":
+            encontrado = categorias_de_tienda().filter(nombre__iexact=valor).exclude(pk=excluir).first()
+            if encontrado:
+                texto = f"La categoría «{encontrado.nombre}» ya existe."
+                enlace = reverse("inventario:lista_categorias")
+        elif tipo == "proveedor":
+            try:
+                rut = normalizar_rut(valor)
+            except ValidationError:
+                rut = None
+            encontrado = rut and Proveedor.objects.filter(rut=rut).exclude(pk=excluir).first()
+            if encontrado:
+                texto = f"Ya existe el proveedor {encontrado.nombre} con ese RUT."
+                enlace = reverse("inventario:lista_proveedores")
+    return JsonResponse({"existe": bool(encontrado), "mensaje": texto, "enlace": enlace})

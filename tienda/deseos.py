@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from config.correos import enviar_correo_al_confirmar, url_absoluta
-from inventario.models import StockCarta
+from inventario.models import StockCarta, stocks_vendibles
 
 from .models import Deseo
 
@@ -54,7 +54,7 @@ def revisar_deseos(carta):
 
 def deseos_con_disponibilidad(cliente):
     """Deseos del cliente con `disponible` (True si hoy se puede comprar)."""
-    con_stock = StockCarta.objects.filter(carta=OuterRef("carta"), stock__gt=0, carta__activo=True, carta__en_venta=True)
+    con_stock = stocks_vendibles().filter(carta=OuterRef("carta"), stock__gt=0)
     return Deseo.objects.filter(cliente=cliente).select_related("carta", "carta__expansion").annotate(
         disponible=Exists(con_stock)
     )

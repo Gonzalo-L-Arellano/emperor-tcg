@@ -1,16 +1,20 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
-from django.db.models import Q
-from django.http import Http404
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 
+from config.busqueda import buscar
 from config.filtros import filtrar_ids
+from config.paginacion import OPCIONES_GRILLA, paginar
 from cuentas.permisos import correo_verificado
-from inventario.models import Carta, Expansion, StockCarta, categorias_de_tienda, productos_de_tienda
+from inventario import precios
+from inventario.models import (
+    Carta, Expansion, StockCarta, categorias_de_tienda, productos_de_tienda, q_expansion_vendible,
+)
 from inventario.stock import StockInsuficiente
 from torneos.models import Inscripcion, Torneo
 from torneos.servicios import TorneoError, inscribir_web
@@ -47,11 +51,8 @@ ORDEN_SELLADO = {
 
 def catalogo_cartas(request):
     incluir_agotadas = request.GET.get("agotadas") == "1"
-    cartas = cartas_del_catalogo(incluir_agotadas).select_related("expansion")
-
-    busqueda = request.GET.get("q", "").strip()
-    if busqueda:
-        cartas = cartas.filter(Q(nombre__icontains=busqueda) | Q(codigo__icontains=busqueda))
+    # La búsqueda va antes de sumar el stock (sin tildes ni mayúsculas: config/busqueda.py)
+    cartas = cartas_del_catalogo(incluir_agotadas, buscar_texto=request.GET.get("q", "")[:100]).select_related("expansion")
     cartas = filtrar_ids(cartas, request, "expansion")
     for campo in ("rareza", "tipo", "color"):
         valor = request.GET.get(campo)
@@ -60,8 +61,8 @@ def catalogo_cartas(request):
     cartas = cartas.order_by(*ORDEN_CARTAS.get(request.GET.get("orden"), ORDEN_CARTAS["nuevas"]))
 
     contexto = {
-        "pagina": Paginator(cartas, POR_PAGINA).get_page(request.GET.get("pagina")),
-        "expansiones": Expansion.objects.all(),
+        "pagina": paginar(request, cartas, por_defecto=POR_PAGINA, opciones=OPCIONES_GRILLA),
+        "expansiones": Expansion.objects.filter(q_expansion_vendible()),
         "rarezas": Carta.Rareza.choices,
         "tipos": Carta.Tipo.choices,
         "colores": Carta.Color.choices,
@@ -75,8 +76,38 @@ def catalogo_cartas(request):
 def detalle_carta(request, pk):
     carta = get_object_or_404(Carta.objects.select_related("expansion"), pk=pk, activo=True)
     en_deseos = request.user.is_authenticated and Deseo.objects.filter(cliente=request.user, carta=carta).exists()
-    contexto = {"carta": carta, "estados": estados_con_stock(carta), "en_deseos": en_deseos, "seccion_tienda": "cartas"}
+    estados = list(estados_con_stock(carta))
+    # ?estado=NM: se llegó escaneando el QR de la etiqueta de la vitrina (inventario:precio_publico)
+    escaneado = request.GET.get("estado", "")
+    if escaneado not in StockCarta.Estado.values:
+        escaneado = ""
+    # La carta de esa etiqueta ya se vendió, pero quedan otros estados
+    vendido = bool(escaneado and estados) and escaneado not in [stock.estado for stock in estados]
+    contexto = {
+        "carta": carta, "estados": estados, "en_deseos": en_deseos, "seccion_tienda": "cartas",
+        "estado_escaneado": escaneado, "escaneado_vendido": StockCarta.Estado(escaneado).label if vendido else "",
+        # Gráfico del precio en el tiempo (sin costos: eso es solo para el dueño)
+        "datos_grafico": precios.datos_grafico(carta) if carta.vendible else None,
+        "estado_grafico": escaneado or (estados[0].estado if estados else "NM"),
+    }
     return render(request, "tienda/detalle_carta.html", contexto)
+
+
+# --- Respuestas para los botones del catálogo (static/js/interfaz.js) ---
+
+
+def _es_ajax(request):
+    """El botón se envió sin recargar la página: se responde con JSON en vez de redirigir."""
+    return request.headers.get("x-requested-with") == "XMLHttpRequest"
+
+
+def _volver(request, por_defecto):
+    """Vuelve a la página desde donde se presionó el botón (si es de este sitio) o a `por_defecto`."""
+    destino = request.POST.get("siguiente", "")
+    if destino and url_has_allowed_host_and_scheme(destino, allowed_hosts={request.get_host()},
+                                                   require_https=request.is_secure()):
+        return redirect(destino)
+    return redirect(por_defecto)
 
 
 # --- Lista de deseos ---
@@ -94,10 +125,13 @@ def agregar_a_deseos(request, pk):
     carta = get_object_or_404(Carta, pk=pk, activo=True)
     deseo = agregar_deseo(request.user, carta)
     if deseo.esperando_stock:
-        messages.success(request, f"{carta.nombre} quedó en tu lista de deseos. Te avisaremos por correo cuando llegue.")
+        mensaje = f"{carta.nombre} quedó en tu lista de deseos. Te avisaremos por correo cuando llegue."
     else:
-        messages.success(request, f"{carta.nombre} quedó en tu lista de deseos.")
-    return redirect("tienda:detalle_carta", pk=carta.pk)
+        mensaje = f"{carta.nombre} quedó en tu lista de deseos."
+    if _es_ajax(request):
+        return JsonResponse({"ok": True, "en_deseos": True, "mensaje": mensaje})
+    messages.success(request, mensaje)
+    return _volver(request, reverse("tienda:detalle_carta", args=[carta.pk]))
 
 
 @login_required
@@ -105,10 +139,13 @@ def agregar_a_deseos(request, pk):
 def quitar_de_deseos(request, pk):
     carta = get_object_or_404(Carta, pk=pk)
     quitar_deseo(request.user, carta)
-    messages.success(request, f"{carta.nombre} salió de tu lista de deseos.")
+    mensaje = f"{carta.nombre} salió de tu lista de deseos."
+    if _es_ajax(request):
+        return JsonResponse({"ok": True, "en_deseos": False, "mensaje": mensaje})
+    messages.success(request, mensaje)
     if request.POST.get("volver") == "lista":
         return redirect("tienda:mis_deseos")
-    return redirect("tienda:detalle_carta", pk=carta.pk)
+    return _volver(request, reverse("tienda:detalle_carta", args=[carta.pk]))
 
 
 # --- Producto sellado ---
@@ -117,16 +154,14 @@ def quitar_de_deseos(request, pk):
 def catalogo_sellado(request):
     productos = productos_disponibles().select_related("categoria", "expansion")
 
-    busqueda = request.GET.get("q", "").strip()
-    if busqueda:
-        productos = productos.filter(nombre__icontains=busqueda)
+    productos = buscar(productos, request.GET.get("q", "")[:100], "nombre", "categoria__nombre", "expansion__codigo")
     productos = filtrar_ids(productos, request, "categoria", "expansion")
     productos = productos.order_by(*ORDEN_SELLADO.get(request.GET.get("orden"), ORDEN_SELLADO["nuevas"]))
 
     contexto = {
-        "pagina": Paginator(productos, POR_PAGINA).get_page(request.GET.get("pagina")),
+        "pagina": paginar(request, productos, por_defecto=POR_PAGINA, opciones=OPCIONES_GRILLA),
         "categorias": categorias_de_tienda().filter(activo=True),
-        "expansiones": Expansion.objects.all(),
+        "expansiones": Expansion.objects.filter(q_expansion_vendible()),
         "opciones_orden": OPCIONES_ORDEN,
         "seccion_tienda": "sellado",
     }
@@ -136,7 +171,7 @@ def catalogo_sellado(request):
 def detalle_producto(request, pk):
     # productos_de_tienda: los productos de inscripción a torneos no tienen ficha pública
     producto = get_object_or_404(
-        productos_de_tienda().select_related("categoria", "expansion"), pk=pk, activo=True
+        productos_de_tienda().select_related("categoria", "expansion"), pk=pk, activo=True, categoria__activo=True
     )
     return render(request, "tienda/detalle_producto.html", {"producto": producto, "seccion_tienda": "sellado"})
 
@@ -149,17 +184,37 @@ def ver_carrito(request):
     return render(request, "tienda/carrito.html", carrito.resumen(request.user))
 
 
-def _agregar(request, item):
+def _agregar(request, item, volver_a):
+    """Agrega al carrito y responde según cómo se presionó el botón:
+    - sin recargar (catálogo): JSON con el mensaje y las unidades del carrito (para el contador de arriba);
+    - «Comprar ahora»: lleva directo al carrito para pagar;
+    - normal: vuelve a la página de donde vino, con el mensaje.
+    """
     form = AgregarForm(request.POST)
+    ok = False
     if not form.is_valid():
-        messages.error(request, "Indica una cantidad válida (entre 1 y 99).")
-        return
-    try:
-        carrito.agregar(request.user, item, form.cleaned_data["cantidad"])
-    except carrito.CarritoError as error:
-        messages.error(request, str(error))
+        mensaje = "Indica una cantidad válida (entre 1 y 99)."
     else:
-        messages.success(request, f"Agregado al carrito: {describir(item)}.")
+        try:
+            carrito.agregar(request.user, item, form.cleaned_data["cantidad"])
+        except carrito.CarritoError as error:
+            mensaje = str(error)
+        else:
+            ok = True
+            mensaje = f"Agregado al carrito: {describir(item)}."
+    if _es_ajax(request):
+        return JsonResponse({"ok": ok, "mensaje": mensaje, "cantidad_carrito": carrito.cantidad_de_unidades(request.user)})
+    (messages.success if ok else messages.error)(request, mensaje)
+    if ok and request.POST.get("comprar_ahora"):
+        return redirect("tienda:carrito")
+    return _volver(request, volver_a)
+
+
+def _no_disponible(request, mensaje, volver_a):
+    if _es_ajax(request):
+        return JsonResponse({"ok": False, "mensaje": mensaje, "cantidad_carrito": carrito.cantidad_de_unidades(request.user)})
+    messages.error(request, mensaje)
+    return redirect(volver_a)
 
 
 @login_required
@@ -168,11 +223,10 @@ def agregar_carta(request, pk):
     stock_carta = carrito.cartas_vendibles().filter(pk=pk).first()
     if stock_carta is None:
         # Se dio de baja o se pausó la venta mientras el cliente miraba la página
-        messages.error(request, "Esta carta ya no está a la venta.")
         carta_id = StockCarta.objects.filter(pk=pk, carta__activo=True).values_list("carta_id", flat=True).first()
-        return redirect("tienda:detalle_carta", carta_id) if carta_id else redirect("tienda:catalogo_cartas")
-    _agregar(request, stock_carta)
-    return redirect("tienda:detalle_carta", stock_carta.carta_id)
+        volver_a = reverse("tienda:detalle_carta", args=[carta_id]) if carta_id else reverse("tienda:catalogo_cartas")
+        return _no_disponible(request, "Esta carta ya no está a la venta.", volver_a)
+    return _agregar(request, stock_carta, reverse("tienda:detalle_carta", args=[stock_carta.carta_id]))
 
 
 @login_required
@@ -180,10 +234,8 @@ def agregar_carta(request, pk):
 def agregar_producto(request, pk):
     producto = carrito.productos_vendibles().filter(pk=pk).first()
     if producto is None:
-        messages.error(request, "Este producto ya no está a la venta.")
-        return redirect("tienda:catalogo_sellado")
-    _agregar(request, producto)
-    return redirect("tienda:detalle_producto", producto.pk)
+        return _no_disponible(request, "Este producto ya no está a la venta.", reverse("tienda:catalogo_sellado"))
+    return _agregar(request, producto, reverse("tienda:detalle_producto", args=[producto.pk]))
 
 
 @login_required
@@ -299,6 +351,9 @@ def retorno_webpay(request):
 @login_required
 def resultado_pago(request, pk):
     # Filtrado por dueño: cada cliente solo ve sus propios pagos
-    pago = get_object_or_404(PagoWebpay.objects.select_related("venta"), pk=pk, venta__cliente=request.user)
+    pago = PagoWebpay.objects.select_related("venta").filter(pk=pk, venta__cliente=request.user).first()
+    if pago is None:
+        messages.warning(request, "No encontramos ese pago entre los tuyos.")
+        return redirect("ventas:mis_compras")
     inscripcion = Inscripcion.objects.select_related("torneo").filter(venta=pago.venta).first()
     return render(request, "tienda/resultado_pago.html", {"pago": pago, "venta": pago.venta, "inscripcion": inscripcion})

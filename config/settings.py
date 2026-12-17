@@ -6,6 +6,7 @@ base de datos) se leen desde el archivo .env, que NO se sube al repositorio.
 Usa .env.example como plantilla.
 """
 
+import mimetypes
 import os
 from pathlib import Path
 
@@ -31,6 +32,11 @@ SITIO_URL = os.environ.get("SITIO_URL", "").rstrip("/")
 # Cabeceras de seguridad (siempre): el navegador no adivina tipos de archivo, el sitio no se puede
 # mostrar dentro de otra página (evita «clickjacking») y no se envía la dirección completa a otros sitios.
 SECURE_CONTENT_TYPE_NOSNIFF = True
+
+# En Windows el registro a veces asocia .js con «text/plain»: con nosniff el navegador se niega a ejecutar los
+# scripts (validaciones, confirmaciones, filtros). Se fija el tipo correcto para que no dependa del equipo.
+mimetypes.add_type("text/javascript", ".js", strict=True)
+mimetypes.add_type("text/css", ".css", strict=True)
 X_FRAME_OPTIONS = "DENY"
 SECURE_REFERRER_POLICY = "same-origin"
 SESSION_COOKIE_HTTPONLY = True
@@ -38,13 +44,15 @@ SESSION_COOKIE_HTTPONLY = True
 # Producción con HTTPS (USAR_HTTPS=True en el .env del servidor). Se deja apagado en local, también al
 # presentar con DEBUG=False, porque sin certificado el sitio dejaría de abrir.
 USAR_HTTPS = os.environ.get("USAR_HTTPS", "False") == "True"
+# Un proxy (Railway, Render, nginx) recibe las visitas: todas llegan con la IP del proxy
+DETRAS_DE_PROXY = os.environ.get("DETRAS_DE_PROXY", "False") == "True"
 if USAR_HTTPS:
     SECURE_SSL_REDIRECT = True  # http:// se redirige a https://
     SESSION_COOKIE_SECURE = True  # las cookies de sesión y CSRF solo viajan cifradas
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30  # el navegador recuerda usar HTTPS por 30 días
     # En servidores donde un proxy recibe el HTTPS (Railway, Render, nginx) e informa el protocolo original
-    if os.environ.get("DETRAS_DE_PROXY", "False") == "True":
+    if DETRAS_DE_PROXY:
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 CSRF_TRUSTED_ORIGINS = [origen for origen in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if origen]
 
@@ -95,6 +103,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "config.middleware.NoGuardarPaginasConSesion",  # «Atrás» después de cerrar sesión no muestra la cuenta
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -113,6 +122,8 @@ TEMPLATES = [
                 "gestion.context_processors.panel",
                 "config.datos_tienda.contexto",
             ],
+            # {% icono "editar" %} disponible en todas las plantillas sin {% load %}
+            "builtins": ["config.iconos"],
         },
     },
 ]
@@ -145,10 +156,11 @@ LOGIN_REDIRECT_URL = "inicio"
 LOGOUT_REDIRECT_URL = "inicio"
 
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    # Reglas propias con mensajes en español (cuentas/validadores_clave.py)
+    {"NAME": "cuentas.validadores_clave.LargoMinimoClave"},
+    {"NAME": "cuentas.validadores_clave.LetrasYNumerosClave"},
+    {"NAME": "cuentas.validadores_clave.DistintaDeTusDatosClave"},
+    {"NAME": "cuentas.validadores_clave.NoComunClave"},
 ]
 
 

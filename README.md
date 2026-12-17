@@ -38,7 +38,17 @@ Para probar con datos sin tocar tu base de datos, usa una base aparte:
 2. `python manage.py migrate`
 3. `python manage.py cargar_datos_demo`
 
-Usuarios creados (clave `Demo12345`): `admin`, `vendedor` y `cliente1` a `cliente5`. Para volver a tu base, borra la línea `DB_NAME` del `.env`.
+Usa el catálogo real (las 294 cartas de GD01 y GD02 y el sellado, ver abajo) con una historia de ventas,
+caja, torneos, compras a clientes y cambios de precio de los últimos meses. Usuarios creados (clave `Demo12345`):
+`admin`, `vendedor` y `cliente1` a `cliente12` (clientes inventados, con correos `@example.com` que no llegan a nadie).
+Para volver a tu base, borra la línea `DB_NAME` del `.env`.
+
+## Imágenes de las cartas
+
+Las imágenes oficiales (sitio de Bandai) de las cartas y del producto sellado que no tienen imagen se bajan con
+`python manage.py descargar_imagenes_cartas` (necesita internet; `--todas` las vuelve a bajar). Quedan en la carpeta
+`media/` (no va en git): en otro computador se vuelve a correr el comando. Una imagen puntual se cambia en
+**Editar** de la carta o del producto.
 
 ## Catálogo real (GD01 y GD02)
 

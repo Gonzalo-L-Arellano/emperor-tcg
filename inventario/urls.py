@@ -19,13 +19,17 @@ urlpatterns = [
     path("cartas/<int:pk>/", views.detalle_carta, name="detalle_carta"),
     path("cartas/<int:pk>/editar/", views.editar_carta, name="editar_carta"),
     path("cartas/<int:pk>/pausar-venta/", views.pausar_venta_carta, name="pausar_venta_carta"),
+    path("cartas/<int:pk>/estado/", views.cambiar_estado_carta, name="cambiar_estado_carta"),
     path("cartas/<int:pk>/agregar-estado/", views.agregar_stock_carta, name="agregar_stock_carta"),
     path("cartas/stock/<int:pk>/precio/", views.cambiar_precio_carta, name="cambiar_precio_carta"),
     path("cartas/stock/<int:pk>/movimiento/", views.movimiento_carta, name="movimiento_carta"),
+    path("cartas/precios/", views.historial_precios, name="historial_precios"),
+    path("cartas/<int:pk>/precios/", views.historial_precios_carta, name="historial_precios_carta"),
     # Expansiones y categorías (solo administrador)
     path("expansiones/", views.lista_expansiones, name="lista_expansiones"),
     path("expansiones/nueva/", views.crear_expansion, name="crear_expansion"),
     path("expansiones/<int:pk>/editar/", views.editar_expansion, name="editar_expansion"),
+    path("expansiones/<int:pk>/estado/", views.cambiar_estado_expansion, name="cambiar_estado_expansion"),
     path("categorias/", views.lista_categorias, name="lista_categorias"),
     path("categorias/nueva/", views.crear_categoria, name="crear_categoria"),
     path("categorias/<int:pk>/editar/", views.editar_categoria, name="editar_categoria"),
@@ -41,6 +45,8 @@ urlpatterns = [
     # Kardex (solo administrador)
     path("productos/<int:pk>/kardex/", views.kardex_producto, name="kardex_producto"),
     path("cartas/stock/<int:pk>/kardex/", views.kardex_carta, name="kardex_carta"),
+    # Aviso de duplicados mientras se llena un formulario
+    path("verificar-duplicado/", views.verificar_duplicado, name="verificar_duplicado"),
     # Historial
     path("movimientos/", views.lista_movimientos, name="lista_movimientos"),
     # Apertura de sellado

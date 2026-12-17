@@ -58,7 +58,7 @@
     <section id="cartas" class="contenedor seccion">
         <div class="seccion-cabeza">
             <h2>Recién llegadas</h2>
-            <a href="{% url 'tienda:catalogo_cartas' %}">Ver todas las cartas</a>
+            <a class="boton boton-secundario boton-chico" href="{% url 'tienda:catalogo_cartas' %}">{% icono "cartas" %} Ver todas las cartas</a>
         </div>
         {% if cartas %}
             <div class="grilla-cartas">
@@ -80,33 +80,12 @@
     <section id="torneos" class="contenedor seccion">
         <div class="seccion-cabeza">
             <h2>Próximos torneos</h2>
-            <a href="{% url 'torneos:lista_torneos' %}">Ver todos los torneos</a>
+            <a class="boton boton-secundario boton-chico" href="{% url 'torneos:lista_torneos' %}">{% icono "torneo" %} Ver todos los torneos</a>
         </div>
         {% if torneos %}
             <div class="grilla-torneos">
                 {% for torneo in torneos %}
-                    <article class="tarjeta-torneo">
-                        <div class="torneo-cabeza">
-                            <div class="torneo-fecha">
-                                <span class="titulo-neon torneo-dia">{{ torneo.fecha_hora|date:"d" }}</span>
-                                <span class="torneo-mes">{{ torneo.fecha_hora|date:"M"|upper }}</span>
-                            </div>
-                            <span class="etiqueta-estado">{{ torneo.get_estado_display }}</span>
-                        </div>
-                        <h3>{{ torneo.nombre }}</h3>
-                        <span class="dato">{{ torneo.fecha_hora|date:"l H:i"|capfirst }}{% if torneo.formato %} · {{ torneo.formato }}{% endif %}</span>
-                        <div class="cupos">
-                            <span class="dato">{{ torneo.cupos_disponibles }} de {{ torneo.cupos }} cupos disponibles</span>
-                            <div class="barra" aria-hidden="true"><span style="width: {% widthratio torneo.cupos_ocupados torneo.cupos 100 %}%"></span></div>
-                        </div>
-                        {% if torneo.premio_producto and torneo.sobres_por_jugador %}
-                            <span class="dato">Premio: {{ torneo.sobres_por_jugador }} × {{ torneo.premio_producto.nombre }} por jugador inscrito</span>
-                        {% endif %}
-                        <div class="tarjeta-pie">
-                            <strong class="precio">{{ torneo.precio_inscripcion|pesos }}</strong>
-                            <a class="boton boton-secundario" href="{% url 'torneos:detalle_torneo' torneo.pk %}">Ver torneo<span class="sr-only">: {{ torneo.nombre }}</span></a>
-                        </div>
-                    </article>
+                    {% include "torneos/_tarjeta_torneo.html" %}
                 {% endfor %}
             </div>
         {% else %}

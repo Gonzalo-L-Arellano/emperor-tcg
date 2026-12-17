@@ -97,7 +97,8 @@ class Cita(models.Model):
 
     class Estado(models.TextChoices):
         AGENDADA = "AGENDADA", "Agendada"
-        ATENDIDA = "ATENDIDA", "Atendida"
+        ATENDIDA = "ATENDIDA", "Atendida con compra"
+        SIN_COMPRA = "SIN_COMPRA", "Atendida sin compra"
         CANCELADA = "CANCELADA", "Cancelada"
         NO_ASISTIO = "NO_ASISTIO", "No asistió"
 
@@ -106,6 +107,11 @@ class Cita(models.Model):
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.AGENDADA)
     comentario = models.CharField(max_length=300, blank=True)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
+    # Quién cerró la visita: el vendedor que la atendió o la marcó, o el propio cliente si la canceló
+    cerrada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="citas_cerradas"
+    )
+    fecha_cierre = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["fecha_hora"]
@@ -118,6 +124,10 @@ class Cita(models.Model):
 
     def __str__(self):
         return f"{timezone.localtime(self.fecha_hora):%d/%m/%Y %H:%M} - {self.cliente}"
+
+    @property
+    def cancelada_por_el_cliente(self):
+        return self.cerrada_por_id is not None and self.cerrada_por_id == self.cliente_id
 
 
 class ItemCita(models.Model):

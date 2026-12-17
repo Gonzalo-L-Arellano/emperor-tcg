@@ -1,4 +1,4 @@
-"""Códigos QR de precios: cada QR apunta a la página pública de una carta en un estado."""
+"""Códigos QR de precios: cada QR abre la ficha de la carta en la tienda web, con el estado de la etiqueta destacado."""
 
 import segno
 from django.conf import settings
@@ -7,7 +7,7 @@ from django.utils.safestring import mark_safe
 
 
 def url_publica(request, stock_carta):
-    """Dirección completa que lleva el QR. Usa SITIO_URL si está configurada."""
+    """Dirección completa que lleva el QR (corta; redirige a la tienda). Usa SITIO_URL si está configurada."""
     ruta = reverse("inventario:precio_publico", args=[stock_carta.pk])
     if settings.SITIO_URL:
         return settings.SITIO_URL + ruta

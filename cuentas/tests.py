@@ -15,6 +15,7 @@ from ventas.models import Venta
 from ventas.servicios import crear_venta
 
 from .models import Usuario
+from config.pruebas import abrir_caja
 
 
 class UsuarioTests(TestCase):
@@ -70,7 +71,7 @@ class RegistroTests(TestCase):
         datos = {
             "username": "nuevo",
             "first_name": "Ana",
-            "last_name": "Pérez",
+            "last_name": "Pérez", "apellido_materno": "Rojas",
             "email": "ana@correo.cl",
             "telefono": "912345678",
             "password1": "Gundam-clave-2026",
@@ -119,7 +120,7 @@ class PerfilTests(TestCase):
         self.client.force_login(usuario)
         self.client.post(
             reverse("cuentas:editar_perfil"),
-            {"first_name": "Nuevo", "last_name": "Nombre", "email": "nuevo@correo.cl", "telefono": "9 1234 5678"},
+            {"first_name": "Nuevo", "last_name": "Nombre", "apellido_materno": "Rojas", "email": "nuevo@correo.cl", "telefono": "9 1234 5678"},
         )
         usuario.refresh_from_db()
         otro.refresh_from_db()
@@ -131,7 +132,7 @@ class PerfilTests(TestCase):
         self.client.force_login(usuario)
         self.client.post(
             reverse("cuentas:editar_perfil"),
-            {"first_name": "A", "last_name": "B", "email": "cliente1@correo.cl", "rol": Usuario.Rol.ADMINISTRADOR},
+            {"first_name": "A", "last_name": "B", "apellido_materno": "Rojas", "email": "cliente1@correo.cl", "rol": Usuario.Rol.ADMINISTRADOR},
         )
         usuario.refresh_from_db()
         self.assertEqual(usuario.rol, Usuario.Rol.CLIENTE)
@@ -166,6 +167,7 @@ class GestionVendedoresTests(TestCase):
             reverse("cuentas:crear_vendedor"),
             {
                 "username": "vendedor2",
+                "first_name": "Vale", "last_name": "Rojas", "apellido_materno": "Muñoz",
                 "email": "v2@correo.cl",
                 "password1": "Gundam-clave-2026",
                 "password2": "Gundam-clave-2026",
@@ -179,7 +181,7 @@ class GestionVendedoresTests(TestCase):
         self.client.force_login(self.admin)
         self.client.post(
             reverse("cuentas:editar_vendedor", args=[self.vendedor.pk]),
-            {"first_name": "Luis", "last_name": "Soto", "email": "vendedor1@correo.cl", "telefono": ""},
+            {"first_name": "Luis", "last_name": "Soto", "apellido_materno": "Rojas", "email": "vendedor1@correo.cl", "telefono": ""},
         )
         self.vendedor.refresh_from_db()
         self.assertEqual(self.vendedor.first_name, "Luis")
@@ -227,6 +229,7 @@ class PerfilActividadTests(TestCase):
         categoria = Categoria.objects.create(nombre="Booster Pack")
         self.sobre = Producto.objects.create(nombre="Sobre GD01", categoria=categoria, precio=5000)
         registrar_movimiento(self.sobre, MovimientoStock.Tipo.ENTRADA, 10, self.admin, "Compra a distribuidor")
+        abrir_caja()  # sin caja abierta no se vende en el local
 
     def vender(self, vendedor, cantidad, cliente=None):
         return crear_venta(
@@ -263,9 +266,19 @@ class DatosDemoTests(TestCase):
 
         from django.core.management import CommandError, call_command
 
+        from inventario.catalogo import leer_catalogo
+        from inventario.models import Carta, HistorialPrecio
+
         call_command("cargar_datos_demo", stdout=StringIO())
         self.assertTrue(Usuario.objects.filter(username="admin", rol=Usuario.Rol.ADMINISTRADOR).exists())
         self.assertTrue(Venta.objects.filter(estado=Venta.Estado.PAGADA, canal=Venta.Canal.WEB).exists())
+        # Las cartas son las del catálogo real, con su nombre oficial
+        self.assertEqual(Carta.objects.count(), len(leer_catalogo()))
+        self.assertEqual(Carta.objects.get(codigo="GD01-010", variante="NORMAL").nombre, "Unicorn Gundam 02 Banshee")
+        barbatos = Carta.objects.get(codigo="GD02-054", variante="NORMAL")
+        self.assertEqual(barbatos.stocks.get(estado="NM").precio, 30990)  # el precio de hoy es el del catálogo
+        self.assertEqual(HistorialPrecio.objects.filter(stock_carta__carta=barbatos, stock_carta__estado="NM").count(), 3)
+        self.assertFalse(Usuario.objects.filter(rol=Usuario.Rol.CLIENTE).exclude(email__endswith="@example.com").exists())
         with self.assertRaises(CommandError):
             call_command("cargar_datos_demo", stdout=StringIO())
 
@@ -326,7 +339,7 @@ class PrivacidadTests(TestCase):
         admin = Usuario.objects.create_user("admin1", password=CLAVE, rol=Usuario.Rol.ADMINISTRADOR)
         self.client.force_login(admin)
         self.client.post(reverse("cuentas:crear_vendedor"), {
-            "username": "vende2", "first_name": "Vale", "last_name": "Rojas", "email": "vale@correo.cl",
+            "username": "vende2", "first_name": "Vale", "last_name": "Rojas", "apellido_materno": "Rojas", "email": "vale@correo.cl",
             "telefono": "", "password1": "Gundam-clave-2026", "password2": "Gundam-clave-2026",
         })
         self.assertTrue(Usuario.objects.filter(username="vende2", rol=Usuario.Rol.VENDEDOR).exists())
@@ -355,7 +368,7 @@ class ValidacionesDatosPersonalesTests(TestCase):
 
     def test_registro_y_perfil_aplican_las_reglas(self):
         datos = {
-            "username": "nuevo", "first_name": "Diego2", "last_name": "Muñoz", "email": "d@correo.cl",
+            "username": "nuevo", "first_name": "Diego2", "last_name": "Muñoz", "apellido_materno": "Rojas", "email": "d@correo.cl",
             "telefono": "12345", "password1": "Gundam-clave-2026", "password2": "Gundam-clave-2026",
             "acepta_privacidad": "on",
         }
@@ -369,7 +382,7 @@ class ValidacionesDatosPersonalesTests(TestCase):
         self.client.login(username="nuevo", password="Gundam-clave-2026")
         respuesta = self.client.post(
             reverse("cuentas:editar_perfil"),
-            {"first_name": "Diego", "last_name": "M", "email": "d@correo.cl", "telefono": "+56 9 1111 2222"},
+            {"first_name": "Diego", "last_name": "M", "apellido_materno": "Rojas", "email": "d@correo.cl", "telefono": "+56 9 1111 2222"},
         )
         self.assertEqual(Usuario.objects.get(username="nuevo").telefono, "+56911112222")
 
@@ -448,7 +461,7 @@ class VerificarCorreoTests(TestCase):
     def test_cambiar_el_correo_pide_confirmarlo_de_nuevo(self):
         usuario = crear_usuario("cliente1", email_verificado=True)
         self.client.force_login(usuario)
-        datos = {"first_name": "Ana", "last_name": "Pérez", "email": "nuevo@correo.cl", "telefono": ""}
+        datos = {"first_name": "Ana", "last_name": "Pérez", "apellido_materno": "Rojas", "email": "nuevo@correo.cl", "telefono": ""}
         self.client.post(reverse("cuentas:editar_perfil"), datos)
         usuario.refresh_from_db()
         self.assertFalse(usuario.email_verificado)
@@ -473,3 +486,103 @@ class VerificarCorreoTests(TestCase):
     def test_el_personal_queda_confirmado(self):
         self.assertTrue(crear_usuario("vend", rol=Usuario.Rol.VENDEDOR).email_verificado)
         self.assertFalse(crear_usuario("cli").email_verificado)
+
+
+class LimiteIntentosProxyTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_detras_de_un_proxy_no_bloquea_a_todos_por_la_ip(self):
+        crear_usuario("cliente1")
+        url = reverse("cuentas:login")
+        with self.settings(DETRAS_DE_PROXY=True):
+            for i in range(25):
+                self.client.post(url, {"username": f"otro{i}", "password": "x"})
+            self.client.post(url, {"username": "cliente1", "password": CLAVE})
+        self.assertIn("_auth_user_id", self.client.session)
+
+
+class RegistrosAjenosTests(TestCase):
+    """RF-CU-20: un cliente que cambia el número en la dirección ve un aviso, no un error ni datos ajenos."""
+    def setUp(self):
+        super().setUp()
+        abrir_caja()  # sin caja abierta no se vende en el local
+
+
+    def test_compra_visita_y_pago_ajenos(self):
+        dueno = crear_usuario("cliente1", email_verificado=True)
+        otro = crear_usuario("cliente2", email_verificado=True)
+        vendedor = crear_usuario("vendedor1", rol=Usuario.Rol.VENDEDOR)
+        categoria = Categoria.objects.create(nombre="Sobres")
+        producto = Producto.objects.create(nombre="Sobre", categoria=categoria, precio=4000)
+        registrar_movimiento(producto, MovimientoStock.Tipo.ENTRADA, 5, vendedor)
+        venta = crear_venta([(producto, 1)], vendedor, canal=Venta.Canal.POS,
+                            medio_pago=Venta.MedioPago.EFECTIVO, cliente=dueno)
+        self.client.force_login(otro)
+        respuesta = self.client.get(reverse("ventas:detalle_compra", args=[venta.pk]), follow=True)
+        self.assertRedirects(respuesta, reverse("ventas:mis_compras"))
+        self.assertContains(respuesta, "No encontramos esa compra")
+        self.assertNotContains(respuesta, venta.folio)
+        respuesta = self.client.get(reverse("tienda:resultado_pago", args=[12345]), follow=True)
+        self.assertContains(respuesta, "No encontramos ese pago")
+        respuesta = self.client.post(reverse("compras:cancelar_mi_cita", args=[12345]), follow=True)
+        self.assertRedirects(respuesta, reverse("compras:mis_citas"))
+        self.assertContains(respuesta, "No encontramos esa visita")
+        self.client.force_login(dueno)
+        self.assertContains(self.client.get(reverse("ventas:detalle_compra", args=[venta.pk])), venta.folio)
+
+
+class RetroalimentacionCuentasTests(TestCase):
+    """Bloque 1 de la retroalimentación (04-12)."""
+
+    def test_enlace_de_restablecer_invalido_no_da_error(self):
+        respuesta = self.client.get(reverse("cuentas:restablecer_clave", args=["xx", "yy"]))
+        self.assertEqual(respuesta.status_code, 200)
+
+    def test_apellido_paterno_y_materno_obligatorios(self):
+        usuario = crear_usuario("cliente1", first_name="Ana", last_name="Pérez", email_verificado=True)
+        self.assertTrue(usuario.falta_apellido_materno)
+        self.client.force_login(usuario)
+        self.assertContains(self.client.get(reverse("cuentas:perfil")), "Falta tu apellido materno")
+        datos = {"first_name": "Ana", "last_name": "Pérez", "email": "cliente1@correo.cl", "telefono": ""}
+        respuesta = self.client.post(reverse("cuentas:editar_perfil"), datos)
+        self.assertContains(respuesta, "Apellido materno")
+        self.assertIn("apellido_materno", respuesta.context["form"].errors)
+        self.client.post(reverse("cuentas:editar_perfil"), {**datos, "apellido_materno": "Soto"})
+        usuario.refresh_from_db()
+        self.assertEqual(usuario.get_full_name(), "Ana Pérez Soto")
+
+    def setUp(self):
+        cache.clear()
+
+    def test_mensaje_al_cambiar_la_clave(self):
+        usuario = crear_usuario("cliente1", email_verificado=True)
+        self.client.force_login(usuario)
+        respuesta = self.client.post(reverse("cuentas:cambiar_clave"), {
+            "old_password": CLAVE, "new_password1": "Otra-Clave-Larga-2026", "new_password2": "Otra-Clave-Larga-2026",
+        }, follow=True)
+        self.assertContains(respuesta, "Tu contraseña fue cambiada")
+
+    def test_vendedor_suspendido_ve_el_aviso_solo_con_la_clave_correcta(self):
+        crear_usuario("vend1", rol=Usuario.Rol.VENDEDOR, is_active=False)
+        url = reverse("cuentas:login")
+        self.assertContains(self.client.post(url, {"username": "vend1", "password": CLAVE}), "Tu cuenta está suspendida")
+        respuesta = self.client.post(url, {"username": "vend1", "password": "otra-clave"})
+        self.assertNotContains(respuesta, "suspendida")
+
+    def test_casilla_de_vendedor_de_confianza(self):
+        admin = crear_usuario("admin1", rol=Usuario.Rol.ADMINISTRADOR)
+        vendedor = crear_usuario("vend1", rol=Usuario.Rol.VENDEDOR, first_name="Ana", last_name="Pérez")
+        self.client.force_login(admin)
+        datos = {"first_name": "Ana", "last_name": "Pérez", "apellido_materno": "Rojas", "email": "vend1@correo.cl", "telefono": "",
+                 "puede_imprimir_qr": "on"}
+        self.client.post(reverse("cuentas:editar_vendedor", args=[vendedor.pk]), datos)
+        vendedor = Usuario.objects.get(pk=vendedor.pk)
+        self.assertTrue(vendedor.has_perm("inventario.imprimir_qr"))
+        self.assertContains(self.client.get(reverse("cuentas:vendedores")), "Puede imprimir")
+        del datos["puede_imprimir_qr"]
+        self.client.post(reverse("cuentas:editar_vendedor", args=[vendedor.pk]), datos)
+        self.assertFalse(Usuario.objects.get(pk=vendedor.pk).has_perm("inventario.imprimir_qr"))

@@ -3,13 +3,16 @@ Seguridad de las cuentas: límite de intentos de inicio de sesión y verificaci�
 
 Límite de intentos: tras MAX_INTENTOS fallidos con un mismo usuario (o MAX_INTENTOS_IP desde una
 misma dirección IP) se bloquea el ingreso por MINUTOS_BLOQUEO. Se cuenta en la caché de Django
-(en memoria; con varios procesos en producción conviene la caché en base de datos).
+(en memoria; con varios procesos en producción conviene la caché en base de datos). Detrás de un
+proxy (DETRAS_DE_PROXY) todas las visitas traen la IP del proxy, así que solo se cuenta por usuario:
+si no, 20 errores de clientes distintos bloquearían el ingreso a todos.
 
 Verificación del correo: igual que «recuperar contraseña». El enlace lleva el id del usuario y un
 token firmado con la SECRET_KEY que incluye el correo y `email_verificado`, así deja de servir
 cuando se usa o si cambia el correo, y vence en PASSWORD_RESET_TIMEOUT (24 horas).
 """
 
+from django.conf import settings
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.cache import cache
 from django.urls import reverse
@@ -27,8 +30,10 @@ MINUTOS_BLOQUEO = 15
 
 
 def _claves(request, username):
-    ip = request.META.get("REMOTE_ADDR", "") if request else ""
-    return (f"login-fallido:usuario:{(username or '').strip().lower()}", MAX_INTENTOS), (f"login-fallido:ip:{ip}", MAX_INTENTOS_IP)
+    claves = [(f"login-fallido:usuario:{(username or '').strip().lower()}", MAX_INTENTOS)]
+    if request is not None and not settings.DETRAS_DE_PROXY:
+        claves.append((f"login-fallido:ip:{request.META.get('REMOTE_ADDR', '')}", MAX_INTENTOS_IP))
+    return claves
 
 
 def ingreso_bloqueado(request, username):

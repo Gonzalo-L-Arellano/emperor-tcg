@@ -1,72 +1,132 @@
 {% extends "base.html" %}
-{% load precios %}
+{% load precios static %}
 
 {% block titulo %}Gestionar {{ torneo.nombre }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>{{ torneo.nombre }}</h1>
-    <p>
-        {{ torneo.fecha_hora|date:"d/m/Y H:i" }} · {{ torneo.get_estado_display }} ·
-        Inscripción {{ torneo.precio_inscripcion|pesos }} ·
-        Inscritos {{ inscripciones|length }} de {{ torneo.cupos }}
-        {% if torneo.premios_apartados %}· Premios apartados: {{ torneo.premios_apartados }} × {{ torneo.premio_producto.nombre }}{% endif %}
-    </p>
-    <p>
-        <a href="{% url 'torneos:detalle_torneo' torneo.pk %}">Ver página pública</a>
-        {% if user.es_administrador %}
-            {% if torneo.estado == "ABIERTO" %}· <a href="{% url 'torneos:editar_torneo' torneo.pk %}">Editar</a>{% endif %}
-            {% if torneo.estado == "ABIERTO" or torneo.estado == "CERRADO" %}· <a href="{% url 'torneos:suspender_torneo' torneo.pk %}">Suspender</a>{% endif %}
-        {% endif %}
-    </p>
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'gestion:torneos' %}">Torneos</a></li><li>{{ torneo.codigo }}</li></ol>
+            <h1>{{ torneo.nombre }}</h1>
+            <p class="subtitulo">
+                {{ torneo.fecha_hora|date:"l d/m/Y H:i" }}{% if torneo.formato %} · {{ torneo.formato }}{% endif %} ·
+                <span class="estado{% if torneo.estado == 'ABIERTO' %} estado-ok{% elif torneo.estado == 'SUSPENDIDO' %} estado-peligro{% endif %}">{{ torneo.get_estado_display }}</span>
+                {% if torneo.estado == "SUSPENDIDO" and torneo.motivo_suspension %} · Motivo: {{ torneo.motivo_suspension }}{% endif %}
+            </p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'torneos:detalle_torneo' torneo.pk %}" target="_blank" rel="noopener">{% icono "externo" %} Ver página pública</a>
+            {% if user.es_administrador %}
+                {% if torneo.estado == "ABIERTO" %}<a class="boton boton-secundario" href="{% url 'torneos:editar_torneo' torneo.pk %}">{% icono "editar" %} Editar</a>{% endif %}
+                {% if torneo.estado == "ABIERTO" or torneo.estado == "CERRADO" %}<a class="boton boton-peligro" href="{% url 'torneos:suspender_torneo' torneo.pk %}">{% icono "anular" %} Suspender</a>{% endif %}
+            {% endif %}
+        </div>
+    </div>
 
-    {% if torneo.estado == "ABIERTO" %}
-        <h2>Inscribir en tienda</h2>
-        <form method="post" action="{% url 'torneos:inscribir' torneo.pk %}">
-            {% csrf_token %}
-            {{ form_inscribir.as_p }}
-            <button type="submit">Inscribir y cobrar {{ torneo.precio_inscripcion|pesos }}</button>
-        </form>
-
-        {% if user.es_administrador %}
-            <form method="post" action="{% url 'torneos:cerrar_inscripciones' torneo.pk %}">
-                {% csrf_token %}
-                <p>Al cerrar se apartan del inventario los premios: {{ torneo.sobres_por_jugador }} por inscrito.</p>
-                <button type="submit">Cerrar inscripciones</button>
-            </form>
+    <div class="resumen">
+        <div class="resumen-tarjeta"><strong>{{ inscritos }} / {{ torneo.cupos }}</strong><span>Inscritos</span><small>{{ torneo.cupos_disponibles }} cupo{{ torneo.cupos_disponibles|pluralize }} libre{{ torneo.cupos_disponibles|pluralize }}</small></div>
+        <div class="resumen-tarjeta"><strong>{{ torneo.precio_inscripcion|pesos }}</strong><span>Inscripción</span><small>Recaudado: {{ recaudado|pesos }}</small></div>
+        {% if torneo.sobres_por_jugador %}
+            <div class="resumen-tarjeta"><strong>{{ total_premios }}</strong><span>Sobres de premio</span><small>{{ torneo.sobres_por_jugador }} × {{ inscritos }} inscrito{{ inscritos|pluralize }}{% if torneo.premios_apartados %} · ya apartados{% endif %}</small></div>
         {% endif %}
+    </div>
+
+    {% if premios_actuales %}
+        <section class="tarjeta" style="margin-bottom: 1.25rem">
+            <h2>{% icono "torneo" %} Premios calculados con los inscritos de hoy</h2>
+            <p class="dato">{{ torneo.premio_producto.nombre }}. Se redondea hacia abajo y lo que sobra va al 1° lugar (es el mismo cálculo que se usa al registrar los resultados).</p>
+            <div class="acciones">
+                {% for posicion, porcentaje, sobres in premios_actuales %}
+                    <span class="estado">{{ posicion }}° · {{ porcentaje }}% · <strong>{{ sobres }} sobre{{ sobres|pluralize }}</strong></span>
+                {% endfor %}
+            </div>
+        </section>
     {% endif %}
 
-    <h2>Inscritos</h2>
+    {% if torneo.estado == "ABIERTO" %}
+        <div class="columnas-2">
+            <section class="tarjeta">
+                <h2>{% icono "inscribir" %} Inscribir en la tienda</h2>
+                {% if not caja_abierta %}
+                    <p class="mensaje warning">La caja de hoy no está abierta: para cobrar inscripciones en el local, <a href="{% url 'ventas:caja' %}">abre la caja</a>.</p>
+                {% endif %}
+                <form method="post" action="{% url 'torneos:inscribir' torneo.pk %}">
+                    {% csrf_token %}
+                    {{ form_inscribir.non_field_errors }}
+                    {{ form_inscribir.usuario.errors }}{{ form_inscribir.cliente.errors }}
+                    <div class="buscador-cliente" data-buscar-cliente="{% url 'gestion:buscar_clientes' %}" data-inscripcion>
+                        <label for="{{ form_inscribir.nombre_jugador.id_for_label }}">Jugador</label>
+                        {{ form_inscribir.nombre_jugador }}
+                        {{ form_inscribir.cliente }}
+                        <ul class="sugerencias" hidden></ul>
+                        <span class="helptext">{{ form_inscribir.nombre_jugador.help_text }}</span>
+                        {{ form_inscribir.nombre_jugador.errors }}
+                        <p class="dato" data-cliente-elegido hidden>{% icono "usuario" %} Jugador con cuenta: <strong></strong></p>
+                    </div>
+                    <p class="campo">{{ form_inscribir.id_bandai.label_tag }} {{ form_inscribir.id_bandai }}<span class="helptext">Se completa sola si el jugador ya la dio antes.</span>{{ form_inscribir.id_bandai.errors }}</p>
+                    <p class="campo">{{ form_inscribir.medio_pago.label_tag }} {{ form_inscribir.medio_pago }}</p>
+                    <div class="acciones-formulario">
+                        <button type="submit" {% if not caja_abierta %}disabled{% endif %}>{% icono "inscribir" %} Inscribir y cobrar {{ torneo.precio_inscripcion|pesos }}</button>
+                    </div>
+                </form>
+            </section>
+
+            {% if user.es_administrador %}
+                <section class="tarjeta">
+                    <h2>{% icono "cerrar-caja" %} Cerrar inscripciones</h2>
+                    <p>Cuando empiece el torneo: nadie más podrá inscribirse y se apartan del inventario los premios
+                       ({{ torneo.sobres_por_jugador }} por inscrito{% if torneo.sobres_por_jugador %}: {{ total_premios }} en total{% endif %}).</p>
+                    <form method="post" action="{% url 'torneos:cerrar_inscripciones' torneo.pk %}"
+                          data-confirmar="Nadie más podrá inscribirse y se apartarán del inventario {{ total_premios }} unidades de premio."
+                          data-confirmar-titulo="¿Cerrar las inscripciones?" data-confirmar-boton="Cerrar inscripciones">
+                        {% csrf_token %}
+                        <button type="submit">{% icono "cerrar-caja" %} Cerrar inscripciones</button>
+                    </form>
+                </section>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <h2>Inscritos ({{ inscritos }})</h2>
     {% if torneo.estado == "CERRADO" and user.es_administrador %}
         <form method="post" action="{% url 'torneos:registrar_resultados' torneo.pk %}">
             {% csrf_token %}
-            <p>Ingresa la posición final de cada jugador (deja vacío a quien no clasificó).
+            <p class="mensaje">Escribe la posición final de cada jugador (deja vacío a quien no clasificó) y guarda: el torneo queda finalizado y se calcula el premio de cada uno.
                Reparto: {% for premio in reparto %}{{ premio.posicion }}° {{ premio.porcentaje }}%{% if not forloop.last %}, {% endif %}{% empty %}sin premios{% endfor %}.</p>
     {% endif %}
     <table>
-        <thead><tr><th>Jugador</th><th>ID Bandai</th><th>Venta</th><th>Posición</th><th>Premio</th></tr></thead>
+        <thead><tr><th>Jugador</th><th>ID Bandai</th><th>Cómo pagó</th><th>Posición</th><th>Premio</th><th class="acciones-columna">Acciones</th></tr></thead>
         <tbody>
             {% for inscripcion in inscripciones %}
                 <tr>
-                    <td>{{ inscripcion.nombre }}{% if inscripcion.jugador %} ({{ inscripcion.jugador.username }}){% endif %}</td>
+                    <td>{{ inscripcion.nombre }}{% if inscripcion.jugador %} <small class="dato">({{ inscripcion.jugador.username }})</small>{% endif %}</td>
                     <td>{{ inscripcion.id_bandai|default:"—" }}</td>
-                    <td><a href="{% url 'ventas:detalle_venta' inscripcion.venta.pk %}">{{ inscripcion.venta.folio }}</a></td>
+                    <td>{% if inscripcion.venta.canal == "WEB" %}En línea{% else %}En la tienda{% endif %} · {{ inscripcion.venta.get_medio_pago_display }}</td>
                     <td>
                         {% if torneo.estado == "CERRADO" and user.es_administrador %}
-                            <input type="number" name="pos_{{ inscripcion.pk }}" min="1" class="cantidad">
+                            <label class="sr-only" for="pos-{{ inscripcion.pk }}">Posición de {{ inscripcion.nombre }}</label>
+                            <input type="number" id="pos-{{ inscripcion.pk }}" name="pos_{{ inscripcion.pk }}" min="1" class="cantidad">
                         {% else %}
-                            {{ inscripcion.posicion|default:"—" }}
+                            {{ inscripcion.posicion|default:"—" }}{% if inscripcion.posicion %}°{% endif %}
                         {% endif %}
                     </td>
-                    <td>{{ inscripcion.premio_sobres|default:"—" }}</td>
+                    <td>{% if inscripcion.premio_sobres %}{{ inscripcion.premio_sobres }} sobre{{ inscripcion.premio_sobres|pluralize }}{% else %}—{% endif %}</td>
+                    <td class="acciones-columna"><a class="boton boton-secundario boton-chico" href="{% url 'ventas:detalle_venta' inscripcion.venta.pk %}">{% icono "comprobante" %} {{ inscripcion.venta.folio }}</a></td>
                 </tr>
             {% empty %}
-                <tr><td colspan="5">Aún no hay inscritos.</td></tr>
+                <tr><td colspan="6">Aún no hay inscritos.</td></tr>
             {% endfor %}
         </tbody>
     </table>
     {% if torneo.estado == "CERRADO" and user.es_administrador %}
-            <button type="submit">Guardar resultados y finalizar</button>
+            <div class="acciones-formulario">
+                <button type="submit">{% icono "resultados" %} Guardar resultados y finalizar</button>
+            </div>
         </form>
     {% endif %}
+{% endblock %}
+
+{% block scripts %}
+    <script src="{% static 'js/buscar_cliente.js' %}" defer></script>
+    <script src="{% static 'js/torneos.js' %}" defer></script>
 {% endblock %}

@@ -1,13 +1,22 @@
 {% extends "base.html" %}
+{% load precios %}
 
 {% block titulo %}{{ titulo }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>{{ titulo }}</h1>
-    <p>
-        <a href="{% url plantilla_url %}">Descargar plantilla</a> (incluye ejemplos y una hoja con los valores permitidos).
-        Si alguna fila tiene un error, no se importa nada.
-    </p>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>{{ titulo }}</h1>
+            <p class="subtitulo">Carga masiva desde un archivo Excel (.xlsx). Primero se revisa y ves una vista previa; nada se guarda hasta que confirmes.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url plantilla_url %}">{% icono "descargar" %} Descargar plantilla</a>
+        </div>
+    </div>
+    <ul class="pestanas">
+        <li><a href="{% url 'inventario:importar_cartas' %}" {% if tipo == "cartas" %}aria-current="page"{% endif %}>{% icono "cartas" %} Cartas sueltas</a></li>
+        <li><a href="{% url 'inventario:importar_productos' %}" {% if tipo == "productos" %}aria-current="page"{% endif %}>{% icono "caja-producto" %} Producto sellado</a></li>
+    </ul>
 
     {% if errores %}
         <div class="mensaje error">
@@ -19,9 +28,41 @@
         </div>
     {% endif %}
 
-    <form method="post" enctype="multipart/form-data">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit">Importar</button>
-    </form>
+    {% if previa %}
+        <h2>Vista previa · {{ archivo }}</h2>
+        <p>El archivo no tiene errores. <strong>Todavía no se guardó nada:</strong> revisa lo que se cargará y confirma.</p>
+
+        <div class="resumen">
+            {% for nombre, cantidad in previa.resumen %}
+                <div class="resumen-tarjeta"><strong>{{ cantidad }}</strong><span>{{ nombre }}</span></div>
+            {% endfor %}
+        </div>
+
+        {% if tipo == "productos" %}
+            {% include "inventario/_previa_productos.html" %}
+        {% else %}
+            {% include "inventario/_previa_cartas.html" %}
+        {% endif %}
+        {% if filas_ocultas %}<p class="dato">... y {{ filas_ocultas }} filas más (se importan igual).</p>{% endif %}
+
+        <form method="post" class="acciones-importacion">
+            {% csrf_token %}
+            <button type="submit" name="confirmar" value="1">{% icono "guardar" %} Confirmar importación</button>
+            <button type="submit" name="cancelar" value="1" class="boton-secundario">{% icono "cancelar" %} Cancelar</button>
+        </form>
+    {% else %}
+        <ol class="pasos">
+            <li><strong>Descarga la plantilla</strong> (botón de arriba): trae ejemplos y una hoja con los valores permitidos.</li>
+            <li><strong>Completa una fila por {% if tipo == "cartas" %}carta y estado{% else %}producto{% endif %}</strong> y guárdala como .xlsx.</li>
+            <li><strong>Súbela aquí</strong>: verás qué se creará o cambiará. Si alguna fila tiene un error, no se importa nada.</li>
+        </ol>
+
+        <form method="post" enctype="multipart/form-data" class="tarjeta formulario-angosto">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <div class="acciones-formulario">
+                <button type="submit">{% icono "importar" %} Revisar archivo</button>
+            </div>
+        </form>
+    {% endif %}
 {% endblock %}

@@ -3,11 +3,22 @@
 {% block titulo %}{{ titulo }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>{{ titulo }}</h1>
-    <form method="post" enctype="multipart/form-data">
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'inventario:lista_productos' %}">Producto sellado</a></li><li>{{ titulo }}</li></ol>
+            <h1>{{ titulo }}</h1>
+            <p class="subtitulo">Precio con IVA incluido. El SKU se genera solo. El stock mínimo y crítico definen las alertas de reposición.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_productos' %}">{% icono "volver" %} Volver</a>
+        </div>
+    </div>
+    <form method="post" enctype="multipart/form-data" class="tarjeta formulario-angosto">
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit">Guardar</button>
-        <a href="{% url 'inventario:lista_productos' %}">Cancelar</a>
+        <div class="acciones-formulario">
+            <button type="submit">{% icono "guardar" %} Guardar</button>
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_productos' %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
     </form>
 {% endblock %}

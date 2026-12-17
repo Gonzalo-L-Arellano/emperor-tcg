@@ -1,24 +1,34 @@
 {% extends "base.html" %}
 
-{% block titulo %}Aperturas · Emperor TCG{% endblock %}
+{% block titulo %}Aperturas de sellado · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Aperturas de sellado</h1>
-    <p><a href="{% url 'inventario:crear_apertura' %}">+ Nueva apertura</a></p>
+    <div class="titulo-con-acciones">
+        <div>
+            <h1>Aperturas de sellado</h1>
+            <p class="subtitulo">Cuando se abre producto sellado (sobres, cajas) para vender cartas sueltas: el producto sale del stock y las cartas obtenidas entran con el folio de la apertura.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton" href="{% url 'inventario:crear_apertura' %}">{% icono "agregar" %} Nueva apertura</a>
+        </div>
+    </div>
 
     <table>
-        <thead><tr><th>Folio</th><th>Fecha</th><th>Producto</th><th>Cantidad</th><th>Usuario</th></tr></thead>
+        <thead><tr><th>Folio</th><th>Fecha</th><th>Producto abierto</th><th class="numero">Cantidad</th><th>Usuario</th><th class="acciones-columna">Acciones</th></tr></thead>
         <tbody>
             {% for apertura in pagina %}
                 <tr>
-                    <td><a href="{% url 'inventario:detalle_apertura' apertura.pk %}">{{ apertura.folio }}</a></td>
+                    <td class="folio"><strong>{{ apertura.folio }}</strong></td>
                     <td>{{ apertura.fecha|date:"d/m/Y H:i" }}</td>
                     <td>{{ apertura.producto }}</td>
-                    <td>{{ apertura.cantidad }}</td>
+                    <td class="numero">{{ apertura.cantidad }}</td>
                     <td>{{ apertura.usuario.username|default:"—" }}</td>
+                    <td class="acciones-columna">
+                        <a class="boton boton-chico" href="{% url 'inventario:detalle_apertura' apertura.pk %}">{% icono "ver" %} Ver e ingresar cartas</a>
+                    </td>
                 </tr>
             {% empty %}
-                <tr><td colspan="5">Aún no hay aperturas.</td></tr>
+                <tr><td colspan="6">Aún no hay aperturas.</td></tr>
             {% endfor %}
         </tbody>
     </table>

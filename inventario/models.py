@@ -13,11 +13,22 @@ from django.utils import timezone
 
 
 class Expansion(models.Model):
-    """Set o expansión del juego. Ej: GD01, ST01."""
+    """Set o expansión del juego. Ej: GD01, ST01.
+
+    Una expansión está BLOQUEADA si el administrador la desactivó (por ejemplo, se anuló) o si su
+    fecha de lanzamiento aún no llega («Próximamente»). Sus cartas y productos siguen en el inventario
+    (se puede recibir mercadería y cargar cartas de una expansión «Próximamente»), pero no se venden
+    en la tienda, el carrito, el POS ni como premio de torneo. Ver q_expansion_vendible().
+    """
 
     codigo = models.CharField(max_length=20, unique=True, help_text="Ej: GD01")
     nombre = models.CharField(max_length=150)
-    fecha_lanzamiento = models.DateField(null=True, blank=True)
+    fecha_lanzamiento = models.DateField(
+        null=True, blank=True, help_text="Hasta esta fecha sus cartas y productos no se venden («Próximamente»)"
+    )
+    activa = models.BooleanField(
+        default=True, help_text="Desactivada: sus cartas y productos quedan bloqueados para la venta"
+    )
 
     class Meta:
         verbose_name = "Expansión"
@@ -26,6 +37,32 @@ class Expansion(models.Model):
 
     def __str__(self):
         return f"{self.codigo} - {self.nombre}"
+
+    @property
+    def proximamente(self):
+        return self.fecha_lanzamiento is not None and self.fecha_lanzamiento > timezone.localdate()
+
+    @property
+    def bloqueada(self):
+        return not self.activa or self.proximamente
+
+    @property
+    def estado(self):
+        """Texto para mostrar: «Desactivada», «Próximamente» o «Activa»."""
+        if not self.activa:
+            return "Desactivada"
+        return "Próximamente" if self.proximamente else "Activa"
+
+
+def q_expansion_vendible(prefijo=""):
+    """Condición (Q) de una expansión que ya se puede vender: activa y con su fecha de lanzamiento cumplida.
+
+    `prefijo` es el camino hasta la expansión, por ejemplo "expansion__" desde Carta o Producto.
+    """
+    hoy = timezone.localdate()
+    return Q(**{f"{prefijo}activa": True}) & (
+        Q(**{f"{prefijo}fecha_lanzamiento__isnull": True}) | Q(**{f"{prefijo}fecha_lanzamiento__lte": hoy})
+    )
 
 
 class Categoria(models.Model):
@@ -95,6 +132,21 @@ class Producto(models.Model):
             Producto.objects.filter(pk=self.pk).update(sku=self.sku)
 
     @property
+    def vendible(self):
+        """Activo, de una categoría activa y de una expansión no bloqueada (ver productos_vendibles())."""
+        expansion_bloqueada = self.expansion is not None and self.expansion.bloqueada
+        return self.activo and self.categoria.activo and not expansion_bloqueada
+
+    @property
+    def motivo_bloqueo(self):
+        """Por qué no se vende aunque esté activo (para mostrarlo en el inventario)."""
+        if not self.categoria.activo:
+            return "Categoría inactiva"
+        if self.expansion is not None and self.expansion.bloqueada:
+            return f"Expansión {self.expansion.estado.lower()}"
+        return ""
+
+    @property
     def estado_stock(self):
         """CRITICO, BAJO u OK según los umbrales del producto."""
         if self.stock <= self.stock_critico:
@@ -120,6 +172,26 @@ def productos_de_tienda():
     su "stock" son cupos y no deben aparecer en el inventario, el POS ni el catálogo.
     """
     return Producto.objects.filter(torneo__isnull=True)
+
+
+def productos_vendibles():
+    """Producto sellado que se puede vender: activo, de una categoría activa y de una expansión no bloqueada
+    (o sin expansión, como los accesorios). Usar en la tienda, el carrito, el POS y los premios de torneo."""
+    return productos_de_tienda().filter(activo=True, categoria__activo=True).filter(
+        Q(expansion__isnull=True) | q_expansion_vendible("expansion__")
+    )
+
+
+def cartas_vendibles():
+    """Cartas que se pueden vender: activas, con la venta no pausada y de una expansión no bloqueada."""
+    return Carta.objects.filter(Q(activo=True, en_venta=True) & q_expansion_vendible("expansion__"))
+
+
+def stocks_vendibles():
+    """Estados de carta (StockCarta) que se pueden vender: los de cartas_vendibles()."""
+    return StockCarta.objects.filter(
+        Q(carta__activo=True, carta__en_venta=True) & q_expansion_vendible("carta__expansion__")
+    )
 
 
 class Carta(models.Model):
@@ -186,7 +258,7 @@ class Carta(models.Model):
 
     @property
     def vendible(self):
-        return self.activo and self.en_venta
+        return self.activo and self.en_venta and not self.expansion.bloqueada
 
     def pausar_venta(self, usuario, motivo=""):
         """Deja de venderse en la tienda y el POS (solo administrador). La lista de deseos espera."""

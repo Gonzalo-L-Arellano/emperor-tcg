@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from compras.servicios import cartas_buscadas_vigentes
 from tienda.consultas import cartas_disponibles
-from torneos.models import Torneo
+from torneos.models import Torneo, torneos_inscritos
 
 CARTAS_EN_INICIO = 8
 TORNEOS_EN_INICIO = 3
@@ -28,6 +28,7 @@ def inicio(request):
     contexto = {
         "cartas": cartas,
         "torneos": torneos,
+        "ids_inscritos": torneos_inscritos(request.user),  # la tarjeta del torneo muestra «Ya inscrito»
         "buscadas": buscadas[:BUSCADAS_EN_INICIO],
         "total_buscadas": len(buscadas),
     }

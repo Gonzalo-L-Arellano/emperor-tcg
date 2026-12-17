@@ -1,15 +1,23 @@
 """
 Consultas de los reportes del dueño. Solo leen: no hay modelos propios.
 
-Todos los montos en pesos con IVA incluido (como se cobran). Solo cuentan ventas PAGADAS.
+Nombres estándar (los mismos en el panel y en el Excel):
+- Ingresos: lo cobrado en ventas PAGADAS. Se muestran con IVA (lo que pagó el cliente), el IVA aparte
+  y el neto (sin IVA), que es lo que realmente queda para la tienda.
+- Costo de ventas: el costo promedio guardado en cada línea al vender (los costos se registran netos:
+  las compras a clientes no llevan IVA y las facturas de proveedores se ingresan sin IVA).
+- Margen bruto: ingresos netos − costo de ventas (y su % sobre los ingresos netos).
+- Egresos: lo pagado por mercadería (compras a clientes y recepciones de proveedores).
+- Mermas y salidas, y Valor del inventario.
 """
 
 from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import Coalesce, TruncDate
 
 from compras.models import Compra, DetalleCompra
-from inventario.models import CATEGORIA_INSCRIPCIONES, MovimientoStock, StockCarta, productos_de_tienda
+from inventario.models import CATEGORIA_INSCRIPCIONES, MovimientoStock, Recepcion, StockCarta, productos_de_tienda
 from ventas.models import DetalleVenta, Venta
+from ventas.servicios import calcular_iva
 
 
 def ventas_del_periodo(desde, hasta):
@@ -18,7 +26,8 @@ def ventas_del_periodo(desde, hasta):
 
 def resumen_ventas(desde, hasta):
     ventas = ventas_del_periodo(desde, hasta)
-    totales = ventas.aggregate(cantidad=Count("id"), total=Sum("total"), descuentos=Sum("descuento"))
+    totales = ventas.aggregate(cantidad=Count("id"), total=Sum("total"), descuentos=Sum("descuento"),
+                               neto=Sum("neto"), iva=Sum("iva"))
     total = totales["total"] or 0
     por_medio = list(ventas.values("medio_pago").annotate(cantidad=Count("id"), total=Sum("total")).order_by("-total"))
     for fila in por_medio:
@@ -26,6 +35,8 @@ def resumen_ventas(desde, hasta):
     return {
         "cantidad": totales["cantidad"],
         "total": total,
+        "neto": totales["neto"] or 0,
+        "iva": totales["iva"] or 0,
         "descuentos": totales["descuentos"] or 0,
         "ticket_promedio": round(total / totales["cantidad"]) if totales["cantidad"] else 0,
         "por_canal": list(ventas.values("canal").annotate(cantidad=Count("id"), total=Sum("total")).order_by("canal")),
@@ -66,11 +77,29 @@ def resumen_compras(desde, hasta):
     }
 
 
-def _ganancia_de(detalles):
-    """Ingreso, costo y ganancia de unas líneas de venta, con el costo guardado al vender.
+def egresos(desde, hasta):
+    """Lo pagado por mercadería en el periodo: compras a clientes y recepciones de proveedores
+    (por la fecha de la factura o guía)."""
+    compras = resumen_compras(desde, hasta)
+    recepciones = Recepcion.objects.filter(fecha_documento__gte=desde, fecha_documento__lte=hasta).aggregate(
+        cantidad=Count("id"), total=Sum("total"),
+    )
+    proveedores = recepciones["total"] or 0
+    return {
+        "compras_clientes": compras["total"],
+        "cantidad_compras": compras["cantidad"],
+        "proveedores": proveedores,
+        "cantidad_recepciones": recepciones["cantidad"],
+        "total": compras["total"] + proveedores,
+    }
 
+
+def _margen_de(detalles):
+    """Ingresos, costo de ventas y margen bruto de unas líneas de venta, con el costo guardado al vender.
+
+    El margen se calcula sobre el ingreso neto (sin IVA), porque el IVA no es de la tienda.
     Las líneas sin costo registrado (por ejemplo, cartas salidas de abrir sobres) se informan
-    aparte, para no inflar la ganancia ni el margen.
+    aparte, para no inflar el margen.
     """
     con_costo = detalles.filter(costo_unitario__isnull=False).aggregate(
         unidades=Sum("cantidad"), ingreso=Sum("subtotal"), costo=Sum(F("cantidad") * F("costo_unitario")),
@@ -83,13 +112,14 @@ def _ganancia_de(detalles):
         "unidades_sin_costo": sin_costo["unidades"] or 0,
         "ingreso_sin_costo": sin_costo["ingreso"] or 0,
     }
-    resultado["ganancia"] = resultado["ingreso"] - resultado["costo"]
-    resultado["margen"] = round(100 * resultado["ganancia"] / resultado["ingreso"]) if resultado["ingreso"] else 0
+    resultado["neto"], resultado["iva"] = calcular_iva(resultado["ingreso"])
+    resultado["margen"] = resultado["neto"] - resultado["costo"]
+    resultado["porcentaje"] = round(100 * resultado["margen"] / resultado["neto"]) if resultado["neto"] else 0
     return resultado
 
 
-def ganancia(desde, hasta):
-    """Ganancia real del periodo: sellado, cartas sueltas y total.
+def margen_bruto(desde, hasta):
+    """Margen bruto del periodo: sellado, cartas sueltas y total.
 
     Cada línea de venta guarda el costo promedio del producto o carta al momento de vender
     (DetalleVenta.costo_unitario). El ingreso es el precio de la línea, antes del descuento general
@@ -99,9 +129,9 @@ def ganancia(desde, hasta):
     sellado = detalles.filter(producto__isnull=False).exclude(producto__categoria__nombre=CATEGORIA_INSCRIPCIONES)
     cartas = detalles.filter(stock_carta__isnull=False)
     return {
-        "sellado": _ganancia_de(sellado),
-        "cartas": _ganancia_de(cartas),
-        "total": _ganancia_de(detalles.exclude(producto__categoria__nombre=CATEGORIA_INSCRIPCIONES)),
+        "sellado": _margen_de(sellado),
+        "cartas": _margen_de(cartas),
+        "total": _margen_de(detalles.exclude(producto__categoria__nombre=CATEGORIA_INSCRIPCIONES)),
     }
 
 

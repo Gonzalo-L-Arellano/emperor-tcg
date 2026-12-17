@@ -3,13 +3,25 @@
 {% block titulo %}Suspender {{ torneo.nombre }} · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Suspender {{ torneo.nombre }}</h1>
-    <p>Se anularán las {{ inscritos }} inscripciones (las pagadas en línea quedarán marcadas para reembolso;
-       las pagadas en tienda se devuelven en el local){% if torneo.premios_apartados %} y los {{ torneo.premios_apartados }} premios apartados volverán al inventario{% endif %}.</p>
-    <form method="post">
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'gestion:torneos' %}">Torneos</a></li><li><a href="{% url 'torneos:gestionar_torneo' torneo.pk %}">{{ torneo.codigo }}</a></li><li>Suspender</li></ol>
+            <h1>Suspender {{ torneo.nombre }}</h1>
+            <p class="subtitulo">Se anularán las {{ inscritos }} inscripciones y quedarán en «Reembolsos» para registrar cómo se le devolvió el dinero a cada jugador
+               (lo devuelto en efectivo se resta de la caja del día){% if torneo.premios_apartados %}. Los {{ torneo.premios_apartados }} premios apartados volverán al inventario{% endif %}.
+               El torneo deja de mostrarse al público.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'torneos:gestionar_torneo' torneo.pk %}">{% icono "volver" %} Volver</a>
+        </div>
+    </div>
+    <form method="post" class="tarjeta formulario-angosto" data-confirmar="Se anularán todas las inscripciones (quedarán con devolución pendiente) y los premios volverán al inventario. Esto no se puede deshacer."
+          data-confirmar-titulo="¿Suspender el torneo {{ torneo.nombre }}?" data-confirmar-boton="Suspender torneo" data-confirmar-peligro>
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit" class="boton-peligro">Suspender torneo</button>
-        <a href="{% url 'torneos:gestionar_torneo' torneo.pk %}">Cancelar</a>
+        <div class="acciones-formulario">
+            <button type="submit" class="boton-peligro">{% icono "anular" %} Suspender torneo</button>
+            <a class="boton boton-secundario" href="{% url 'torneos:gestionar_torneo' torneo.pk %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
     </form>
 {% endblock %}

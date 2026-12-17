@@ -3,12 +3,22 @@
 {% block titulo %}Nueva apertura · Emperor TCG{% endblock %}
 
 {% block contenido %}
-    <h1>Nueva apertura de sellado</h1>
-    <p>Se descuenta el producto del stock. En el paso siguiente ingresas las cartas que salieron.</p>
-    <form method="post">
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas"><li><a href="{% url 'inventario:lista_aperturas' %}">Aperturas de sellado</a></li><li>Nueva apertura</li></ol>
+            <h1>Nueva apertura de sellado</h1>
+            <p class="subtitulo">Paso 1 de 2: elige el producto y cuántas unidades abriste (se descuentan del stock). En el paso 2 ingresas las cartas que salieron.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_aperturas' %}">{% icono "volver" %} Volver</a>
+        </div>
+    </div>
+    <form method="post" class="tarjeta formulario-angosto">
         {% csrf_token %}
         {{ form.as_p }}
-        <button type="submit">Registrar apertura</button>
-        <a href="{% url 'inventario:lista_aperturas' %}">Cancelar</a>
+        <div class="acciones-formulario">
+            <button type="submit">{% icono "abrir" %} Registrar apertura y seguir</button>
+            <a class="boton boton-secundario" href="{% url 'inventario:lista_aperturas' %}">{% icono "cancelar" %} Cancelar</a>
+        </div>
     </form>
 {% endblock %}

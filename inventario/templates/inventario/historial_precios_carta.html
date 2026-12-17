@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load precios static %}
+
+{% block titulo %}Historial de precios de {{ carta.codigo }} · Emperor TCG{% endblock %}
+
+{% block contenido %}
+    <div class="titulo-con-acciones">
+        <div>
+            <ol class="migas">
+                <li><a href="{% url 'inventario:lista_cartas' %}">Cartas sueltas</a></li>
+                <li><a href="{% url 'inventario:detalle_carta' carta.pk %}">{{ carta.codigo }}</a></li>
+                <li>Historial de precios</li>
+            </ol>
+            <h1>Historial de precios · {{ carta }}</h1>
+            <p class="subtitulo">Cada cambio de precio de esta carta, por estado: cuándo, quién y de cuánto a cuánto. El costo promedio solo lo ve el administrador.</p>
+        </div>
+        <div class="acciones">
+            <a class="boton boton-secundario" href="?{{ request.GET.urlencode }}&amp;exportar=1">{% icono "excel" %} Exportar Excel</a>
+            <a class="boton boton-secundario" href="{% url 'inventario:detalle_carta' carta.pk %}">{% icono "volver" %} Volver a la ficha</a>
+        </div>
+    </div>
+
+    {% if resumen %}
+        <div class="resumen">
+            {% for fila in resumen %}
+                <div class="resumen-tarjeta">
+                    <strong>{{ fila.stock.precio|pesos }}</strong>
+                    <span>{{ fila.stock.estado }} · {{ fila.stock.get_estado_display }}</span>
+                    <small>
+                        {% if fila.cambios %}
+                            Partió en {{ fila.inicial|pesos }} ·
+                            <span class="{% if fila.variacion > 0 %}variacion-sube{% elif fila.variacion < 0 %}variacion-baja{% endif %}">{% if fila.variacion > 0 %}+{% endif %}{{ fila.variacion }}%</span><br>
+                            {{ fila.cambios }} cambio{{ fila.cambios|pluralize }} · último el {{ fila.ultimo_cambio|date:"d/m/Y" }}
+                        {% else %}
+                            Sin cambios desde que se registró
+                        {% endif %}
+                    </small>
+                </div>
+            {% endfor %}
+        </div>
+
+        <section class="tarjeta">
+            {{ datos_grafico|json_script:"datos-grafico" }}
+            <div class="grafico" data-grafico="datos-grafico">
+                <noscript><p class="dato">Activa JavaScript para ver el gráfico. Abajo está la lista de cambios.</p></noscript>
+            </div>
+        </section>
+    {% else %}
+        <p class="dato">Esta carta aún no tiene estados con precio.</p>
+    {% endif %}
+
+    <h2>Cambios de precio</h2>
+    <form method="get" class="filtros">
+        <label class="campo-filtro">Estado
+            <select name="estado">
+                <option value="">Todos</option>
+                {% for valor, nombre in estados %}
+                    <option value="{{ valor }}" {% if request.GET.estado == valor %}selected{% endif %}>{{ valor }} · {{ nombre }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="campo-filtro">Cambio
+            <select name="direccion">
+                <option value="">Subidas y bajadas</option>
+                <option value="sube" {% if request.GET.direccion == "sube" %}selected{% endif %}>Solo subidas</option>
+                <option value="baja" {% if request.GET.direccion == "baja" %}selected{% endif %}>Solo bajadas</option>
+            </select>
+        </label>
+        <label class="campo-filtro">Desde <input type="date" name="desde" value="{{ request.GET.desde }}" data-no-despues-de="hasta"></label>
+        <label class="campo-filtro">Hasta <input type="date" name="hasta" value="{{ request.GET.hasta }}"></label>
+        <button type="submit">{% icono "filtro" %} Filtrar</button>
+        <a class="boton boton-secundario" href="{% url 'inventario:historial_precios_carta' carta.pk %}">{% icono "limpiar" %} Limpiar filtros</a>
+    </form>
+
+    <table>
+        <thead>
+            <tr><th>Fecha y hora</th><th>Estado</th><th class="numero">Antes</th><th class="numero">Ahora</th><th class="numero">Diferencia</th><th class="numero">Variación</th><th>Cambiado por</th></tr>
+        </thead>
+        <tbody>
+            {% for cambio in pagina %}
+                <tr>
+                    <td>{{ cambio.fecha|date:"d/m/Y H:i" }}</td>
+                    <td><strong>{{ cambio.stock_carta.estado }}</strong> <small class="dato">{{ cambio.stock_carta.get_estado_display }}</small></td>
+                    <td class="numero">{{ cambio.precio_anterior|pesos }}</td>
+                    <td class="numero">{{ cambio.precio_nuevo|pesos }}</td>
+                    <td class="numero">{% if cambio.diferencia > 0 %}+{% elif cambio.diferencia < 0 %}−{% endif %}{{ cambio.diferencia_abs|pesos }}</td>
+                    <td class="numero">{% if cambio.variacion is not None %}<span class="{% if cambio.variacion > 0 %}variacion-sube{% elif cambio.variacion < 0 %}variacion-baja{% endif %}">{% if cambio.variacion > 0 %}+{% endif %}{{ cambio.variacion }}%</span>{% endif %}</td>
+                    <td>{{ cambio.usuario.get_full_name|default:cambio.usuario.username|default:"—" }}</td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7">{% if request.GET %}No hay cambios con estos filtros.{% else %}El precio de esta carta no ha cambiado desde que se registró.{% endif %}</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% include "_paginacion.html" %}
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'js/grafico_precios.js' %}" defer></script>{% endblock %}

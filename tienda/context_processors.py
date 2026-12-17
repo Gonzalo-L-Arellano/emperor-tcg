@@ -8,5 +8,8 @@ def carrito(request):
         return {}
     contexto = {"cantidad_carrito": cantidad_de_unidades(request.user)}
     if request.user.es_cliente:
-        contexto["deseos_disponibles"] = deseos_con_disponibilidad(request.user).filter(disponible=True).count()
+        deseos = deseos_con_disponibilidad(request.user)
+        contexto["deseos_disponibles"] = deseos.filter(disponible=True).count()
+        # Para pintar el corazón lleno en las tarjetas del catálogo
+        contexto["ids_deseos"] = set(deseos.values_list("carta_id", flat=True))
     return contexto

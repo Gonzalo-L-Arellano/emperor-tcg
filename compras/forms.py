@@ -4,6 +4,7 @@ from django import forms
 from django.forms import formset_factory
 from django.utils import timezone
 
+from config.formularios import Formulario, FormularioModelo
 from config.validadores import CANTIDAD_MAXIMA, PRECIO_MAXIMO
 from inventario.models import Carta, StockCarta
 
@@ -11,7 +12,9 @@ from . import horario
 from .models import CartaBuscada, Compra
 
 
-class CartaBuscadaForm(forms.ModelForm):
+class CartaBuscadaForm(FormularioModelo):
+    validaciones_navegador = {"vigente_hasta": "fecha-futura"}
+
     class Meta:
         model = CartaBuscada
         fields = ("carta", "estado_minimo", "cantidad", "porcentaje", "vigente_hasta", "destacada")
@@ -21,15 +24,15 @@ class CartaBuscadaForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Solo cartas con precio NM en inglés: es la base de la oferta
+        # Solo cartas con precio NM: es la base de la oferta (y de expansiones no desactivadas)
         self.fields["carta"].queryset = (
             Carta.objects.filter(
-                activo=True, stocks__estado=StockCarta.Estado.NM
+                activo=True, expansion__activa=True, stocks__estado=StockCarta.Estado.NM
             )
             .distinct()
             .order_by("codigo", "variante")
         )
-        self.fields["carta"].help_text = "Solo aparecen cartas que tienen precio NM en inglés."
+        self.fields["carta"].help_text = "Solo aparecen cartas que tienen precio NM."
         self.fields["vigente_hasta"].input_formats = ["%Y-%m-%dT%H:%M"]
         if self.instance.pk:
             # Con compras hechas no se cambia la carta (se perdería el historial)
@@ -50,7 +53,7 @@ class CartaBuscadaForm(forms.ModelForm):
         return cantidad
 
 
-class AgendarForm(forms.Form):
+class AgendarForm(Formulario):
     """Qué cartas buscadas trae el cliente (y cuántas) y en qué bloque viene."""
 
     def __init__(self, *args, buscadas, bloques, **kwargs):
@@ -84,21 +87,30 @@ class AgendarForm(forms.Form):
         return datos
 
 
-class LineaTasacionForm(forms.Form):
-    """Una carta de la visita, revisada en la tienda."""
+class LineaTasacionForm(Formulario):
+    """Una copia de una carta de la visita, revisada en la tienda.
 
-    cantidad = forms.IntegerField(min_value=0, max_value=99, label="Compra")
+    Va una fila por copia: si el cliente trae 2 copias, cada una puede quedar con su propio estado y precio.
+    """
+
+    comprar = forms.BooleanField(required=False, label="Se compra")
     estado = forms.ChoiceField(choices=StockCarta.Estado.choices, label="Estado real")
-    precio_unitario = forms.IntegerField(min_value=0, max_value=PRECIO_MAXIMO, required=False, label="Pago por unidad")
+    precio_unitario = forms.IntegerField(min_value=0, max_value=PRECIO_MAXIMO, required=False, label="Pago")
     precio_venta = forms.IntegerField(
         min_value=1, max_value=PRECIO_MAXIMO, required=False, label="Precio de venta (solo si el estado es nuevo)"
     )
+
+    def clean(self):
+        datos = super().clean()
+        if datos.get("comprar") and not datos.get("precio_unitario"):
+            self.add_error("precio_unitario", "Indica cuánto pagas por esta copia.")
+        return datos
 
 
 LineasTasacionFormSet = formset_factory(LineaTasacionForm, extra=0)
 
 
-class CierreCompraForm(forms.Form):
+class CierreCompraForm(Formulario):
     medio_pago = forms.ChoiceField(choices=Compra.MedioPago.choices, label="Se le paga con")
     observacion = forms.CharField(
         label="Observación (opcional)", required=False, max_length=500, widget=forms.Textarea(attrs={"rows": 2})

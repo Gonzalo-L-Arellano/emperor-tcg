@@ -6,7 +6,9 @@ y la venta lo vuelve a revisar al pagar (ventas.servicios).
 
 from django.db.models import Sum
 
-from inventario.models import Producto, StockCarta, productos_de_tienda
+from inventario.models import Producto
+from inventario.models import productos_vendibles as productos_de_inventario
+from inventario.models import stocks_vendibles
 from ventas.servicios import calcular_iva, describir
 
 from .models import ItemCarrito
@@ -17,13 +19,13 @@ class CarritoError(Exception):
 
 
 def productos_vendibles():
-    """Producto sellado que se puede agregar (sin los productos internos de torneos)."""
-    return productos_de_tienda().filter(activo=True)
+    """Producto sellado que se puede agregar (activo, categoría activa, expansión no bloqueada)."""
+    return productos_de_inventario()
 
 
 def cartas_vendibles():
-    """Estados de carta que se pueden agregar (cartas activas y con la venta no pausada)."""
-    return StockCarta.objects.select_related("carta").filter(carta__activo=True, carta__en_venta=True)
+    """Estados de carta que se pueden agregar (carta activa, venta no pausada, expansión no bloqueada)."""
+    return stocks_vendibles().select_related("carta")
 
 
 def items_del_cliente(cliente):
