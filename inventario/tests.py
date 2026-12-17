@@ -968,6 +968,107 @@ class ImagenesTests(DatosBase):
 # --- Pausar venta ---
 
 
+def imagen_bytes(formato="PNG"):
+    buffer = BytesIO()
+    Image.new("RGB", (50, 70), "purple").save(buffer, formato)
+    return buffer.getvalue()
+
+
+def zip_con(archivos):
+    import zipfile
+
+    buffer = BytesIO()
+    with zipfile.ZipFile(buffer, "w") as comprimido:
+        for nombre, contenido in archivos.items():
+            comprimido.writestr(nombre, contenido)
+    return SimpleUploadedFile("imagenes.zip", buffer.getvalue(), content_type="application/zip")
+
+
+class ImagenesCartasTests(DatosBase):
+    """Carga masiva de imágenes (Cartas sueltas → Imágenes)."""
+
+    def setUp(self):
+        super().setUp()
+        import shutil
+        import tempfile
+
+        carpeta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, carpeta, ignore_errors=True)
+        ajuste = override_settings(MEDIA_ROOT=carpeta)
+        ajuste.enable()
+        self.addCleanup(ajuste.disable)
+        self.alternativa = Carta.objects.create(
+            codigo="GD01-001", variante=Carta.Variante.PLUS, nombre="Gundam", expansion=self.expansion,
+            rareza=Carta.Rareza.LEGEND_RARE, tipo=Carta.Tipo.UNIDAD, color=Carta.Color.AZUL,
+        )
+        self.url = reverse("inventario:imagenes_cartas")
+
+    def test_leer_codigo_y_variante_del_nombre(self):
+        from .imagenes_cartas import leer_codigo
+
+        V = Carta.Variante
+        casos = {
+            "GD01-001.png": ("GD01-001", V.NORMAL), "gd01-001 Gundam.jpg": ("GD01-001", V.NORMAL),
+            "GD01-001+.png": ("GD01-001", V.PLUS), "GD01-001_p1.webp": ("GD01-001", V.PLUS),
+            "GD01-001++.png": ("GD01-001", V.PLUS_PLUS), "GD01-001_p2.png": ("GD01-001", V.PLUS_PLUS),
+            "carpeta/GD02-054.png": ("GD02-054", V.NORMAL), "foto.png": (None, None),
+        }
+        for nombre, esperado in casos.items():
+            self.assertEqual(leer_codigo(nombre), esperado, nombre)
+
+    def test_zip_asigna_por_codigo_y_avisa_lo_que_no_calza(self):
+        self.client.force_login(self.admin)
+        archivo = zip_con({
+            "cartas/GD01-001.png": imagen_bytes(), "cartas/GD01-001_p1.jpg": imagen_bytes("JPEG"),
+            "GD09-999.png": imagen_bytes(), "GD01-001++.png": imagen_bytes(),  # no existen esas cartas
+            "foto.png": imagen_bytes(),  # sin código
+            "notas.txt": b"hola", "__MACOSX/cartas/._GD01-001.png": b"basura",
+        })
+        respuesta = self.client.post(self.url, {"archivos": [archivo]})
+        self.assertEqual(respuesta.status_code, 200)
+        resultado = respuesta.context["resultado"]
+        self.assertEqual(sorted(c.pk for c in resultado["asignadas"]), sorted([self.carta.pk, self.alternativa.pk]))
+        self.assertEqual(len(resultado["sin_carta"]), 3)
+        self.assertEqual(resultado["ignorados"], 1)
+        self.carta.refresh_from_db()
+        self.alternativa.refresh_from_db()
+        self.assertTrue(self.carta.imagen.name.startswith("cartas/GD01-001"))
+        self.assertTrue(self.alternativa.imagen.name.startswith("cartas/GD01-001_p1"))
+        self.assertContains(respuesta, "Se cargaron 2 imágenes")
+
+    def test_varias_imagenes_reemplazan_la_anterior_y_rechazan_las_malas(self):
+        self.client.force_login(self.admin)
+        self.client.post(self.url, {"archivos": [SimpleUploadedFile("GD01-001.png", imagen_bytes())]})
+        self.carta.refresh_from_db()
+        anterior = self.carta.imagen.name
+        respuesta = self.client.post(self.url, {"archivos": [
+            SimpleUploadedFile("GD01-001.jpg", imagen_bytes("JPEG")),
+            SimpleUploadedFile("GD01-001+.png", b"no soy una imagen"),
+        ]})
+        resultado = respuesta.context["resultado"]
+        self.assertEqual((len(resultado["asignadas"]), resultado["reemplazadas"], len(resultado["errores"])), (1, 1, 1))
+        self.carta.refresh_from_db()
+        self.assertNotEqual(self.carta.imagen.name, anterior)
+        self.assertFalse(self.carta.imagen.storage.exists(anterior))  # la anterior se borra
+        self.alternativa.refresh_from_db()
+        self.assertFalse(self.alternativa.imagen)
+
+    def test_otros_archivos_y_zip_danado_no_cargan_nada(self):
+        self.client.force_login(self.admin)
+        respuesta = self.client.post(self.url, {"archivos": [SimpleUploadedFile("lista.xlsx", b"x")]})
+        self.assertIn("archivos", respuesta.context["form"].errors)
+        respuesta = self.client.post(self.url, {"archivos": [SimpleUploadedFile("malo.zip", b"no es zip")]})
+        self.assertIn("dañado", str(respuesta.context["form"].errors["archivos"]))
+        self.assertIsNone(respuesta.context["resultado"])
+
+    def test_solo_administrador(self):
+        self.client.force_login(self.vendedor)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.client.force_login(self.admin)
+        respuesta = self.client.get(reverse("inventario:lista_cartas"))
+        self.assertContains(respuesta, self.url)
+
+
 class PausarVentaTests(DatosBase):
     def setUp(self):
         super().setUp()

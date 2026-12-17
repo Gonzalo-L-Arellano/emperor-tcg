@@ -1315,3 +1315,8 @@ body.gestion .dos-columnas {
 body.gestion .dos-columnas table {
     margin: 0;
 }
+
+/* Pasos numerados en el panel claro (en la tienda pública van en blanco) */
+body.gestion .pasos strong {
+    color: var(--tinta);
+}
