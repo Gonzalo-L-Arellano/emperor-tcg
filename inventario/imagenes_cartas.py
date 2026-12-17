@@ -108,16 +108,35 @@ def asignar_imagenes(archivos):
             resultado["errores"].append(f"{nombre}: supera los 5 MB.")
             continue
         try:
-            reducida = reducir_imagen(SimpleUploadedFile(nombre, contenido))
-        except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
+            reemplazada = guardar_imagen(carta, nombre, contenido)
+        except ImagenInvalida:
             resultado["errores"].append(f"{nombre}: no es una imagen JPG, PNG o WEBP válida.")
             continue
-        anterior = carta.imagen.name
-        extension = PurePosixPath(reducida.name).suffix
-        carta.imagen.save(f"{carta.codigo}{SUFIJO_ARCHIVO[carta.variante]}{extension}", reducida, save=True)
-        if anterior and anterior != carta.imagen.name:
-            carta.imagen.storage.delete(anterior)
-            resultado["reemplazadas"] += 1
+        resultado["reemplazadas"] += reemplazada
         usadas.add(carta.pk)
         resultado["asignadas"].append(carta)
     return resultado
+
+
+class ImagenInvalida(Exception):
+    pass
+
+
+def nombre_oficial(carta):
+    """Nombre del archivo en la lista oficial de cartas: GD01-001, GD01-001_p1 (+) o GD01-001_p2 (++)."""
+    return f"{carta.codigo}{SUFIJO_ARCHIVO[carta.variante]}"
+
+
+def guardar_imagen(carta, nombre, contenido):
+    """Achica la imagen y se la deja a la carta (borra la anterior). Devuelve True si reemplazó otra."""
+    try:
+        reducida = reducir_imagen(SimpleUploadedFile(nombre, contenido))
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
+        raise ImagenInvalida(nombre) from None
+    anterior = carta.imagen.name
+    extension = PurePosixPath(reducida.name).suffix
+    carta.imagen.save(f"{nombre_oficial(carta)}{extension}", reducida, save=True)
+    if anterior and anterior != carta.imagen.name:
+        carta.imagen.storage.delete(anterior)
+        return True
+    return False

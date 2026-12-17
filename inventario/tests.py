@@ -1061,6 +1061,60 @@ class ImagenesCartasTests(DatosBase):
         self.assertIn("dañado", str(respuesta.context["form"].errors["archivos"]))
         self.assertIsNone(respuesta.context["resultado"])
 
+    def descargar(self, respuestas, *argumentos):
+        """Corre descargar_imagenes_cartas sin internet: `respuestas` dice qué devuelve cada URL."""
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        pedidas = []
+
+        def abrir(pedido, timeout):
+            pedidas.append(pedido.full_url)
+            respuesta = respuestas(pedido.full_url)
+            if isinstance(respuesta, Exception):
+                raise respuesta
+            return mock.MagicMock(**{"__enter__.return_value.read.return_value": respuesta})
+
+        modulo = "inventario.management.commands.descargar_imagenes_cartas"
+        salida = StringIO()
+        with mock.patch(f"{modulo}.urlopen", abrir), mock.patch(f"{modulo}.PAUSA", 0):
+            call_command("descargar_imagenes_cartas", *argumentos, stdout=salida)
+        return pedidas, salida.getvalue()
+
+    def test_descarga_las_oficiales_solo_de_las_que_faltan(self):
+        from urllib.error import HTTPError
+
+        def respuestas(url):
+            if url.endswith("/GD01-001.webp"):
+                return imagen_bytes()
+            return HTTPError(url, 404, "Not Found", None, None)
+
+        pedidas, salida = self.descargar(respuestas)
+        self.assertEqual(pedidas, [
+            "https://www.gundam-gcg.com/en/images/cards/card/GD01-001.webp",
+            "https://www.gundam-gcg.com/en/images/cards/card/GD01-001_p1.webp",
+        ])
+        self.assertIn("1 imágenes cargadas", salida)
+        self.assertIn("GD01-001_p1 (HTTP 404)", salida)
+        self.carta.refresh_from_db()
+        self.assertTrue(self.carta.imagen.name.startswith("cartas/GD01-001"))
+
+        pedidas, _ = self.descargar(respuestas)  # la segunda vez solo intenta la que falta
+        self.assertEqual(len(pedidas), 1)
+        self.assertTrue(pedidas[0].endswith("_p1.webp"))
+
+    def test_sin_internet_se_detiene(self):
+        from urllib.error import URLError
+
+        from django.core.management import CommandError
+
+        with mock.patch("inventario.management.commands.descargar_imagenes_cartas.MAX_FALLAS_SEGUIDAS", 2):
+            with self.assertRaises(CommandError):
+                self.descargar(lambda url: URLError("sin conexión"))
+        self.carta.refresh_from_db()
+        self.assertFalse(self.carta.imagen)
+
     def test_solo_administrador(self):
         self.client.force_login(self.vendedor)
         self.assertEqual(self.client.get(self.url).status_code, 403)

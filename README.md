@@ -50,6 +50,9 @@ empiece con el código de la carta (`GD01-001.png`). Arte alternativo: `GD01-001
 `GD01-001++` o `GD01-001_p2`. Las imágenes quedan en la carpeta `media/` (no va en git): en otro computador
 se vuelven a subir.
 
+Para bajar de una vez las imágenes oficiales (lista de cartas de Bandai) de las cartas que no tienen imagen:
+`python manage.py descargar_imagenes_cartas` (necesita internet; `--todas` las vuelve a bajar).
+
 ## Catálogo real (GD01 y GD02)
 
 `python manage.py cargar_catalogo` carga 227 cartas de Newtype Rising [GD01] y Dual Impact [GD02]

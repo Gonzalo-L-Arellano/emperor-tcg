@@ -67,6 +67,9 @@
         <li><strong>Selecciona todas las imágenes</strong> (Ctrl + A en la ventana) o un <strong>.zip</strong> con la carpeta. Más de {{ max_archivos }} imágenes: usa el .zip.</li>
     </ol>
 
+    <p class="dato">¿Son cartas de la lista oficial? Se pueden bajar todas de una vez desde la consola:
+        <code>python manage.py descargar_imagenes_cartas</code> (solo las que no tienen imagen).</p>
+
     <form method="post" enctype="multipart/form-data" class="tarjeta formulario-angosto" data-subir-imagenes data-max-archivos="{{ max_archivos }}">
         {% csrf_token %}
         {{ form.as_p }}
