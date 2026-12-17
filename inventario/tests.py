@@ -1105,6 +1105,20 @@ class ImagenesCartasTests(DatosBase):
         self.assertEqual(len(pedidas), 1)
         self.assertTrue(pedidas[0].endswith("_p1.webp"))
 
+    def test_descarga_la_imagen_oficial_del_sellado(self):
+        from .catalogo import IMAGENES_SELLADO
+
+        sobre = Producto.objects.create(nombre="Sobre Newtype Rising [GD01]", categoria=self.categoria, precio=3990)
+        Producto.objects.create(nombre="Micas Dragon Shield Matte negras (100 unidades)", categoria=self.categoria,
+                                precio=12990)
+        pedidas, salida = self.descargar(lambda url: imagen_bytes(), "--todas")
+        self.assertIn(IMAGENES_SELLADO["sobre_gd01"], pedidas)
+        self.assertEqual(len(pedidas), 3)  # 2 cartas + el sobre (las micas no tienen imagen oficial)
+        sobre.refresh_from_db()
+        self.assertTrue(sobre.imagen.name.startswith("productos/sobre_gd01"))
+        self.assertIn("sin imagen oficial", salida)
+        self.assertIn("Micas Dragon Shield", salida)
+
     def test_sin_internet_se_detiene(self):
         from urllib.error import URLError
 

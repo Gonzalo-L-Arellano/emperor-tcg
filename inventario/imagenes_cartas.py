@@ -127,16 +127,19 @@ def nombre_oficial(carta):
     return f"{carta.codigo}{SUFIJO_ARCHIVO[carta.variante]}"
 
 
-def guardar_imagen(carta, nombre, contenido):
-    """Achica la imagen y se la deja a la carta (borra la anterior). Devuelve True si reemplazó otra."""
+def guardar_imagen(objeto, nombre, contenido, nombre_archivo=None):
+    """Achica la imagen y se la deja a la carta o producto (borra la anterior). True si reemplazó otra.
+
+    nombre_archivo: cómo se guarda (sin extensión); en una carta, por defecto su nombre oficial.
+    """
     try:
         reducida = reducir_imagen(SimpleUploadedFile(nombre, contenido))
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
         raise ImagenInvalida(nombre) from None
-    anterior = carta.imagen.name
+    anterior = objeto.imagen.name
     extension = PurePosixPath(reducida.name).suffix
-    carta.imagen.save(f"{nombre_oficial(carta)}{extension}", reducida, save=True)
-    if anterior and anterior != carta.imagen.name:
-        carta.imagen.storage.delete(anterior)
+    objeto.imagen.save(f"{nombre_archivo or nombre_oficial(objeto)}{extension}", reducida, save=True)
+    if anterior and anterior != objeto.imagen.name:
+        objeto.imagen.storage.delete(anterior)
         return True
     return False

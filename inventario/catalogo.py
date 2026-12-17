@@ -37,6 +37,21 @@ SELLADO = [
     ("deckbox", "Deck box Ultimate Guard Boulder 100+", "Accesorios", None, 9990, 10),
 ]
 
+# Imagen oficial de cada producto de Bandai (páginas de productos de gundam-gcg.com, revisadas el 17-12-2026).
+# La caja de GD02 y los accesorios no tienen: se suben a mano en Producto sellado → Editar.
+_IMAGENES = "https://www.gundam-gcg.com/gcg/bccard/en/news/2025"
+IMAGENES_SELLADO = {
+    "sobre_gd01": f"{_IMAGENES}/05/02/jqgSEjsgfRDGj0ZE/thumbnail_en.webp",
+    "caja_gd01": f"{_IMAGENES}/05/02/HyMGmyfemdNM8Zm1/thumbnail_box_en.webp",
+    "sobre_gd02": f"{_IMAGENES}/08/01/dIACPCZRPSpmQEaI/GD02_thumbnail_en.webp",
+    "st01": f"{_IMAGENES}/05/02/2AHDwiYnPGavjwkL/thumbnail_en.webp",
+    "st02": f"{_IMAGENES}/05/02/ZkHT5OQB50KW4NBT/thumbnail_en.webp",
+    "st03": f"{_IMAGENES}/05/02/tRAT1GqS69u0sfeC/thumbnail_en.webp",
+    "st04": f"{_IMAGENES}/05/02/vPN9lPZMbYQIIabb/thumbnail_en.webp",
+    "st05": f"{_IMAGENES}/08/01/IfqISkNibd2hZBgQ/ST05_thumbnail_en.webp",
+    "st06": f"{_IMAGENES}/08/01/u8QYORbaolTG4XTI/ST06_thumbnail_en.webp",
+}
+
 
 def leer_catalogo():
     """Filas del CSV como diccionarios (una por carta y variante)."""
